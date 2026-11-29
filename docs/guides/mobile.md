@@ -122,7 +122,7 @@ const offline = await Alkove.cached('call') // true: it can start without networ
 | Usage | Download (brotli) |
 |---|---|
 | call or agent | Focus 1.8 MB + Cue 1.0 MB + Timbre 0.8 MB |
-| wake word | Spot 2.5 MB, + Lex 1.5 MB for a typed word |
+| wake word | Spot 1.4 MB + 0.31 MB per language, + Lex 0.28 to 1.1 MB per language for a typed word |
 | engine | 141 KB |
 
 Serve them from your own origin in production: see [Self-hosting](/docs/guides/self-hosting/).
