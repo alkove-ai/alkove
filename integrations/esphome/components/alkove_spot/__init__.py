@@ -37,7 +37,7 @@ CONF_TEXT = "text"
 CONF_LANG = "lang"
 DOMAIN = "alkove_spot"
 RELEASES = "https://github.com/alkove-ai/alkove/releases/download/esphome-v{version}/"
-LANGS = ("fr", "en", "es", "it", "pt", "ca", "ro")
+LANGS = ("fr", "en", "es", "pt", "it", "ca", "ro", "de", "nl", "pl", "sv")
 
 alkove_spot_ns = cg.esphome_ns.namespace("alkove_spot")
 AlkoveSpot = alkove_spot_ns.class_("AlkoveSpot", cg.Component)
@@ -49,7 +49,7 @@ CONTEXTS = {"pause": 0, "anywhere": 1, "both": 2}
 
 VARIANT_SCHEMA = cv.Schema(
     {
-        cv.Required(CONF_IDS): cv.All(cv.ensure_list(cv.int_range(1, 58)), cv.Length(min=1)),
+        cv.Required(CONF_IDS): cv.All(cv.ensure_list(cv.int_range(1, 65)), cv.Length(min=1)),
         cv.Optional(CONF_P, default=1.0): cv.float_range(0, 1),
         cv.Optional(CONF_FRENCH, default=False): cv.boolean,
     }
@@ -69,7 +69,7 @@ def _compile(word):
     except alkove.AlkoveError as e:
         raise cv.Invalid(f'"{text}": {e}') from e
     t = {**compiled[CONF_THRESHOLDS], **word.get(CONF_THRESHOLDS, {})}
-    return {CONF_NAME: compiled[CONF_NAME], CONF_PHONEMES: compiled[CONF_PHONEMES], CONF_THRESHOLDS: {CONF_ANYWHERE: t[CONF_ANYWHERE], CONF_PAUSE: t[CONF_PAUSE]}}
+    return {CONF_NAME: compiled[CONF_NAME], CONF_LANG: compiled[CONF_LANG], CONF_PHONEMES: compiled[CONF_PHONEMES], CONF_THRESHOLDS: {CONF_ANYWHERE: t[CONF_ANYWHERE], CONF_PAUSE: t[CONF_PAUSE]}}
 
 
 THRESHOLDS_SCHEMA = cv.Schema({cv.Optional(CONF_ANYWHERE): cv.float_range(-2.9, -0.6), cv.Optional(CONF_PAUSE): cv.float_range(-2.9, -0.6)})
@@ -78,7 +78,7 @@ TEXT_WORD_SCHEMA = cv.All(
     cv.Schema(
         {
             cv.Required(CONF_TEXT): cv.string_strict,
-            cv.Required(CONF_LANG): cv.All(cv.ensure_list(cv.one_of(*LANGS, lower=True)), cv.Length(min=1)),
+            cv.Required(CONF_LANG): cv.one_of(*LANGS, lower=True),
             cv.Optional(CONF_NAME): cv.string_strict,
             cv.Optional(CONF_THRESHOLDS): THRESHOLDS_SCHEMA,
         }
@@ -89,6 +89,7 @@ TEXT_WORD_SCHEMA = cv.All(
 COMPILED_WORD_SCHEMA = cv.Schema(
     {
         cv.Required(CONF_NAME): cv.string_strict,
+        cv.Required(CONF_LANG): cv.one_of(*LANGS, lower=True),
         cv.Required(CONF_PHONEMES): cv.All(cv.ensure_list(VARIANT_SCHEMA), cv.Length(min=1)),
         cv.Required(CONF_THRESHOLDS): cv.Schema({cv.Required(CONF_ANYWHERE): cv.float_, cv.Required(CONF_PAUSE): cv.float_}),
     }
@@ -119,8 +120,16 @@ CONFIG_SCHEMA = cv.All(
         }
     ).extend(cv.COMPONENT_SCHEMA),
     cv.only_on_esp32,
+    lambda c: _one_lang(c),
     lambda c: _from_bundle(c),
 )
+
+
+def _one_lang(config):
+    langs = sorted({w[CONF_LANG] for w in config[CONF_WORDS]})
+    if len(langs) > 1:
+        raise cv.Invalid(f"alkove_spot runs one language per device (one language's Spot fits in its PSRAM), and these words are in {', '.join(langs)}: keep the words of one language")
+    return config
 
 
 def _sha256(path: Path) -> str | None:
@@ -128,7 +137,7 @@ def _sha256(path: Path) -> str | None:
 
 
 def _from_bundle(config):
-    """model and library from a local bundle (dist.sh), else from the release bundle.json names, both checked by sha256, unless given one by one."""
+    """the library and the words' language's model from a local bundle (dist.sh), else from the release bundle.json names, both checked by sha256, unless given one by one."""
     if CONF_MODEL in config and CONF_LIBRARY in config:
         return config
     if CONF_BUNDLE in config:
@@ -141,16 +150,24 @@ def _from_bundle(config):
         manifest = json.loads((Path(__file__).parent / "bundle.json").read_text())
         url = RELEASES.format(version=manifest["version"])
         root = external_files.compute_local_file_path(DOMAIN, url)
-        stale = [manifest[k]["file"] for k in ("library", "model") if _sha256(root / manifest[k]["file"]) != manifest[k]["sha256"]]
+        files = _files(manifest, config)
+        stale = [f["file"] for f in files.values() if _sha256(root / f["file"]) != f["sha256"]]
         for name in stale:
             (root / name).unlink(missing_ok=True)
             external_files.download_content(url + name, root / name, allow_stale=False, return_content=False)
-    for key, conf in (("library", CONF_LIBRARY), ("model", CONF_MODEL)):
-        path = root / manifest[key]["file"]
-        if _sha256(path) != manifest[key]["sha256"]:
+    for conf, f in _files(manifest, config).items():
+        path = root / f["file"]
+        if _sha256(path) != f["sha256"]:
             raise cv.Invalid(f"{path}: missing, or not the file the manifest names (sha256)")
         config.setdefault(conf, str(path))
     return config
+
+
+def _files(manifest, config):
+    lang = config[CONF_WORDS][0][CONF_LANG]
+    if lang not in manifest["models"]:
+        raise cv.Invalid(f"no Spot model for {lang} in bundle {manifest['version']}")
+    return {CONF_LIBRARY: manifest["library"], CONF_MODEL: manifest["models"][lang]}
 
 
 def FINAL_VALIDATE_SCHEMA(config):

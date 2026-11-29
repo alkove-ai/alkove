@@ -1,7 +1,7 @@
 [package]
 name = "alkove-spot-esp"
 description = "Spot and its wake word search as a C library for ESP-IDF: what the ESPHome component links"
-version = "0.1.0"
+version = "0.2.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
