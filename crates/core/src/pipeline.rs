@@ -7,7 +7,8 @@ use crate::learner::{rms, Learner, LEVEL, RESEND};
 use crate::math::log10;
 use crate::mine::{Mine, Told};
 use crate::resample::Resampler;
-use crate::spot::{langs_of, Context, EnrollOptions, Enroller, Listener, Spot, SpotModels, Word, ENROLL};
+use crate::spot::commands::{self, Commands};
+use crate::spot::{self, langs_of, Context, EnrollOptions, Enroller, Listener, Spot, SpotModels, Word, ENROLL};
 use crate::timbre::{dot, verify, Level, Timbre, Voiceprint, WINDOW};
 use crate::turn::{InterruptParams, TurnParams, Turns};
 use crate::value::{obj, Value};
@@ -300,6 +301,8 @@ pub struct Pipeline {
     chain: Option<Chain>,
     spot: Option<(Listener, Vec<String>, f64)>,
     spot_model: Option<SpotModels>,
+    // the app's commands, one compiled list per language
+    commands: Vec<Commands>,
     enroll: Option<Enrolling>,
     tape: Option<Vec<f32>>,
     written: u64,
@@ -389,6 +392,7 @@ impl Pipeline {
             chain,
             spot: None,
             spot_model: spot.cloned(),
+            commands: Vec::new(),
             enroll: None,
             written: 0,
             fed: 0,
@@ -466,10 +470,37 @@ impl Pipeline {
                 return Ok(());
             }
         }
+        self.start_listener(words, names, context)
+    }
+
+    fn start_listener(&mut self, words: Vec<Word>, names: Vec<String>, context: Context) -> Result<(), Error> {
         let m = self.spot_model.clone().ok_or(Error::Missing("spot"))?;
         let shift = if self.wake { -((self.hops * HOP as u64) as f64) / RATE } else { self.chain.as_ref().map_or(0.0, |c| c.focus_lag() as f64 / RATE) - self.fed as f64 / RATE };
-        self.spot = Some((Listener::new(&m, words, context)?, names, shift));
+        let langs: Vec<String> = self.commands.iter().map(|c| c.lang.clone()).collect();
+        let mut l = Listener::with_langs(&m, words, context, &langs)?;
+        l.set_keep(!self.commands.is_empty());
+        self.spot = Some((l, names, shift));
         Ok(())
+    }
+
+    // the app's commands, compiled per language: Spot runs their languages' tops and decodes each utterance once it ends
+    pub fn set_commands(&mut self, commands: Vec<Commands>) -> Result<(), Error> {
+        let langs: Vec<String> = commands.iter().map(|c| c.lang.clone()).collect();
+        self.commands = commands;
+        if let Some((l, _, _)) = &mut self.spot {
+            if l.runs(&langs) {
+                l.set_keep(!self.commands.is_empty());
+                return Ok(());
+            }
+        }
+        if self.commands.is_empty() {
+            return Ok(());
+        }
+        let (words, names, context) = match &self.spot {
+            Some((l, n, _)) => (l.words(), n.clone(), l.context()),
+            None => (Vec::new(), Vec::new(), Context::Anywhere),
+        };
+        self.start_listener(words, names, context)
     }
 
     pub fn start_enroll(&mut self, spec: Option<(Word, usize)>) -> Result<(), Error> {
@@ -524,6 +555,10 @@ impl Pipeline {
         if v.get("words").is_some() {
             let words = v.get("words").and_then(Value::arr).unwrap_or(&[]).iter().map(Word::of).collect::<Result<Vec<_>, _>>()?;
             self.set_words(words, crate::spot::context_of(v.get("context").and_then(Value::str).unwrap_or("anywhere")))?;
+        }
+        if let Some(c) = v.get("commands") {
+            let list = c.arr().unwrap_or(&[]).iter().map(Commands::from_value).collect::<Result<Vec<_>, _>>()?;
+            self.set_commands(list)?;
         }
         if let Some(e) = v.get("enroll") {
             let spec = match e {
@@ -754,6 +789,7 @@ impl Pipeline {
         let (names, shift) = (names.clone(), *shift);
         let mut heard = Vec::new();
         listener.push(pcm, |h| heard.push(h));
+        let utterances = listener.take_utterances();
         for h in heard {
             for w in h.wakes {
                 let mut f = match w.to_value() {
@@ -775,6 +811,27 @@ impl Pipeline {
             }
             if let (None, Some(p), 0) = (&self.chain, h.speech, h.step % 10) {
                 self.outs.push(event(vec![("type", "heard".into()), ("speech", (p as f64).into()), ("scores", scores())]));
+            }
+        }
+        for u in utterances {
+            let (start, end) = (js::max(0.0, u.from as f64 * spot::FRAME - shift), js::max(0.0, u.to as f64 * spot::FRAME - shift));
+            let said = u.lang();
+            if let Some((l, p)) = said {
+                self.outs.push(event(vec![("type", "language".into()), ("lang", l.into()), ("p", js::to_fixed(p, 3).into()), ("start", start.into()), ("end", end.into())]));
+            }
+            // the commands of the language heard, else of the first language that has some
+            let pick = said.and_then(|(l, _)| self.commands.iter().find(|c| c.lang == l)).or_else(|| self.commands.first());
+            let Some(c) = pick else { continue };
+            let Some((_, frames)) = u.frames.iter().find(|(l, _)| *l == c.lang) else { continue };
+            if let Some(h) = c.decode(frames, &u.speech).filter(|h| h.gap >= commands::GAP) {
+                let mut f = match h.to_value(&c.lang) {
+                    Value::Obj(f) => f,
+                    _ => unreachable!("an object"),
+                };
+                f.insert(0, ("type".into(), "command".into()));
+                f.push(("start".into(), start.into()));
+                f.push(("end".into(), end.into()));
+                self.outs.push(Out::Event(Value::Obj(f)));
             }
         }
     }

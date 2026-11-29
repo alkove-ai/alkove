@@ -107,6 +107,15 @@ fn main() {
     let th90 = quantile(&mut g, 0.10);
     let th95 = quantile(&mut g, 0.05);
     let acc = |th: f64, same: bool| out_gap.iter().zip(&out_same).filter(|(x, s)| **x >= th && **s == same).count() as f64 / out_gap.len() as f64;
+    for th in [0.1, 0.15, 0.2, 0.25, 0.3] {
+        let kept = gap_right.iter().filter(|&&g| g >= th).count() as f64 / n as f64;
+        println!(
+            "{lang} gap {th}: right kept {:.1} % of all clips, out of list accepted, another command {:.1} %, its own command {:.1} %",
+            100.0 * kept,
+            100.0 * acc(th, false),
+            100.0 * acc(th, true)
+        );
+    }
     println!(
         "{lang}: {n} clips, exact {:.2} %, intent {:.2} %, decode {:.1} ms per clip ({threads} threads); gap keeping 90 % {th90:.3}, 95 % {th95:.3}; out of list accepted, another command {:.1} % / {:.1} %, its own command {:.1} % / {:.1} % (90 % / 95 % kept)",
         100.0 * exact as f64 / n as f64, 100.0 * intent as f64 / n as f64, 1000.0 * secs * threads as f64 / clips.len() as f64,

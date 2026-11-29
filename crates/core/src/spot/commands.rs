@@ -1,4 +1,4 @@
-use super::phones::inventory;
+use super::phones::{inventory, to_ids, to_ipa};
 use super::search::{Graph, NEG};
 use super::CLASSES;
 use crate::lex::Lex;
@@ -11,7 +11,7 @@ pub const LAMBDA: f64 = 8.0;
 // a speech frame spent off the phrase's sounds, in the filler or a blank of the phrase, costs μ more: a short phrase no longer wins by leaving the speech it does not explain to cheap blanks
 pub const MU: f64 = 3.0;
 // the best phrase is taken when it leads the best phrase of another command by this much per frame
-pub const GAP: f64 = 0.05;
+pub const GAP: f64 = 0.2;
 const READINGS: usize = 8;
 const MAX_PHRASES: usize = 20_000;
 const NUMBERS: std::ops::RangeInclusive<u32> = 1..=99;
@@ -139,6 +139,57 @@ impl Commands {
 
     pub fn len(&self) -> usize {
         self.phrases.len()
+    }
+
+    // what crosses to a binding and back: { alkove: 'commands', lang, commands: [{ id, phrases: [{ text, slots: [{ name, value, number? }], readings: [ipa] }] }] }
+    pub fn to_value(&self) -> Value {
+        let commands = (0..self.ids.len())
+            .map(|k| {
+                let phrases = (0..self.phrases.len())
+                    .filter(|&p| self.phrases[p].command == k)
+                    .map(|p| {
+                        let ph = &self.phrases[p];
+                        let slots = ph.slots.iter().map(|s| match s.number {
+                            Some(n) => obj([("name", s.name.as_str().into()), ("value", s.value.as_str().into()), ("number", (n as f64).into())]),
+                            None => obj([("name", s.name.as_str().into()), ("value", s.value.as_str().into())]),
+                        });
+                        let readings = self.readings.iter().filter(|r| r.phrase == p).map(|r| Value::from(to_ipa(&r.ids).as_str()));
+                        obj([("text", ph.text.as_str().into()), ("slots", Value::Arr(slots.collect())), ("readings", Value::Arr(readings.collect()))])
+                    })
+                    .collect();
+                obj([("id", self.ids[k].as_str().into()), ("phrases", Value::Arr(phrases))])
+            })
+            .collect();
+        obj([("alkove", "commands".into()), ("lang", self.lang.as_str().into()), ("commands", Value::Arr(commands))])
+    }
+
+    pub fn from_value(v: &Value) -> Result<Commands, Error> {
+        let bad = || Error::Type("not Alkove commands".into());
+        if v.get("alkove").and_then(Value::str) != Some("commands") {
+            return Err(bad());
+        }
+        let lang = v.get("lang").and_then(Value::str).ok_or_else(bad)?.to_string();
+        let mut c = Commands { lang: lang.clone(), ids: Vec::new(), phrases: Vec::new(), readings: Vec::new() };
+        for cmd in v.get("commands").and_then(Value::arr).ok_or_else(bad)? {
+            let k = c.ids.len();
+            c.ids.push(cmd.get("id").and_then(Value::str).ok_or_else(bad)?.to_string());
+            for ph in cmd.get("phrases").and_then(Value::arr).ok_or_else(bad)? {
+                let p = c.phrases.len();
+                let slots = ph.get("slots").and_then(Value::arr).unwrap_or(&[]).iter().map(|s| Slot {
+                    name: s.get("name").and_then(Value::str).unwrap_or("").to_string(),
+                    value: s.get("value").and_then(Value::str).unwrap_or("").to_string(),
+                    number: s.get("number").and_then(Value::num).map(|n| n as u32),
+                });
+                c.phrases.push(Phrase { command: k, text: ph.get("text").and_then(Value::str).ok_or_else(bad)?.to_string(), slots: slots.collect() });
+                for r in ph.get("readings").and_then(Value::arr).ok_or_else(bad)? {
+                    let ids = to_ids(r.str().ok_or_else(bad)?, &lang).unwrap_or_default();
+                    if !ids.is_empty() {
+                        c.readings.push(Reading { phrase: p, graph: Graph::new(&ids, &lang), ids });
+                    }
+                }
+            }
+        }
+        Ok(c)
     }
 
     // phrase i's text and its command's id, in the order `scores` gives them

@@ -509,8 +509,8 @@ pub struct WakeEvent {
     pub end: f64,
 }
 
-struct Listening {
-    word: Word,
+pub(crate) struct Listening {
+    pub(crate) word: Word,
     searches: Vec<Search>,
     until: i64,
     last: f64,
@@ -518,9 +518,9 @@ struct Listening {
 
 // the words searched in Spot's frames, after a pause or anywhere; times in seconds on the clock of Spot's input
 pub struct Spotter {
-    list: Vec<Listening>,
+    pub(crate) list: Vec<Listening>,
     pause: Pause,
-    context: Context,
+    pub(crate) context: Context,
     t: i64,
 }
 
@@ -621,7 +621,37 @@ pub struct Listener {
 impl Listener {
     // Spot with the tops the words are searched in
     pub fn new(models: &SpotModels, words: Vec<Word>, context: Context) -> Result<Listener, Error> {
-        Ok(Listener { spot: Spot::new(&models.only(&langs_of(&words))?)?, spotter: Spotter::new(words, context) })
+        Listener::with_langs(models, words, context, &[])
+    }
+
+    // and the tops of these languages too: the commands'
+    pub fn with_langs(models: &SpotModels, words: Vec<Word>, context: Context, langs: &[String]) -> Result<Listener, Error> {
+        let mut need = langs_of(&words);
+        need.extend(langs.iter().filter(|l| !need.contains(l)).cloned().collect::<Vec<_>>());
+        Ok(Listener { spot: Spot::new(&models.only(&need)?)?, spotter: Spotter::new(words, context) })
+    }
+
+    // whether this Spot runs the tops of these languages
+    pub fn runs(&self, langs: &[String]) -> bool {
+        let have = self.spot.langs();
+        langs.iter().all(|l| have.contains(l))
+    }
+
+    pub fn words(&self) -> Vec<Word> {
+        self.spotter.list.iter().map(|w| w.word.clone()).collect()
+    }
+
+    pub fn context(&self) -> Context {
+        self.spotter.context
+    }
+
+    // keep each utterance for the commands
+    pub fn set_keep(&mut self, on: bool) {
+        self.spot.set_keep(on);
+    }
+
+    pub fn take_utterances(&mut self) -> Vec<Utterance> {
+        self.spot.take_utterances()
     }
 
     // whether these words are searched in tops this Spot runs, so the spotter can take them as they come
