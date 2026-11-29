@@ -116,7 +116,7 @@ impl Live {
             if let Some(a) = &mut self.auto {
                 for e in &events[from..] {
                     if let ChainEvent::Focus { t } = *e {
-                        if a.hop(&mut self.chain, far_quiet_ms, t).is_err() {
+                        if a.hop(&mut self.chain, &self.hop, far_quiet_ms, t).is_err() {
                             self.auto = None;
                             break;
                         }

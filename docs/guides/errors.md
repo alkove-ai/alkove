@@ -137,6 +137,7 @@ const off = Alkove.onDiag((d) => console.warn(d.code, d))
 | `focus.print` | info | a print was applied | `print`, `after`, `why` | nothing |
 | `focus.mode` | info, warn | Focus adapted to the device's speed: warn when its separator or Focus whole is cut (the raw microphone then passes), info when they run again | `focus`, `separator`, `threads` | nothing, or tell the user that voice isolation is reduced; see [Focus on a slower device](/docs/models/focus/#on-a-slower-device) |
 | `print.learn` / `print.reject` / `print.restart` | info | a learning window was accepted, refused, or the print started over | `score`, `progress`, `ms` | nothing |
+| `print.closer` | info | the learned print moved to a closer voice, in its first 20 s | `db`, `ms` | nothing |
 | `voiceprint.reset` | warn | a print from another version of Timbre was ignored (`voiceprint`, `setVoiceprint`), such as one made before 0.5 | | let it learn again |
 | `engine.crash` | warn | the engine stopped: raw microphone, a new engine after the retry delay | `error` | nothing, or tell the user |
 | `wake.other-voice` | info | a wake listener's `voiceprint` refused a detection | `word`, `voice` | nothing |

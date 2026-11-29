@@ -229,7 +229,7 @@ impl Processor {
                 out.extend_from_slice(chain.step(&hop, &mut events));
                 for &e in &events {
                     if let (ChainEvent::Focus { t }, Some(a)) = (e, &mut self.auto) {
-                        if a.hop(self.chain.as_mut().expect("checked"), f64::INFINITY, t).is_err() {
+                        if a.hop(self.chain.as_mut().expect("checked"), &hop, f64::INFINITY, t).is_err() {
                             self.auto = None;
                         }
                     }
@@ -378,7 +378,7 @@ pub fn recording_print(models: &Models, pcm: &[f32], opts: &ProcessOptions) -> R
         chain.step(hop, &mut events);
         for &e in &events {
             if let ChainEvent::Focus { t } = e {
-                auto.hop(&mut chain, f64::INFINITY, t)?;
+                auto.hop(&mut chain, hop, f64::INFINITY, t)?;
             }
         }
         if auto.print().1 >= PRINT_WINDOWS {

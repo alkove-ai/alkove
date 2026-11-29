@@ -11,7 +11,7 @@ use crate::spot::{Context, EnrollOptions, Enroller, Listener, Spot, Word, ENROLL
 use crate::timbre::{dot, verify, Level, Timbre, Voiceprint, WINDOW};
 use crate::turn::{InterruptParams, TurnParams, Turns};
 use crate::value::{obj, Value};
-use crate::{js, Error, FOCUS, RATE};
+use crate::{js, Error, FOCUS, NEAR_GAP_DB, RATE};
 
 const HOP: usize = FOCUS.chunk;
 const TRACE_EVERY: usize = 6;
@@ -125,7 +125,7 @@ impl Out {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Out {
     Event(Value),
-    // a window of the user's speech for the background learner, at sample `t`
+    // a window of the user's speech for the background learner, at sample `t`: Focus's output then the mic's, the same length each
     Window { pcm: Vec<f32>, far_quiet_ms: f64, t: f64 },
     // a wake's audio and the 0.5 s after it, or the last seconds of a phrase, for Timbre in the background
     Verify { key: u32, pcm: Vec<f32> },
@@ -206,6 +206,9 @@ impl Packer {
 
 struct LearnTap {
     buf: Vec<f32>,
+    mic: Vec<f32>,
+    // the mic's hop of this step, set before Focus runs
+    hop_mic: Vec<f32>,
     fill: usize,
     fresh: usize,
     silent: usize,
@@ -213,11 +216,11 @@ struct LearnTap {
 
 impl LearnTap {
     fn new() -> LearnTap {
-        LearnTap { buf: vec![0.0; WINDOW], fill: 0, fresh: 0, silent: 0 }
+        LearnTap { buf: vec![0.0; WINDOW], mic: vec![0.0; WINDOW], hop_mic: vec![0.0; HOP], fill: 0, fresh: 0, silent: 0 }
     }
 
-    // a hop of Focus's output: a window of the user's speech once one is due
-    fn hop(&mut self, hop: &[f32], speaking: bool) -> Option<Vec<f32>> {
+    // a hop of Focus's output and of the mic: a window of the user's speech once one is due, Focus's then the mic's
+    fn hop(&mut self, hop: &[f32], mic: &[f32], speaking: bool) -> Option<Vec<f32>> {
         if !speaking {
             self.silent += HOP;
             if self.silent >= WINDOW_RESET {
@@ -229,16 +232,18 @@ impl LearnTap {
         self.silent = 0;
         if self.fill + HOP > self.buf.len() {
             self.buf.copy_within(HOP.., 0);
+            self.mic.copy_within(HOP.., 0);
             self.fill -= HOP;
         }
         self.buf[self.fill..self.fill + HOP].copy_from_slice(hop);
+        self.mic[self.fill..self.fill + HOP].copy_from_slice(mic);
         self.fill += HOP;
         self.fresh += HOP;
         if self.fresh < WINDOW_HOP || (self.fill as f64) < 0.9 * self.buf.len() as f64 {
             return None;
         }
         self.fresh = 0;
-        Some(self.buf[..self.fill].to_vec())
+        Some([&self.buf[..self.fill], &self.mic[..self.fill]].concat())
     }
 }
 
@@ -257,9 +262,9 @@ impl AutoPrint {
         Ok(AutoPrint { tap: LearnTap::new(), coach, timbre: Timbre::new(timbre)?, events: Vec::new() })
     }
 
-    // after the hop whose Focus output is `chain.listened()`, `t` its sample
-    pub(crate) fn hop(&mut self, chain: &mut Chain, far_quiet_ms: f64, t: f64) -> Result<(), Error> {
-        let Some(pcm) = self.tap.hop(chain.listened(), chain.speaking()) else { return Ok(()) };
+    // after the hop whose Focus output is `chain.listened()` and whose mic was `mic`, `t` its sample
+    pub(crate) fn hop(&mut self, chain: &mut Chain, mic: &[f32], far_quiet_ms: f64, t: f64) -> Result<(), Error> {
+        let Some(pcm) = self.tap.hop(chain.listened(), mic, chain.speaking()) else { return Ok(()) };
         for c in self.coach.window(&mut self.timbre, &pcm, far_quiet_ms, t)? {
             match c {
                 Coached::Print(p) => chain.set_print(Some(&p))?,
@@ -645,6 +650,9 @@ impl Pipeline {
         let t0 = std::time::Instant::now();
         self.far_quiet_ms = far_quiet_ms;
         let raw = (self.record.is_some() || self.recent.is_some() || self.stats.is_some()).then(|| hop.to_vec());
+        if let Some(l) = &mut self.learn {
+            l.hop_mic.copy_from_slice(hop);
+        }
         if self.chain.is_some() {
             let mut events = std::mem::take(&mut self.events);
             events.clear();
@@ -991,7 +999,11 @@ impl Pipeline {
         let speaking = self.chain.as_ref().is_some_and(Chain::speaking);
         let t = ((self.hops + 1) * HOP as u64) as f64;
         let far_quiet_ms = self.far_quiet_ms;
-        if let Some(pcm) = self.learn.as_mut().expect("learning").hop(hop, speaking) {
+        let l = self.learn.as_mut().expect("learning");
+        let mic = std::mem::take(&mut l.hop_mic);
+        let window = l.hop(hop, &mic, speaking);
+        l.hop_mic = mic;
+        if let Some(pcm) = window {
             self.outs.push(Out::Window { pcm, far_quiet_ms, t });
         }
     }
@@ -1091,6 +1103,16 @@ impl Pipeline {
 const LEARN_GAP: [f64; 2] = [1.5 * RATE, 10.0 * RATE];
 const LEARN_SLOW: usize = 40;
 const LEARN_QUIET_MS: f64 = 2000.0;
+// a voice this much over the print's, rejected by it in CLOSER_WINDOWS windows that sound alike, takes the print over; never once the print holds FROZEN windows (~20 s)
+const CLOSER_DB: f64 = 6.0;
+const CLOSER_WINDOWS: usize = 3;
+const FROZEN: usize = 14;
+
+fn median(v: &[f64]) -> f64 {
+    let mut w = v.to_vec();
+    w.sort_by(f64::total_cmp);
+    w[w.len() / 2]
+}
 
 // the background side of an input: the print it learns from the user's windows, and the voice that verifies its wakes
 pub struct Coach {
@@ -1102,13 +1124,20 @@ pub struct Coach {
     at: f64,
     // the voice of the last wake word, for the checks when the app gave no print and none is learned
     wake: Option<Voiceprint>,
+    // a print started from a wake word or the app's never moves to a closer voice
+    fixed: bool,
+    // the loudest window the mic gave, and the mic's level of each window of the print
+    top: f64,
+    levels: Vec<f64>,
+    // a closer voice the print rejects, learned apart until it is heard enough to take over
+    closer: Option<(Learner, Vec<f64>)>,
 }
 
 // a window at a negative time is a wake word's audio (Pipeline::wake_print), not speech to learn from
 const WAKE_WINDOW: f64 = -1.0;
 
 pub enum Coached {
-    // a diag `print.learn`, `print.reject` or `print.restart` (the platform adds how long Timbre took, `ms`), then maybe `learn` and `voiceprint`
+    // a diag `print.learn`, `print.reject`, `print.restart` or `print.closer` (the platform adds how long Timbre took, `ms`), then maybe `learn` and `voiceprint`
     Event(Value),
     // the new print's embedding, for the chain
     Print(Vec<f32>),
@@ -1116,7 +1145,7 @@ pub enum Coached {
 
 impl Coach {
     pub fn new(reference: Option<Voiceprint>) -> Coach {
-        Coach { reference, learner: None, sent: None, early: None, at: f64::NEG_INFINITY, wake: None }
+        Coach { reference, learner: None, sent: None, early: None, at: f64::NEG_INFINITY, wake: None, fixed: false, top: f64::NEG_INFINITY, levels: Vec::new(), closer: None }
     }
 
     // the checks go to the learned print from now on, as for an input that learned from the start
@@ -1127,6 +1156,10 @@ impl Coach {
         self.learner = Some(l);
         self.sent = start.map(|p| p.embedding().to_vec());
         self.early = None;
+        self.fixed = start.is_some();
+        self.top = f64::NEG_INFINITY;
+        self.levels.clear();
+        self.closer = None;
         progress
     }
 
@@ -1136,6 +1169,9 @@ impl Coach {
         }
         self.sent = None;
         self.early = None;
+        self.top = f64::NEG_INFINITY;
+        self.levels.clear();
+        self.closer = None;
     }
 
     // a window from the real-time side at its sample `t`
@@ -1144,14 +1180,50 @@ impl Coach {
             self.wake = if pcm.len() >= timbre.min() { Some(timbre.embed(pcm, "wake")?) } else { None };
             return Ok(Vec::new());
         }
+        let (pcm, mic) = pcm.split_at(pcm.len() / 2);
         let Some(l) = &mut self.learner else { return Ok(Vec::new()) };
         let count = l.voiceprint().map_or(0, |p| p.windows.len());
         let gap = LEARN_GAP[(count >= LEARN_SLOW) as usize];
-        if t - self.at < gap || far_quiet_ms < LEARN_QUIET_MS || rms(pcm) < LEVEL {
+        if t - self.at < gap || far_quiet_ms < LEARN_QUIET_MS || rms(mic) < LEVEL {
+            return Ok(Vec::new());
+        }
+        let level = 20.0 * log10(rms(mic) + 1e-9);
+        self.top = self.top.max(level);
+        if level < self.top - NEAR_GAP_DB {
             return Ok(Vec::new());
         }
         self.at = t;
+        // judged on the mic: Focus follows the print's voice and hides a closer one from its own output
+        if !self.fixed && !self.levels.is_empty() && self.levels.len() < FROZEN && level >= median(&self.levels) + CLOSER_DB {
+            let c = timbre.window(mic)?;
+            if l.matches(&c) {
+                self.closer = None;
+            } else {
+                let (cl, heard) = self.closer.get_or_insert_with(|| (Learner::new("focus", None), Vec::new()));
+                if cl.learn(c).accepted {
+                    heard.push(level);
+                } else {
+                    self.closer = None;
+                }
+                if self.closer.as_ref().is_some_and(|(_, h)| h.len() >= CLOSER_WINDOWS) {
+                    let (cl, heard) = self.closer.take().expect("checked");
+                    *l = cl;
+                    self.levels = heard;
+                    self.sent = None;
+                    self.early = None;
+                    let out = vec![Coached::Event(obj([("type", "diag".into()), ("code", "print.closer".into()), ("level", "info".into()), ("data", obj([("db", js::to_fixed(level, 1).into())]))]))];
+                    return self.hand_off(out);
+                }
+                return Ok(Vec::new());
+            }
+        }
+        if rms(pcm) < LEVEL {
+            return Ok(Vec::new());
+        }
         let r = l.learn(timbre.window(pcm)?);
+        if r.accepted {
+            self.levels.push(level);
+        }
         let code = if r.accepted {
             "print.learn"
         } else if r.restarted {
@@ -1236,5 +1308,46 @@ mod tests {
         assert!(coach.window(&mut timbre, &enroll[..48000], f64::INFINITY, WAKE_WINDOW).unwrap().is_empty());
         assert!(coach.verify(&mut timbre, &speech[..24000]).unwrap().0);
         assert!(!coach.verify(&mut timbre, &other).unwrap().0);
+    }
+
+    #[test]
+    fn a_closer_voice_takes_the_print_early_never_a_given_one() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/alkove");
+        let Ok(bytes) = std::fs::read(root.join(".cache/models/alkove-timbre-1.alk")) else { return };
+        let mut timbre = Timbre::new(&Arc::new(Model::load(&bytes).unwrap())).unwrap();
+        let wav = |n: &str| {
+            let b = std::fs::read(root.join("test/fixtures").join(n)).unwrap();
+            let at = b.windows(4).position(|w| w == b"data").unwrap() + 8;
+            b[at..].as_chunks::<2>().0.iter().map(|s| i16::from_le_bytes(*s) as f32 / 32768.0).collect::<Vec<f32>>()
+        };
+        let user = [wav("enroll.wav"), wav("speech.wav")].concat();
+        // the same speech a third faster: another voice to Timbre
+        let other: Vec<f32> = (0..user.len() * 3 / 4).map(|i| user[i * 4 / 3]).collect();
+        let window = |v: &[f32], k: usize, gain: f32| {
+            let n = v.len() / WINDOW;
+            let w: Vec<f32> = v[k % n * WINDOW..][..WINDOW].iter().map(|x| x * gain).collect();
+            [w.clone(), w].concat()
+        };
+        let closer = |out: &[Coached]| out.iter().any(|c| matches!(c, Coached::Event(e) if e.get("code").and_then(Value::str) == Some("print.closer")));
+        let run = |coach: &mut Coach, timbre: &mut Timbre, first: usize| {
+            let mut t = 0.0;
+            let mut moved = false;
+            for k in 0..first + 4 {
+                let w = if k < first { window(&user, k, 0.1) } else { window(&other, k, 0.4) };
+                t += 1.5 * RATE;
+                moved |= closer(&coach.window(timbre, &w, f64::INFINITY, t).unwrap());
+            }
+            moved
+        };
+        let mut coach = Coach::new(None);
+        coach.learner(None);
+        assert!(run(&mut coach, &mut timbre, 3), "a voice 12 dB closer within the first seconds takes the print");
+        assert!(coach.verify(&mut timbre, &other[..2 * WINDOW]).unwrap().0);
+        assert!(!coach.verify(&mut timbre, &user[..2 * WINDOW]).unwrap().0);
+        coach.learner(None);
+        assert!(!run(&mut coach, &mut timbre, 2 * FROZEN), "the print is frozen once it holds FROZEN windows");
+        let given = timbre.embed(&user, "app").unwrap();
+        coach.learner(Some(&given));
+        assert!(!run(&mut coach, &mut timbre, 3), "a print from the app or a wake word never moves");
     }
 }

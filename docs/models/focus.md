@@ -79,7 +79,7 @@ const wav = r.toWav() // the isolated voice
 const both = r.toWav('both') // raw on the left, Focus on the right
 ```
 
-`focus: true` first learns a print from the recording, as a call input learns it from the first voice it hears long enough, then runs the whole file with it. Given a print alone, Focus takes its sample from the file. Focus always comes with Cue and Timbre in `process()`, so `r.speech` lists the speech segments of the cleaned audio. See [Files and streams](/docs/start/files/).
+`focus: true` first learns a print from the recording, as a call input learns it from the closest voice it hears long enough, then runs the whole file with it. Given a print alone, Focus takes its sample from the file. Focus always comes with Cue and Timbre in `process()`, so `r.speech` lists the speech segments of the cleaned audio. See [Files and streams](/docs/start/files/).
 
 ## Latency
 
@@ -125,7 +125,7 @@ Measured with the published file. The model card gives the full tables, with ope
 
 - 16 kHz only, one target voice: on a microphone shared by several people, such as a meeting table, Focus keeps one of them.
 - Without a print, other voices go through: only noise and music are removed.
-- A learned print comes from the first voice heard: a TV or a loudspeaker that talks before the user can become it. A stored `voiceprint` or a wake word settles it.
+- A learned print comes from the first voice heard, unless a voice at least 6 dB louder takes it over in the first 20 s: a TV or a loudspeaker that talks before the user, as loud as them, can become it. A stored `voiceprint` or a wake word settles it.
 - With a print, a voice in the same register as the user's, speaking while the user is silent, is turned down rather than removed.
 - From far, without a wake word, Focus hands the raw microphone over once it has heard the user for a few seconds: before that, and once the raw microphone passes, it does not clean the far voice.
 - Built for speech; it is not meant to process music.
