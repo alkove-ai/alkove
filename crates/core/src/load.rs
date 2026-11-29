@@ -18,8 +18,8 @@ const RETRY: u64 = 1875;
 const RETRY_MAX: u64 = 18_750;
 // a thread more that did not help: tried again soon, the output being the same bits on any count, then twice as late each time
 const THREAD_RETRY: u64 = 312;
-// a raw mic in the first 15 s, often a busy start: Focus tried again after 10 s
-const START: u64 = 937;
+// a raw mic in the first 30 s, often a busy start (the print learnt meanwhile): Focus tried again after 10 s
+const START: u64 = 1875;
 const FIRST_RETRY: u64 = 625;
 // the raw step this much faster than when Focus was cut: the device sped up (app in front, screen on), Focus tried again at once
 const FASTER: f64 = 0.5;
@@ -466,6 +466,18 @@ mod tests {
         let cut = timed(&mut l, 400, 18.0, 8.0);
         assert!(!l.mode().focus, "{cut:?}");
         let back = timed(&mut l, 700, 5.0, 8.0);
+        assert!(back.iter().any(|m| m.focus), "Focus back within 10 s and a bit: {back:?}");
+    }
+
+    #[test]
+    fn a_start_busy_past_15_s_gets_focus_back_after_10_s() {
+        // Galaxy A05s: Focus alone at 8 ms, then 14 ms while the print is learnt, raw at 22 s
+        let mut l = Load::new(None, 1);
+        timed(&mut l, 1250, 8.0, 3.0);
+        assert!(l.mode().focus);
+        timed(&mut l, 250, 14.0, 3.0);
+        assert!(!l.mode().focus);
+        let back = timed(&mut l, 700, 6.0, 3.0);
         assert!(back.iter().any(|m| m.focus), "Focus back within 10 s and a bit: {back:?}");
     }
 
