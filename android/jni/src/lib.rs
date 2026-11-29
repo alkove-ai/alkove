@@ -373,6 +373,18 @@ pub unsafe extern "system" fn Java_ai_alkove_Native_spotAdd(env: *mut JNIEnv, _:
     Env::new(env).run(null(), |e| Ok(out(e, &native::spot_add(at::<SpotModels>(h), model(m))?)))
 }
 
+// the language head, once two languages are loaded
+#[no_mangle]
+pub unsafe extern "system" fn Java_ai_alkove_Native_spotLang(env: *mut JNIEnv, _: jclass, h: jlong, m: jlong) {
+    Env::new(env).run((), |_| native::spot_lang(at::<SpotModels>(h), model(m)))
+}
+
+// { spec, langs } → [compiled commands per language]
+#[no_mangle]
+pub unsafe extern "system" fn Java_ai_alkove_Native_commands(env: *mut JNIEnv, _: jclass, lex: jlong, args: jbyteArray) -> jbyteArray {
+    Env::new(env).run(null(), |e| Ok(out(e, &native::commands(at::<Lex>(lex), &value(e, args)?)?)))
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn Java_ai_alkove_Native_lexPhonemize(env: *mut JNIEnv, _: jclass, h: jlong, args: jbyteArray) -> jbyteArray {
     Env::new(env).run(null(), |e| Ok(out(e, &native::phonemize(at::<Lex>(h), &value(e, args)?)?)))
@@ -412,6 +424,16 @@ pub unsafe extern "system" fn Java_ai_alkove_Native_listenerFree(_: *mut JNIEnv,
 #[no_mangle]
 pub unsafe extern "system" fn Java_ai_alkove_Native_listenerWords(env: *mut JNIEnv, _: jclass, h: jlong, args: jbyteArray) {
     Env::new(env).run((), |e| native::listener_words(&mut at::<ListenerH>(h).l, &value(e, args)?))
+}
+
+#[no_mangle]
+pub unsafe extern "system" fn Java_ai_alkove_Native_listenerCommands(env: *mut JNIEnv, _: jclass, h: jlong, args: jbyteArray) {
+    Env::new(env).run((), |e| native::listener_commands(&mut at::<ListenerH>(h).l, &value(e, args)?))
+}
+
+#[no_mangle]
+pub unsafe extern "system" fn Java_ai_alkove_Native_listenerEvents(env: *mut JNIEnv, _: jclass, h: jlong) -> jbyteArray {
+    Env::new(env).run(null(), |e| Ok(out(e, &native::listener_events(&mut at::<ListenerH>(h).l))))
 }
 
 #[no_mangle]

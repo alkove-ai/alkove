@@ -41,6 +41,11 @@ pub fn spot_add(s: &mut SpotModels, top: Option<Arc<Model>>) -> Result<Value, Er
     Ok(s.add(&needed(top, "spot")?)?.as_str().into())
 }
 
+// the language head: it runs on the bottom once two languages are loaded
+pub fn spot_lang(s: &mut SpotModels, head: Option<Arc<Model>>) -> Result<(), Error> {
+    s.set_lang(&needed(head, "spot-lang")?)
+}
+
 pub fn lex_add(l: &mut Lex, m: Option<Arc<Model>>) -> Result<(), Error> {
     l.add(&needed(m, "lex")?)
 }
@@ -226,6 +231,17 @@ pub fn compile(l: Option<&mut Lex>, v: &Value) -> Result<Value, Error> {
     Ok(obj([("word", w.to_value()), ("warnings", Value::Arr(w.warnings))]))
 }
 
+// { spec, langs } → [compiled commands per language]
+pub fn commands(l: &mut Lex, v: &Value) -> Result<Value, Error> {
+    let langs: Vec<String> = v.get("langs").and_then(Value::arr).unwrap_or(&[]).iter().filter_map(|x| x.str().map(str::to_string)).collect();
+    let list = fp::exact(|| alkove_core::spot::commands::compile_spec(v.get("spec").unwrap_or(&Value::Null), &langs, l))?;
+    Ok(Value::Arr(list.iter().map(|c| c.to_value()).collect()))
+}
+
+fn compiled(v: &Value) -> Result<Vec<alkove_core::spot::commands::Commands>, Error> {
+    v.get("commands").and_then(Value::arr).unwrap_or(&[]).iter().map(alkove_core::spot::commands::Commands::from_value).collect()
+}
+
 // a word as this version reads it, or null when it was compiled for another Spot
 pub fn word(v: &Value) -> Result<Value, Error> {
     Ok(Word::from_value(v)?.map_or(Value::Null, |w| w.to_value()))
@@ -240,10 +256,24 @@ fn words(v: &Value) -> Result<(Vec<Word>, Context), Error> {
     Ok((ws, context_of(v.get("context").and_then(Value::str).unwrap_or("anywhere"))))
 }
 
-// { words, context }
+// { words, context, commands? }: the commands' languages' tops run too
 pub fn listener(spot: Option<&SpotModels>, v: &Value) -> Result<Listener, Error> {
     let (ws, context) = words(v)?;
-    Listener::new(spot.ok_or(Error::Missing("spot"))?, ws, context)
+    let cmds = compiled(v)?;
+    let langs: Vec<String> = cmds.iter().map(|c| c.lang.clone()).collect();
+    let mut l = Listener::with_langs(spot.ok_or(Error::Missing("spot"))?, ws, context, &langs)?;
+    l.set_commands(cmds)?;
+    Ok(l)
+}
+
+// { commands }: models.missing when a language has no top in this listener
+pub fn listener_commands(l: &mut Listener, v: &Value) -> Result<(), Error> {
+    l.set_commands(compiled(v)?)
+}
+
+// the language and command events of the utterances that ended since the last call
+pub fn listener_events(l: &mut Listener) -> Value {
+    Value::Arr(l.events())
 }
 
 // models.missing when a word's language has no top in this listener

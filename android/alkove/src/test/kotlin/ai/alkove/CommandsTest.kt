@@ -1,0 +1,45 @@
+package ai.alkove
+
+import ai.alkove.Fixtures.wav
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+// closed-list commands and each utterance's language, on speech.wav (Common Voice, CC0: « Cet amendement porte sur la composition du Haut conseil. »)
+class CommandsTest {
+    private val models by lazy { Fixtures.load("spot", "lex", langs = listOf("fr", "en")) }
+    private val lex by lazy { Lex(models) }
+
+    private val spec =
+        mapOf(
+            "commands" to listOf(
+                mapOf("id" to "amend", "phrases" to mapOf("fr" to listOf("cet amendement porte sur la composition du haut conseil"), "en" to listOf("this amendment is about the high council"))),
+                mapOf("id" to "timer", "phrases" to mapOf("fr" to listOf("mets un minuteur de {number} minutes"), "en" to listOf("set a timer for {number} minutes"))),
+                mapOf("id" to "light", "phrases" to mapOf("fr" to listOf("allume la lumière du {room}"))),
+            ),
+            "lists" to mapOf("room" to mapOf("fr" to listOf("salon", "bureau"))),
+        )
+
+    @Test
+    fun commandsCompilePerLanguageWithTheirSlots() {
+        val (fr, en) = lex.commands(spec, listOf("fr", "en"))
+        assertEquals(listOf("fr", "en"), listOf(fr["lang"], en["lang"]))
+        assertEquals(listOf("amend", "timer", "light"), fr["commands"].arr().map { it.obj()["id"] })
+        assertEquals(listOf("amend", "timer"), en["commands"].arr().map { it.obj()["id"] })
+        val timer = fr["commands"].arr()[1].obj()["phrases"].arr()
+        assertEquals(99, timer.size)
+        assertEquals(6.0, (timer[5].obj()["slots"].arr()[0].obj()["number"] as Number).toDouble(), 0.0)
+    }
+
+    @Test
+    fun anUtteranceGivesItsLanguageAndItsCommand() {
+        Listener(models, emptyList(), commands = lex.commands(spec, listOf("fr"))).use { l ->
+            l.push(wav("speech.wav") + FloatArray(32000))
+            val events = l.events()
+            assertEquals(listOf("language", "command"), events.map { it["type"] })
+            assertEquals("fr", events[0]["lang"])
+            assertEquals("amend", events[1]["id"])
+            assertTrue(l.events().isEmpty())
+        }
+    }
+}

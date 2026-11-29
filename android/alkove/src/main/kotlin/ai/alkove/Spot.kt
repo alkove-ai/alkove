@@ -90,6 +90,9 @@ class Lex(models: Models) : AutoCloseable {
     /** [compile] with this Lex: a typed word in one or more of its languages. */
     fun compile(text: String, lang: List<String>): Word = compile(text, lang, this)
 
+    /** [commands] with this Lex. */
+    fun commands(spec: Map<String, Any?>, langs: List<String>): List<Map<String, Any?>> = commands(spec, langs, this)
+
     fun compile(text: String, lang: String): Word = compile(text, listOf(lang))
 
     @Synchronized
@@ -129,6 +132,13 @@ fun compile(text: String, lang: List<String> = emptyList(), lex: Lex? = null): W
     return Word(v["word"].obj(), v["warnings"].arr().map(Warning::of))
 }
 
+/** An app's commands compiled per language, for [Listener] and the inputs: `{ commands: [{ id, phrases }], lists? }`; phrases hold {number} (1 to 99) and {list} slots, and come per language (`{ fr: [...], en: [...] }`) when there are several. */
+fun commands(spec: Map<String, Any?>, langs: List<String>, lex: Lex): List<Map<String, Any?>> {
+    checkLangs(langs)
+    val r = synchronized(lex) { Native.commands(lex.ptr, Values.encode(mapOf("spec" to spec, "langs" to langs))) }
+    return Values.decode(r).arr().map { it.obj() }
+}
+
 /** A word heard: its score against its threshold, in seconds from the stream's start; a wake listener's carries the word's raw audio (16 kHz), and with a `voiceprint` the likeness to the print. */
 data class Wake(
     val word: String,
@@ -158,22 +168,30 @@ data class Wake(
 data class Heard(val step: Long, val speech: Double?, val scores: List<Pair<String, Double>>, val wakes: List<Wake>)
 
 /** Spot and the words it listens for, on 16 kHz audio of any block size: a wake word on a raw microphone. `words` are [Word]s or their JSON. */
-class Listener @JvmOverloads constructor(models: Models, words: List<Any>, context: String = "pause") : AutoCloseable {
+class Listener @JvmOverloads constructor(models: Models, words: List<Any>, context: String = "pause", commands: List<Map<String, Any?>> = emptyList()) : AutoCloseable {
     private val handle: Handle
     private var names: List<String> = emptyList()
 
     init {
         models.need("spot")
-        val a = args(words, context)
+        val a = args(words, context, commands)
         val spot = models.spotPtr()
         handle = models.pinned { Handle(Native.listenerNew(spot, a), Native::listenerFree) }
     }
 
-    private fun args(words: List<Any>, context: String): ByteArray {
+    private fun args(words: List<Any>, context: String, commands: List<Map<String, Any?>> = emptyList()): ByteArray {
         val ws = words.map(Word::of)
         names = ws.map { it.text }
-        return Values.encode(mapOf("words" to ws.map { it.value }, "context" to context))
+        return Values.encode(mapOf("words" to ws.map { it.value }, "context" to context, "commands" to commands))
     }
+
+    /** Commands compiled by [commands], decoded at the end of each utterance from the next frame on; empty for none. */
+    @Synchronized
+    fun setCommands(commands: List<Map<String, Any?>>) = Native.listenerCommands(handle.value, Values.encode(mapOf("commands" to commands)))
+
+    /** What the utterances that ended since the last call gave: `{ type: "language", lang, p, start, end }` when two languages or more are loaded, `{ type: "command", id, phrase, slots, score, gap, lang, start, end }`; times in seconds of audio pushed. */
+    @Synchronized
+    fun events(): List<Map<String, Any?>> = Values.decode(Native.listenerEvents(handle.value)).arr().map { it.obj() }
 
     /** Listen for other words from the next frame on, on the same clock. */
     @Synchronized
