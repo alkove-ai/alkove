@@ -5,8 +5,8 @@ final class NativeTests: XCTestCase {
     func testInfo() {
         XCTAssertEqual(Alkove.version.split(separator: ".").prefix(2), (Alkove.info["version"]?.str ?? "").split(separator: ".").prefix(2), "the core's minor")
         let langs = ["fr", "en", "es", "pt", "it", "ca", "ro", "de", "nl", "pl", "sv"]
-        XCTAssertEqual(Models.all, ["focus", "cue", "spot"] + langs.map { "spot-\($0)" } + ["timbre"] + langs.map { "lex-\($0)" })
-        XCTAssertEqual(try Models.expand(["spot", "lex", "cue"], langs: ["fr", "de"]), ["spot", "spot-fr", "spot-de", "lex-fr", "lex-de", "cue"])
+        XCTAssertEqual(Models.all, ["focus", "cue", "spot"] + langs.map { "spot-\($0)" } + ["spot-lang", "timbre"] + langs.map { "lex-\($0)" })
+        XCTAssertEqual(try Models.expand(["spot", "lex", "cue"], langs: ["fr", "de"]), ["spot", "spot-fr", "spot-de", "spot-lang", "lex-fr", "lex-de", "cue"])
     }
 
     func testErrorsReachSwift() {
