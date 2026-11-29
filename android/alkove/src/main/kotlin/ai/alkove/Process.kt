@@ -241,7 +241,7 @@ class Chain @JvmOverloads constructor(
     @Synchronized
     fun step(hop: FloatArray, out: FloatArray): List<Event> = chainEvents(records, Native.chainStep(handle.value, hop, out, records, null))
 
-    /** Applied at the next silence, from a fresh state; null goes back to the closest voice. A recording gives the print and Focus's sample. */
+    /** Applied at the next silence, from a fresh state; null: no print, every voice kept. A recording gives the print and Focus's sample. */
     fun setVoiceprint(voiceprint: Any?) {
         // Timbre runs outside the lock: the audio thread's steps go on meanwhile
         val (print, sample) = voiceOf(models, voiceprint)

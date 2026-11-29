@@ -710,7 +710,7 @@ public class AlkoveInput: @unchecked Sendable {
         }
     }
 
-    /// Focus keeps this voice from the next silence on; nil goes back to the closest voice. While the print learns, learning starts again from it.
+    /// Focus keeps this voice from the next silence on; nil drops it, and Focus keeps every voice until a print is learned again. While the print learns, learning starts again from it.
     public func setVoiceprint(_ p: Voiceprint?) { applyPrint(p, nil) }
 
     /// A few seconds of the user alone at 16 kHz: its print, made by Timbre in the background, and the recording as Focus's sample; a failure gives a diag `voiceprint.reset`.

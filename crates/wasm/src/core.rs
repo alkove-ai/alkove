@@ -288,6 +288,13 @@ pub unsafe extern "C" fn alk_processor(focus: *const Model, cue: *const Model, s
     made(input().and_then(|v| ProcessOptions::from_value(&v)).and_then(|o| Processor::new(&models, o)).map(|p| ProcessorHandle { p, audio: Vec::new() }))
 }
 
+// Safety: models live or null, `x` holds `len` floats at 16 kHz; the options as for `alk_processor`, in the input value; out the print Focus learns from the recording, or null
+#[no_mangle]
+pub unsafe extern "C" fn alk_recording_print(focus: *const Model, cue: *const Model, timbre: *const Model, x: *const f32, len: usize) -> i32 {
+    let models = Models { focus: model(focus), cue: model(cue), spot: None, timbre: model(timbre) };
+    answer(input().and_then(|v| ProcessOptions::from_value(&v)).and_then(|o| alkove_core::recording_print(&models, pcm(x, len), &o)).map(|p| p.map_or(Value::Null, Value::Floats)))
+}
+
 // Safety: `p` comes from `alk_processor`, freed once.
 #[no_mangle]
 pub unsafe extern "C" fn alk_processor_free(p: *mut ProcessorHandle) {

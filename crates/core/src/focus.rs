@@ -4,7 +4,7 @@ use alkove_engine::{Model, Session};
 
 use crate::{stream_io, Error, FOCUS};
 
-// keeps the closest voice, or the voice of a print; 16 kHz in, 16 kHz out, `lag()` samples late
+// keeps the voice of a print, and without one every voice, the noise removed; 16 kHz in, 16 kHz out, `lag()` samples late
 pub struct Focus {
     net: Session,
     // a Focus that can be told who the user is: a separator behind `net` sharing its output in two, the user first, once it has read a sample of their voice

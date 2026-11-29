@@ -195,7 +195,7 @@ public final class Chain: @unchecked Sendable {
         return (out, e)
     }
 
-    /// Applied at the next silence, from a fresh state; nil goes back to the closest voice. A recording gives the print and Focus's sample.
+    /// Applied at the next silence, from a fresh state; nil: no print, every voice kept. A recording gives the print and Focus's sample.
     public func setVoiceprint(_ voiceprint: VoiceprintSource?) throws {
         let (print, sample) = try voiceOf(models, voiceprint)
         try lock {

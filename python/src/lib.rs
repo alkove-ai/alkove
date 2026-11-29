@@ -360,7 +360,7 @@ impl Live {
         Ok(Live { inner, events: Vec::new() })
     }
 
-    // the samples ready, the events in order, the turns' and interruptions' events
+    // the samples ready, the events in order, then the turns', interruptions' and learned print's events
     fn push<'py>(&mut self, py: Python<'py>, pcm: &[u8]) -> PyResult<(Bound<'py, PyByteArray>, Records, Bound<'py, PyAny>)> {
         let pcm = floats(pcm)?;
         let (inner, events) = (&mut self.inner, &mut self.events);
@@ -372,7 +372,9 @@ impl Live {
                 out
             })
         });
-        let turned = to_py(py, &Value::Arr(self.inner.take_turned()))?;
+        let mut turned = self.inner.take_turned();
+        turned.extend(self.inner.take_learned());
+        let turned = to_py(py, &Value::Arr(turned))?;
         Ok((bytes(py, &out), self.events.iter().map(record).collect(), turned))
     }
 
@@ -384,7 +386,7 @@ impl Live {
     #[pyo3(signature = (print=None))]
     fn set_print(&mut self, print: Option<&[u8]>) -> PyResult<()> {
         let p = print.map(floats).transpose()?;
-        self.inner.chain_mut().set_print(p.as_deref()).map_err(error)
+        self.inner.set_print(p.as_deref()).map_err(error)
     }
 
     #[pyo3(signature = (sample=None))]

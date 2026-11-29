@@ -35,7 +35,7 @@ pub use level::{Chunker, Delay, Gate, Level};
 pub use live::Live;
 pub use load::Mode;
 pub use near::NEAR_GAP_DB;
-pub use process::{process, FocusOptions, Models, Part, ProcessOptions, Processor, Speech, Trace, TraceRow};
+pub use process::{process, recording_print, FocusOptions, Models, Part, ProcessOptions, Processor, Speech, Trace, TraceRow};
 pub use resample::Resampler;
 pub use turn::{CueTurns, InterruptParams, TurnParams, Turns};
 pub use value::Value;

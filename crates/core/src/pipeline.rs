@@ -215,6 +215,70 @@ impl LearnTap {
     fn new() -> LearnTap {
         LearnTap { buf: vec![0.0; WINDOW], fill: 0, fresh: 0, silent: 0 }
     }
+
+    // a hop of Focus's output: a window of the user's speech once one is due
+    fn hop(&mut self, hop: &[f32], speaking: bool) -> Option<Vec<f32>> {
+        if !speaking {
+            self.silent += HOP;
+            if self.silent >= WINDOW_RESET {
+                self.fill = 0;
+                self.fresh = 0;
+            }
+            return None;
+        }
+        self.silent = 0;
+        if self.fill + HOP > self.buf.len() {
+            self.buf.copy_within(HOP.., 0);
+            self.fill -= HOP;
+        }
+        self.buf[self.fill..self.fill + HOP].copy_from_slice(hop);
+        self.fill += HOP;
+        self.fresh += HOP;
+        if self.fresh < WINDOW_HOP || (self.fill as f64) < 0.9 * self.buf.len() as f64 {
+            return None;
+        }
+        self.fresh = 0;
+        Some(self.buf[..self.fill].to_vec())
+    }
+}
+
+// the print learned from the stream itself, for a host without a background worker (Live, Processor): an input's windows, Timbre run at once
+pub(crate) struct AutoPrint {
+    tap: LearnTap,
+    coach: Coach,
+    timbre: Timbre,
+    events: Vec<Value>,
+}
+
+impl AutoPrint {
+    pub(crate) fn new(timbre: &Arc<Model>) -> Result<AutoPrint, Error> {
+        let mut coach = Coach::new(None);
+        coach.learner(None);
+        Ok(AutoPrint { tap: LearnTap::new(), coach, timbre: Timbre::new(timbre)?, events: Vec::new() })
+    }
+
+    // after the hop whose Focus output is `chain.listened()`, `t` its sample
+    pub(crate) fn hop(&mut self, chain: &mut Chain, far_quiet_ms: f64, t: f64) -> Result<(), Error> {
+        let Some(pcm) = self.tap.hop(chain.listened(), chain.speaking()) else { return Ok(()) };
+        for c in self.coach.window(&mut self.timbre, &pcm, far_quiet_ms, t)? {
+            match c {
+                Coached::Print(p) => chain.set_print(Some(&p))?,
+                Coached::Event(e) => self.events.push(e),
+            }
+        }
+        Ok(())
+    }
+
+    // `learn`, `voiceprint` and the `print.*` diags since the last call
+    pub(crate) fn take(&mut self) -> Vec<Value> {
+        std::mem::take(&mut self.events)
+    }
+
+    // the print so far, ready or from its first windows, and how many windows it holds
+    pub(crate) fn print(&self) -> (Option<Vec<f32>>, usize) {
+        let Some(l) = &self.coach.learner else { return (None, 0) };
+        (l.voiceprint().map(|p| p.embedding().to_vec()).or_else(|| l.early()), l.windows())
+    }
 }
 
 // Focus's last 6 s, for Timbre's checks of a phrase
@@ -926,30 +990,10 @@ impl Pipeline {
     fn tap_learn(&mut self, hop: &[f32]) {
         let speaking = self.chain.as_ref().is_some_and(Chain::speaking);
         let t = ((self.hops + 1) * HOP as u64) as f64;
-        let far = self.far_quiet_ms;
-        let l = self.learn.as_mut().expect("learning");
-        if !speaking {
-            l.silent += HOP;
-            if l.silent >= WINDOW_RESET {
-                l.fill = 0;
-                l.fresh = 0;
-            }
-            return;
+        let far_quiet_ms = self.far_quiet_ms;
+        if let Some(pcm) = self.learn.as_mut().expect("learning").hop(hop, speaking) {
+            self.outs.push(Out::Window { pcm, far_quiet_ms, t });
         }
-        l.silent = 0;
-        if l.fill + HOP > l.buf.len() {
-            l.buf.copy_within(HOP.., 0);
-            l.fill -= HOP;
-        }
-        l.buf[l.fill..l.fill + HOP].copy_from_slice(hop);
-        l.fill += HOP;
-        l.fresh += HOP;
-        if l.fresh < WINDOW_HOP || (l.fill as f64) < 0.9 * l.buf.len() as f64 {
-            return;
-        }
-        l.fresh = 0;
-        let pcm = l.buf[..l.fill].to_vec();
-        self.outs.push(Out::Window { pcm, far_quiet_ms: far, t });
     }
 
     fn keep_history(&mut self, out: &[f32]) {

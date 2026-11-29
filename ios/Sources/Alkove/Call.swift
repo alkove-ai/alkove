@@ -96,7 +96,7 @@ public final class CallProcessor: @unchecked Sendable {
         return l
     }
 
-    /// Applied at the user's next silence; nil goes back to the closest voice; a recording gives the print and Focus's sample.
+    /// Applied at the user's next silence; nil learns the print from the call again; a recording gives the print and Focus's sample.
     public func setVoiceprint(_ p: VoiceprintSource?) throws {
         let (v, s) = try voiceOf(models, p)
         try lock {

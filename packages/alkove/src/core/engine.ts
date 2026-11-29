@@ -1,7 +1,7 @@
 import type { Alk, Model, Session, Tensor } from '../engine/alk'
 import type { ModelName } from '../manifest'
 import { Chain, type ChainOptions } from './chain'
-import { compileNative, NativeCoach, NativeEnroller, NativeLearner, NativeLex, NativeListener, NativePipeline, NativeProcessor, NativeTimbre, type Value, voiceprintOp } from './native'
+import { compileNative, NativeCoach, NativeEnroller, NativeLearner, NativeLex, NativeListener, NativePipeline, NativeProcessor, NativeTimbre, recordingPrint, type Value, voiceprintOp } from './native'
 
 export type StreamModel = 'focus' | 'cue' | 'spot'
 
@@ -24,6 +24,7 @@ export interface Engine {
   chain(opts?: ChainOptions): Chain
   // the core's processor, on the models its options need
   processor(options: { focus: unknown; cue: boolean | null; spot: unknown }): NativeProcessor
+  recordingPrint(pcm: Float32Array, options: Value): number[] | null
   listener(words: Value[], context: string): NativeListener
   enroller(word: Value, takes: number, chain: string): NativeEnroller
   lex(): NativeLex
@@ -70,6 +71,11 @@ export class WasmEngine implements Engine {
     const focus = !!options.focus
     const models = { focus: focus ? this.model('focus') : undefined, cue: focus || options.cue ? this.model('cue') : undefined, spot: options.spot ? this.model('spot') : undefined, timbre: focus ? this.model('timbre') : undefined }
     return new NativeProcessor(this.alk, models, options as Value)
+  }
+
+  // the print Focus learns from a whole recording at 16 kHz, before running over it; null without enough speech
+  recordingPrint(pcm: Float32Array, options: Value): number[] | null {
+    return recordingPrint(this.alk, this.model('focus'), this.model('cue'), this.model('timbre'), pcm, options)
   }
 
   listener(words: Value[], context: string): NativeListener {

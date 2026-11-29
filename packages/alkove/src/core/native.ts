@@ -184,6 +184,13 @@ export function compileNative(alk: Alk, lex: NativeLex | null, text: string, lan
 }
 
 // the core's processor: { start, speech, wakes, diag, trace? } per part, the audio beside
+// the print Focus learns from a whole recording before running over it, as process() takes it in the core; null without enough speech
+export function recordingPrint(alk: Alk, focus: Model, cue: Model, timbre: Model, pcm: Float32Array, options: Value): number[] | null {
+  send(alk, options)
+  const p = receive<Float32Array | null>(alk, floats(alk, pcm, (x, n) => alk.x.alk_recording_print(focus.ptr, cue.ptr, timbre.ptr, x, n)))
+  return p ? Array.from(p) : null
+}
+
 export class NativeProcessor {
   private ptr: number
 

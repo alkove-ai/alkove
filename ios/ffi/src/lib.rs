@@ -300,7 +300,7 @@ pub unsafe extern "C" fn alk_live_events(h: *mut AlkLive, len: *mut usize, err: 
 
 #[no_mangle]
 pub unsafe extern "C" fn alk_live_set_print(h: *mut AlkLive, print: *const f32, n: usize, err: *mut AlkError) {
-    run(err, (), || at(h)?.live.chain_mut().set_print((!print.is_null()).then(|| slice(print, n))))
+    run(err, (), || at(h)?.live.set_print((!print.is_null()).then(|| slice(print, n))))
 }
 
 #[no_mangle]

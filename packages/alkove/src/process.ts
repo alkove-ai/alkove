@@ -1,7 +1,7 @@
 import type { ChainEvent } from './core/chain'
 import { type SpeechParams, SPEECH_DEFAULTS } from './core/cue'
 import type { Engine } from './core/engine'
-import type { NativeProcessor } from './core/native'
+import type { NativeProcessor, Value } from './core/native'
 import { type Context, type WakeEvent, type Word, type WordJSON, wordOf } from './core/spot/spot'
 import { Voiceprint, type VoiceprintJSON } from './core/timbre'
 import { encodeWav } from './dsp/wav'
@@ -101,8 +101,9 @@ export class Processor {
   constructor(
     engine: Engine,
     readonly opts: Omit<ProcessOptions, 'onProgress' | 'signal'> = {},
+    wire = coreOptions(opts),
   ) {
-    this.core = engine.processor(coreOptions(opts))
+    this.core = engine.processor(wire)
   }
 
   push(pcm: Float32Array): ProcessPart {
@@ -131,7 +132,10 @@ const BLOCK = 16000
 
 export function processPcm(engine: Engine, pcm: Float32Array, opts: ProcessOptions = {}): ProcessResult {
   const { onProgress, signal, ...rest } = opts
-  const p = new Processor(engine, rest)
+  const wire = coreOptions(rest)
+  // without a print, Focus runs the whole recording with the one it learns from it first
+  if (wire.focus && !wire.focus.print && !wire.focus.sample) wire.focus.print = engine.recordingPrint(pcm, wire as unknown as Value)
+  const p = new Processor(engine, rest, wire)
   const parts: ProcessPart[] = []
   try {
     for (let i = 0; i < pcm.length; i += BLOCK) {

@@ -53,7 +53,7 @@ export class AlkoveFocusProcessor implements TrackProcessor<Track.Kind.Audio, Au
     Native.setStrength(strength);
   }
 
-  // applied at the user's next silence; null goes back to the closest voice
+  // applied at the user's next silence; null learns the print from the call again
   setVoiceprint(voiceprint: Record<string, unknown> | null) {
     this.#options.voiceprint = voiceprint;
     Native.setVoiceprint(JSON.stringify(voiceprint));

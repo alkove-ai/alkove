@@ -32,7 +32,8 @@ LEAD = 0.02
 class Focus(rtc.FrameProcessor[rtc.AudioFrame]):
     """Keeps the user's voice and removes the other voices and the noise.
 
-    It keeps the closest voice, or the voice of a print made with `alkove.Timbre`. Pass it
+    It learns the user's print from their first seconds of speech and then keeps only
+    them, or keeps the voice of a print made with `alkove.Timbre`. Pass it
     as `room_io.AudioInputOptions(noise_cancellation=alkove.Focus())`. It works at the
     session's sample rate and gives each frame back at the size it came in, about 37 ms
     behind.
@@ -53,7 +54,7 @@ class Focus(rtc.FrameProcessor[rtc.AudioFrame]):
                 put in the cache, shared by every session of the process.
             voiceprint: The voice to keep: an `alkove.Voiceprint`, or a few seconds of the
                 user alone at 16 kHz (its print, and Focus's sample from the first word).
-                Defaults to the closest voice.
+                Defaults to a print learned from the user's first seconds of speech.
             strength: How much of Focus goes out, from 0 to 1, the rest being the raw
                 microphone.
             normalize: Bring the voice that goes out to a steady level.
@@ -91,7 +92,7 @@ class Focus(rtc.FrameProcessor[rtc.AudioFrame]):
 
         Args:
             voiceprint: An `alkove.Voiceprint`, a few seconds of the user alone at 16 kHz,
-                or `None` to go back to the closest voice.
+                or `None` to learn it from the stream again.
         """
         self._voiceprint = voiceprint
         for live, _ in self._streams.values():

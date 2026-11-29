@@ -96,7 +96,7 @@ class CallProcessor @JvmOverloads constructor(
         return l
     }
 
-    /** Applied at the user's next silence; null goes back to the closest voice. */
+    /** Applied at the user's next silence; null learns the print from the call again. */
     @Synchronized
     fun setVoiceprint(p: Voiceprint?) {
         print = p

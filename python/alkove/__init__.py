@@ -467,7 +467,7 @@ class Chain:
         self._c.far_end_active(on)
 
     def set_voiceprint(self, voiceprint: Any) -> None:
-        """A `Voiceprint`, or a recording of the user at 16 kHz (its print and Focus's sample), applied at the next hop; None goes back to the closest voice."""
+        """A `Voiceprint`, or a recording of the user at 16 kHz (its print and Focus's sample), applied at the next hop; None: no print, Focus keeps every voice."""
         voiceprint, sample = _voice(self._models, voiceprint)
         self._c.set_print(_samples(voiceprint.embedding) if voiceprint is not None else None)
         if sample is not None:
@@ -563,7 +563,7 @@ class Live:
         interrupt: Union[bool, InterruptParams] = False,
         low_power: Optional[bool] = None,
     ):
-        """`voiceprint`, `near`, `turn` and `interrupt` as for `Chain`. `low_power`: True, Focus without its separator; False, never cut; None, adapts to the machine in real time: more threads first, then without the separator, then the raw mic when Focus alone does not keep up, each tried again later (a diag `focus.mode` with `focus`, `separator`, `threads`); each speechend carries its level."""
+        """`voiceprint`, `near`, `turn` and `interrupt` as for `Chain`; without a voiceprint and with Timbre loaded, the user's print is learned from the stream as the web SDK's inputs learn it, never while the far end speaks (`learn` events with its `progress`, then `voiceprint` with the `Voiceprint`). `low_power`: True, Focus without its separator; False, never cut; None, adapts to the machine in real time: more threads first, then without the separator, then the raw mic when Focus alone does not keep up, each tried again later (a diag `focus.mode` with `focus`, `separator`, `threads`); each speechend carries its level."""
         _needs(models, "focus", "cue")
         self._models = models
         voiceprint, sample = _voice(models, voiceprint)
@@ -577,6 +577,9 @@ class Live:
     def push(self, pcm: Any) -> Tuple[np.ndarray, List[dict]]:
         """Samples in (float32, or int16), the ones ready out, and the events (speech, idle, diag, then turns and interruptions), in seconds from the stream's start."""
         out, events, turned = self._l.push(_samples(pcm))
+        for e in turned:
+            if e.get("type") == "voiceprint":
+                e["voiceprint"] = Voiceprint(e.pop("json"))
         return _audio(out), _events(events) + turned
 
     def far_end_active(self, on: bool) -> None:
@@ -584,7 +587,7 @@ class Live:
         self._l.far_end_active(on)
 
     def set_voiceprint(self, voiceprint: Any) -> None:
-        """As `Chain.set_voiceprint`."""
+        """As `Chain.set_voiceprint`; None learns the print from the stream again."""
         voiceprint, sample = _voice(self._models, voiceprint)
         self._l.set_print(_samples(voiceprint.embedding) if voiceprint is not None else None)
         if sample is not None:

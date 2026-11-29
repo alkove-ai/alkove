@@ -6,6 +6,7 @@ use crate::chain::{Chain, ChainEvent, ChainOptions};
 use crate::cue::{Cue, SpeechEvent, SpeechParams, SpeechTracker};
 use crate::level::Chunker;
 use crate::math::log10;
+use crate::pipeline::AutoPrint;
 use crate::resample::Resampler;
 use crate::spot::{Context, Listener, WakeEvent, Word, FRAME};
 use crate::value::{obj, Value};
@@ -116,6 +117,8 @@ pub struct Processor {
     fed: u64,
     fed16: u64,
     listener: Option<Listener>,
+    // without a print, one learned from the recording as it goes
+    auto: Option<AutoPrint>,
 }
 
 // Spot on what it is given, its wakes and trace rows into `part`
@@ -136,7 +139,7 @@ fn feed_spot(listener: &mut Option<Listener>, part: &mut Part, pcm: &[f32], shif
 impl Processor {
     pub fn new(models: &Models, opts: ProcessOptions) -> Result<Processor, Error> {
         let model = |m: &Option<Arc<Model>>, name| m.clone().ok_or(Error::Missing(name));
-        let (mut chain, mut cue, mut tracker) = (None, None, None);
+        let (mut chain, mut cue, mut tracker, mut auto) = (None, None, None, None);
         if let Some(f) = &opts.focus {
             let o = ChainOptions {
                 gate: false,
@@ -153,6 +156,9 @@ impl Processor {
             let mut c = Chain::new(&model(&models.focus, "focus")?, &model(&models.cue, "cue")?, o)?;
             if let Some(t) = &models.timbre {
                 c.attach_timbre(t)?;
+                if f.print.is_none() && f.sample.is_none() {
+                    auto = Some(AutoPrint::new(t)?);
+                }
             }
             if let Some(s) = &f.sample {
                 c.set_sample(Some(s));
@@ -188,6 +194,7 @@ impl Processor {
             fed: 0,
             fed16: 0,
             listener,
+            auto,
         })
     }
 
@@ -221,6 +228,11 @@ impl Processor {
                 let chain = self.chain.as_mut().expect("checked");
                 out.extend_from_slice(chain.step(&hop, &mut events));
                 for &e in &events {
+                    if let (ChainEvent::Focus { t }, Some(a)) = (e, &mut self.auto) {
+                        if a.hop(self.chain.as_mut().expect("checked"), f64::INFINITY, t).is_err() {
+                            self.auto = None;
+                        }
+                    }
                     if let ChainEvent::Focus { .. } = e {
                         feed_spot(&mut self.listener, &mut self.part, self.chain.as_ref().expect("checked").listened(), self.shift, self.opts.trace);
                     }
@@ -351,11 +363,39 @@ impl Part {
 }
 
 const BLOCK: usize = 16000;
+// windows the print of a recording holds before its first pass stops: about a minute of the voice
+const PRINT_WINDOWS: usize = 40;
+
+// a first pass of Focus alone, its print learned as an input learns it: the whole recording then goes through with that print from its first second
+pub fn recording_print(models: &Models, pcm: &[f32], opts: &ProcessOptions) -> Result<Option<Vec<f32>>, Error> {
+    let (Some(focus), Some(cue), Some(timbre)) = (&models.focus, &models.cue, &models.timbre) else { return Ok(None) };
+    let o = ChainOptions { gate: false, normalize: opts.normalize, strength: 1.0, print: None, sample: None, speech: opts.speech, sleep: true, levels: false, near: None, low_power: Some(true) };
+    let mut chain = Chain::new(focus, cue, o)?;
+    let mut auto = AutoPrint::new(timbre)?;
+    let mut events = Vec::new();
+    for hop in pcm.as_chunks::<{ FOCUS.chunk }>().0 {
+        events.clear();
+        chain.step(hop, &mut events);
+        for &e in &events {
+            if let ChainEvent::Focus { t } = e {
+                auto.hop(&mut chain, f64::INFINITY, t)?;
+            }
+        }
+        if auto.print().1 >= PRINT_WINDOWS {
+            break;
+        }
+    }
+    Ok(auto.print().0)
+}
 
 // a whole recording at 16 kHz, in the blocks real time would give: the audio aligned with the input, and everything found in it
 pub fn process(models: &Models, pcm: &[f32], opts: ProcessOptions) -> Result<Part, Error> {
     let focus = opts.focus.is_some();
-    let opts = ProcessOptions { rate: RATE, ..opts };
+    let mut opts = ProcessOptions { rate: RATE, ..opts };
+    if let Some(f) = opts.focus.as_ref().filter(|f| f.print.is_none() && f.sample.is_none()) {
+        let print = recording_print(models, pcm, &opts)?;
+        opts.focus = Some(FocusOptions { print, ..f.clone() });
+    }
     let mut p = Processor::new(models, opts)?;
     let mut parts = Vec::new();
     for block in pcm.chunks(BLOCK) {
@@ -429,5 +469,27 @@ impl Part {
             f.push(("trace".into(), obj([("focus", rows(&t.focus, "db")), ("cue", rows(&t.cue, "speech")), ("spot", Value::Arr(spot))])));
         }
         Value::Obj(f)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_recording_without_a_print_gives_its_own_from_the_start() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/alkove");
+        let load = |n: &str| std::fs::read(root.join(".cache/models").join(n)).ok().map(|b| Arc::new(Model::load(&b).unwrap()));
+        let (Some(focus), Some(cue), Some(timbre)) = (load("alkove-focus-1.alk"), load("alkove-cue-1-preview.alk"), load("alkove-timbre-1.alk")) else { return };
+        let b = std::fs::read(root.join("test/fixtures/enroll.wav")).unwrap();
+        let at = b.windows(4).position(|w| w == b"data").unwrap() + 8;
+        let voice: Vec<f32> = b[at..].as_chunks::<2>().0.iter().map(|s| i16::from_le_bytes(*s) as f32 / 32768.0).collect();
+        let pcm: Vec<f32> = voice.iter().cycle().take(20 * 16000).copied().collect();
+        let models = Models { focus: Some(focus), cue: Some(cue), spot: None, timbre: Some(timbre) };
+        let opts = || ProcessOptions { focus: Some(FocusOptions::default()), ..ProcessOptions::default() };
+        let print = recording_print(&models, &pcm, &opts()).unwrap();
+        assert!(print.is_some());
+        let given = process(&models, &pcm, ProcessOptions { focus: Some(FocusOptions { print, ..FocusOptions::default() }), ..ProcessOptions::default() }).unwrap();
+        assert_eq!(process(&models, &pcm, opts()).unwrap().audio, given.audio);
     }
 }

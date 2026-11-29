@@ -678,7 +678,7 @@ abstract class AlkoveInput internal constructor(context: Context, private val ec
         }
     }
 
-    /** Focus keeps this voice from the next silence on; null goes back to the closest voice. While the print learns, learning starts again from it. */
+    /** Focus keeps this voice from the next silence on; null drops it, and Focus keeps every voice until a print is learned again. While the print learns, learning starts again from it. */
     fun setVoiceprint(p: Voiceprint?) = applyPrint(p, null)
 
     /** A few seconds of the user alone at 16 kHz: its print, made by Timbre in the background, and the recording as Focus's sample. */
