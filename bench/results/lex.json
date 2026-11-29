@@ -99,14 +99,17 @@
   {
    "id": "speed-native",
    "data": [],
-   "protocol": "tse/lex/bench1.py: the core's beam search (3 beams) on the held-out words, one thread. Measured 2026-11-26.",
+   "protocol": "crates/core/examples/lex.rs: the core's beam search (3 beams) on its 860 words of seven languages, one thread pinned to a 4.74 GHz core (taskset 80), median of 3 runs. Measured 2026-11-29 on alkove-next 2441ea5.",
    "metrics": {
     "ms_per_word": "ms per word, the beam search whole"
    },
    "results": {
-    "Apple M1 Max, macOS, native arm64": {
-     "ms_per_word": 3.9
+    "Galaxy Z Fold8 (SM-F971B, Snapdragon SM8850), Android 17, native arm64": {
+     "ms_per_word": 0.9
     }
+   },
+   "notes": {
+    "mac": "the Mac row (3.9 ms per word, tse/lex/bench1.py on held-out words, 2026-11-26) measured another word set; it comes back on lex.rs once the Mac is idle"
    }
   }
  ]

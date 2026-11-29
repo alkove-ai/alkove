@@ -85,7 +85,7 @@ When it compiles a word, the SDK warns about text that will not be read the way 
 
 | | |
 |---|---|
-| Native, 1 thread, Apple M1 Max (macOS) | about 3.9 ms per word, the search whole |
+| Native, 1 thread, Galaxy Z Fold8 (Android 17) | about 0.9 ms per word, the search whole |
 
 Lex runs in the background worker, never on the audio path.
 
