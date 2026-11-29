@@ -28,7 +28,7 @@ pub const FRAME: f64 = 0.03;
 const UNCALIBRATED: [(&str, f64); 11] = [("fr", -1.12), ("en", -1.2), ("es", -1.07), ("it", -0.98), ("pt", -1.32), ("ca", -1.06), ("ro", -1.12), ("de", -1.12), ("nl", -1.47), ("pl", -1.34), ("sv", -1.12)];
 const UNCALIBRATED_ANY: f64 = -1.12;
 // the threshold after a pause sits this much under the one anywhere (mean over the typed words)
-pub const PAUSE_GAP: f64 = -0.77;
+pub const PAUSE_GAP: f64 = -0.70;
 pub const BOUNDS_MAX: f64 = -0.6;
 pub const BOUNDS_MIN: f64 = -2.2;
 // a threshold after a pause often sits under −2.2: it has its own floor
@@ -37,7 +37,7 @@ pub const BOUNDS_PAUSE_MIN: f64 = -2.9;
 pub const VARIANT: f64 = 0.15;
 const PAUSE_WAIT: i32 = 10;
 const PAUSE_GUARD: i64 = 7;
-const PAUSE_LEVEL: f64 = 0.5;
+const PAUSE_LEVEL: f64 = 0.7;
 const REFRACTORY_S: f64 = 1.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
