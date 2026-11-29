@@ -228,6 +228,7 @@ impl Chain {
         turned.clear();
         let out = py.detach(|| {
             fp::exact(|| {
+                inner.far_end(far_quiet_ms <= 0.0);
                 let out = inner.step(&hop, events).to_vec();
                 if turns.as_mut().is_some_and(|t| t.hop(events, far_quiet_ms, turned)) {
                     inner.reset_turn();

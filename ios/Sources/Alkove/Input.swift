@@ -753,7 +753,7 @@ public class AlkoveInput: @unchecked Sendable {
         background("forget") { c, _ in try Native.call { alk_coach_forget(c, $0) } }
     }
 
-    /// The app's own playback starts or stops (an agent's voice): the interruptions come while it plays; the first call starts learning the print, which skips what the far end may have put in the microphone.
+    /// The app's own playback starts or stops (an agent's voice): the interruptions come while it plays, Cue's end of turn reads it; the first call starts learning the print, which skips what the far end may have put in the microphone.
     public func farEndActive(_ on: Bool) {
         let ran = lock { () -> Bool in
             farActive = on

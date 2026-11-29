@@ -374,6 +374,7 @@ impl CueTurns {
         while let Some(c) = self.chunker.next(&in16, &mut at) {
             chunk.copy_from_slice(c);
             let far_quiet_ms = self.far.tick(1000.0 * DT);
+            self.cue.far_end(far_quiet_ms <= 0.0);
             let step = self.cue.step(&chunk);
             self.calls += 1;
             let Some(p) = step else { continue };

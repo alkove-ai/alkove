@@ -76,8 +76,9 @@ impl Live {
         while let Some(h) = self.hops.next(&self.in16, &mut at) {
             self.hop.copy_from_slice(h);
             let from = events.len();
-            self.out16.extend_from_slice(self.chain.step(&self.hop, events));
             let far_quiet_ms = self.far.tick(1000.0 * FOCUS.chunk as f64 / RATE);
+            self.chain.far_end(far_quiet_ms <= 0.0);
+            self.out16.extend_from_slice(self.chain.step(&self.hop, events));
             if let Some(t) = &mut self.turns {
                 if t.hop(&events[from..], far_quiet_ms, &mut self.turned) {
                     self.chain.reset_turn();

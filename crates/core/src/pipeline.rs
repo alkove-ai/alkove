@@ -582,6 +582,7 @@ impl Pipeline {
         if self.chain.is_some() {
             let mut events = std::mem::take(&mut self.events);
             events.clear();
+            self.chain.as_mut().expect("checked").far_end(far_quiet_ms <= 0.0);
             let out = self.chain.as_mut().expect("checked").step(hop, &mut events).to_vec();
             for e in &events {
                 let mut app = None;

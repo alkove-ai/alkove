@@ -16,6 +16,8 @@ pub struct Cue {
     turn: Option<Session>,
     // Cue's own speech head on that frame, when the file has one: Spot keeps the speech plan's
     vad: Option<Session>,
+    // 1 while the far end speaks, for a turn head that reads it
+    far_end: f32,
 }
 
 impl Cue {
@@ -31,10 +33,13 @@ impl Cue {
             for o in outputs {
                 stream_io(&s, "frame", CUE.frame, o, 1)?;
             }
+            if s.plan().inputs().iter().any(|io| io.name == "far_end" && io.shape.iter().product::<usize>() != 1) {
+                return Err(Error::Model("inputs or outputs of other sizes"));
+            }
             Ok(Some(s))
         };
         let (turn, vad) = (on_frame("turn", &["turn", "hesitation"])?, on_frame("vad", &["speech"])?);
-        Ok(Cue { net, chunker: Chunker::new(CUE.chunk), steps: 0, band: Band::new(), turn, vad })
+        Ok(Cue { net, chunker: Chunker::new(CUE.chunk), steps: 0, band: Band::new(), turn, vad, far_end: 0.0 })
     }
 
     // None for the first `lag_steps` steps
@@ -45,6 +50,9 @@ impl Cue {
         self.net.run();
         for t in [&mut self.turn, &mut self.vad].into_iter().flatten() {
             t.input_mut("frame").expect("checked").copy_from_slice(self.net.output("frame").expect("checked"));
+            if let Some(x) = t.input_mut("far_end") {
+                x[0] = self.far_end;
+            }
             t.run();
         }
         let s = self.steps;
@@ -56,6 +64,11 @@ impl Cue {
     pub fn turn(&self) -> Option<(f32, f32)> {
         let t = self.turn.as_ref()?;
         Some((t.output("turn").expect("checked")[0], t.output("hesitation").expect("checked")[0]))
+    }
+
+    // whether the far end (the agent's voice) speaks as the next steps' audio ends
+    pub fn far_end(&mut self, on: bool) {
+        self.far_end = if on { 1.0 } else { 0.0 };
     }
 
     // the end of turn head from zero, as at the start of a stream; `speech` untouched
