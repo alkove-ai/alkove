@@ -147,19 +147,20 @@
   {
    "id": "speed-native",
    "data": [],
-   "protocol": "crates/engine/examples/bench.rs on the published file, alkove-engine 0.4.0: one thread, 3000 runs of the plan back to back on fixed random inputs, the median of 5 passes; the outputs' fingerprints are the same on both machines. Measured 2026-10-31. Cue runs once per 480 samples (30 ms).",
+   "protocol": "crates/engine/examples/bench.rs on the published file, release build of alkove-next 2441ea5: one thread pinned to the fastest core, 3000 runs of each plan back to back on fixed random inputs, the median of 5 passes. Cue runs its three plans (speech, vad, turn) once per 480 samples (30 ms). Measured 2026-11-29.",
    "metrics": {
-    "us_per_run": "\u00b5s per run",
+    "us_per_run": "\u00b5s per 30 ms step, the three plans",
     "ms_per_second": "ms per second of audio"
    },
    "results": {
-    "Galaxy Z Fold8 (SM-F971B, Snapdragon SM8850), Android 17, native arm64": {
-     "us_per_run": 58,
-     "ms_per_second": 1.9
-    },
-    "Apple M1 Max, macOS, native arm64": {
-     "us_per_run": 90,
-     "ms_per_second": 3.0
+    "Galaxy Z Fold8 (SM-F971B, Snapdragon SM8850), Android 17, native arm64, one thread on cpu7 (4.74 GHz)": {
+     "us_per_run": 71.8,
+     "ms_per_second": 2.4,
+     "plans_us": {
+      "speech": 58.4,
+      "vad": 6.6,
+      "turn": 6.8
+     }
     }
    }
   },

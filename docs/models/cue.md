@@ -81,8 +81,8 @@ With `focus`, Cue runs on the cleaned audio, as in a live input. With `cue` alon
 
 | | |
 |---|---|
-| Native, 1 thread, Apple M1 Max (macOS) | 3.4 ms per second of audio |
-<!-- TODO: the phone row (Galaxy Z Fold8) on alkove-cue-1 -->
+| Native, 1 thread, Galaxy Z Fold8 (Android 17) | 2.4 ms per second of audio (the three plans) |
+<!-- TODO: the Mac row (Apple M1 Max) on an idle machine -->
 
 ## Benchmarks
 
