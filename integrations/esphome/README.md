@@ -1,6 +1,6 @@
 # Alkove Spot for ESPHome (preview)
 
-Typed wake words on the ESP32-S3, in place of `micro_wake_word`: any word you type is a wake word, in French, English, Spanish, Italian, Portuguese, Catalan or Romanian, with no training and no recording. Spot runs in 4 bits (2.9 MB, read in place from PSRAM) with the SDK's wake word search, and fires `on_wake_word_detected` as `micro_wake_word` does.
+Typed wake words on the ESP32-S3, in place of `micro_wake_word`: any word you type is a wake word, in French, English, Spanish, Portuguese, Italian, Catalan, Romanian, German, Dutch, Polish or Swedish, with no training and no recording. One language per device: its words are all in that language, and the device runs that language's alkove-spot-1 in one file, in 4 bits (2.05 MB, read in place from PSRAM), with the SDK's wake word search. It fires `on_wake_word_detected` as `micro_wake_word` does.
 
 Maintained by Alkove.
 
@@ -9,7 +9,7 @@ Maintained by Alkove.
 - An ESP32-S3 with 8 MB of octal PSRAM, on ESP-IDF.
 - To compile the words, the `alkove-esphome` Python package where ESPHome runs: `pip install alkove-esphome`, or `uvx --with alkove-esphome esphome run …`. Where it cannot be installed (ESPHome's Home Assistant add-on), `uvx alkove-esphome "ok Nabu" --lang en` on any computer prints the word compiled, to paste under `words:`.
 
-Measured on a bare ESP32-S3-N16R8 set like the Home Assistant Voice PE (its caches, code and fixed data in PSRAM), ESPHome 2026.10: the model loads in 76 ms, takes 0.48 MB of PSRAM besides its file and 50 KB of internal RAM, and runs at 0.81× real time on one core. Not yet tried on a Voice PE itself, where PSRAM is tight next to its firmware: tell me if you do.
+Measured on a bare ESP32-S3-N16R8 set like the Home Assistant Voice PE (its caches, code and fixed data in PSRAM), ESPHome 2026.11: the model loads in 60 ms, takes 0.38 MB of PSRAM besides its file and 49 KB of internal RAM, and runs at 0.58× real time on one core. Not yet tried on a Voice PE itself, where PSRAM is tight next to its firmware: tell me if you do.
 
 ## Use
 
@@ -18,7 +18,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/alkove-ai/alkove
-      ref: esphome-v0.1.0
+      ref: esphome-v0.2.0
       path: integrations/esphome/components
     components: [alkove_spot]
 
@@ -31,16 +31,16 @@ alkove_spot:
   words:
     - text: ok Nabu
       lang: en
-    - text: salut maison
-      lang: fr
+    - text: hey Jarvis
+      lang: en
   on_wake_word_detected:
     - voice_assistant.start:
         wake_word: !lambda return wake_word;
 ```
 
-The library and the model are downloaded once from the `esphome-v0.1.0` release and checked by their sha256.
+The library and the model of the words' language are downloaded once from the `esphome-v0.2.0` release and checked by their sha256.
 
-- `words`: a text and its language (or a list of them), compiled by Lex when ESPHome builds. `thresholds: {pause, anywhere}` sets a word's own, else they are Spot's defaults for its language. A word can also be given compiled, as `alkove-esphome` prints it: `name`, `phonemes` (Lex's phoneme ids, `p`, `french`) and `thresholds`.
+- `words`: a text and its language, compiled by Lex when ESPHome builds. Every word is in the same language: one language's Spot fits on the device, and words in two languages stop the build with an error. `thresholds: {pause, anywhere}` sets a word's own, else they are Spot's defaults for its language. A word can also be given compiled, as `alkove-esphome` prints it: `name`, `lang`, `phonemes` (Lex's phoneme ids, `p`, `french`) and `thresholds`.
 - `context`: `pause` (default, the word said after a pause: far fewer false alarms), `anywhere` or `both`.
 - `log_scores: true` logs each second's best score above -3, to set a word's thresholds on the device.
 - `alkove_spot.start`, `alkove_spot.stop` and the condition `alkove_spot.is_running`, as `micro_wake_word`'s.
@@ -49,4 +49,4 @@ The library and the model are downloaded once from the `esphome-v0.1.0` release 
 
 ## Build
 
-`alkove_esphome/` is the `alkove-esphome` package, which the component imports to compile the words. `lib/` is the Rust library (`alkove-spot-esp`) behind a C ABI (`include/alk_spot.h`); `components/alkove_spot/` links it with `espressif/esp-nn` and embeds the model. `./dist.sh path/to/spot-q4.mcu` (espup's toolchain) builds the bundle into `dist/alkove-spot-esp-<version>/` and writes its manifest to `components/alkove_spot/bundle.json`; `bundle: dist/alkove-spot-esp-<version>` takes a local one instead of the release, and `model:` and `library:` set the files one by one.
+`alkove_esphome/` is the `alkove-esphome` package, which the component imports to compile the words. `lib/` is the Rust library (`alkove-spot-esp`) behind a C ABI (`include/alk_spot.h`); `components/alkove_spot/` links it with `espressif/esp-nn` and embeds the model. `./dist.sh path/to/models` (espup's toolchain; `<lang>/spot-q4.mcu` for each language) builds the bundle into `dist/alkove-spot-esp-<version>/` and writes its manifest to `components/alkove_spot/bundle.json`; `bundle: dist/alkove-spot-esp-<version>` takes a local one instead of the release, and `model:` and `library:` set the files one by one.

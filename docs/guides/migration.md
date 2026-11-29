@@ -68,7 +68,7 @@ Spot now starts from Cue's first layers, so a wake word loads `alkove-cue-1` bes
 
 - **LiveKit Agents** (`livekit-plugins-alkove` 2.1.0): `alkove.VAD.load()` opens speech at 0.7 and ends it under 0.4 by default (`alkove.SpeechParams`).
 - **Pipecat** (`pipecat-alkove` 2.1.0): `AlkoveVADAnalyzer` opens speech at 0.7 by default, Pipecat's own default, where it was 0.5.
-- **Home Assistant**: the Wyoming server and the ESPHome component move to `alkove` 0.6.
+- **Home Assistant**: the Wyoming server moves to `alkove` 0.6. The ESPHome component (`alkove-esphome` 0.2.0) runs alkove-spot-1 in all 11 languages, one language per device: the words of a device are in one language, and a word given compiled carries its `lang`.
 
 ## What is new
 
