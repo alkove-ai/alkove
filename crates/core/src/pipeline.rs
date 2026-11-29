@@ -1,4 +1,5 @@
-use std::sync::Arc;
+use std::collections::VecDeque;
+use std::sync::{mpsc, Arc, Mutex};
 
 use alkove_engine::Model;
 
@@ -247,42 +248,103 @@ impl LearnTap {
     }
 }
 
-// the print learned from the stream itself, for a host without a background worker (Live, Processor): an input's windows, Timbre run at once
+// the print learned from a recording as it goes (Processor): its windows, Timbre run at once
 pub(crate) struct AutoPrint {
     tap: LearnTap,
     coach: Coach,
     timbre: Timbre,
-    events: Vec<Value>,
 }
 
 impl AutoPrint {
     pub(crate) fn new(timbre: &Arc<Model>) -> Result<AutoPrint, Error> {
         let mut coach = Coach::new(None);
         coach.learner(None);
-        Ok(AutoPrint { tap: LearnTap::new(), coach, timbre: Timbre::new(timbre)?, events: Vec::new() })
+        Ok(AutoPrint { tap: LearnTap::new(), coach, timbre: Timbre::new(timbre)? })
     }
 
     // after the hop whose Focus output is `chain.listened()` and whose mic was `mic`, `t` its sample
     pub(crate) fn hop(&mut self, chain: &mut Chain, mic: &[f32], far_quiet_ms: f64, t: f64) -> Result<(), Error> {
         let Some(pcm) = self.tap.hop(chain.listened(), mic, chain.speaking()) else { return Ok(()) };
         for c in self.coach.window(&mut self.timbre, &pcm, far_quiet_ms, t)? {
-            match c {
-                Coached::Print(p) => chain.set_print(Some(&p))?,
-                Coached::Event(e) => self.events.push(e),
+            if let Coached::Print(p) = c {
+                chain.set_print(Some(&p))?;
             }
         }
         Ok(())
-    }
-
-    // `learn`, `voiceprint` and the `print.*` diags since the last call
-    pub(crate) fn take(&mut self) -> Vec<Value> {
-        std::mem::take(&mut self.events)
     }
 
     // the print so far, ready or from its first windows, and how many windows it holds
     pub(crate) fn print(&self) -> (Option<Vec<f32>>, usize) {
         let Some(l) = &self.coach.learner else { return (None, 0) };
         (l.voiceprint().map(|p| p.embedding().to_vec()).or_else(|| l.early()), l.windows())
+    }
+}
+
+// a window's print and events come back this many hops after it, the same in every run; the hop waits for Timbre only past that
+const BACK_HOPS: u64 = 62;
+
+// the print learned from the stream with Timbre on a thread of its own, for a host stepping on an audio thread (Live)
+pub(crate) struct PrintThread {
+    tap: LearnTap,
+    windows: mpsc::Sender<(Vec<f32>, f64, f64)>,
+    // only to make Live Sync for its hosts: reached through get_mut, never locked
+    back: Mutex<mpsc::Receiver<Vec<Coached>>>,
+    due: VecDeque<u64>,
+    hops: u64,
+    events: Vec<Value>,
+}
+
+impl PrintThread {
+    pub(crate) fn new(timbre: &Arc<Model>) -> Result<PrintThread, Error> {
+        let mut timbre = Timbre::new(timbre)?;
+        let (windows, todo) = mpsc::channel::<(Vec<f32>, f64, f64)>();
+        let (done, back) = mpsc::channel();
+        std::thread::Builder::new()
+            .name("alkove-timbre".into())
+            .spawn(move || {
+                let mut coach = Coach::new(None);
+                coach.learner(None);
+                for (pcm, far_quiet_ms, t) in todo {
+                    let Ok(got) = coach.window(&mut timbre, &pcm, far_quiet_ms, t) else { return };
+                    if done.send(got).is_err() {
+                        return;
+                    }
+                }
+            })
+            .expect("a Timbre thread");
+        Ok(PrintThread { tap: LearnTap::new(), windows, back: Mutex::new(back), due: VecDeque::new(), hops: 0, events: Vec::new() })
+    }
+
+    // after the hop whose Focus output is `chain.listened()` and whose mic was `mic`, `t` its sample; false once Timbre's thread has stopped
+    pub(crate) fn hop(&mut self, chain: &mut Chain, mic: &[f32], far_quiet_ms: f64, t: f64) -> bool {
+        self.hops += 1;
+        if let Some(pcm) = self.tap.hop(chain.listened(), mic, chain.speaking()) {
+            if self.windows.send((pcm, far_quiet_ms, t)).is_err() {
+                return false;
+            }
+            self.due.push_back(self.hops + BACK_HOPS);
+        }
+        let Ok(back) = self.back.get_mut() else { return false };
+        while self.due.front().is_some_and(|&d| d <= self.hops) {
+            self.due.pop_front();
+            let Ok(got) = back.recv() else { return false };
+            for c in got {
+                match c {
+                    Coached::Print(p) => {
+                        if chain.set_print(Some(&p)).is_err() {
+                            return false;
+                        }
+                    }
+                    Coached::Event(e) => self.events.push(e),
+                }
+            }
+        }
+        true
+    }
+
+    // `learn`, `voiceprint` and the `print.*` diags since the last call
+    pub(crate) fn take(&mut self) -> Vec<Value> {
+        std::mem::take(&mut self.events)
     }
 }
 

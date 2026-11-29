@@ -4,7 +4,7 @@ use alkove_engine::Model;
 
 use crate::chain::{Chain, ChainEvent, ChainOptions};
 use crate::level::Chunker;
-use crate::pipeline::AutoPrint;
+use crate::pipeline::PrintThread;
 use crate::resample::Resampler;
 use crate::turn::{FarClock, Turns};
 use crate::value::Value;
@@ -23,8 +23,8 @@ pub struct Live {
     turned: Vec<Value>,
     far: FarClock,
     timbre: Option<Arc<Model>>,
-    // without a print from the host, one learned from the stream
-    auto: Option<AutoPrint>,
+    // without a print from the host, one learned from the stream, Timbre off the pushing thread
+    auto: Option<PrintThread>,
 }
 
 impl Live {
@@ -50,7 +50,7 @@ impl Live {
         self.chain.attach_timbre(timbre)?;
         self.timbre = Some(timbre.clone());
         if !self.chain.has_print() {
-            self.auto = Some(AutoPrint::new(timbre)?);
+            self.auto = Some(PrintThread::new(timbre)?);
         }
         Ok(())
     }
@@ -59,7 +59,7 @@ impl Live {
     pub fn set_print(&mut self, print: Option<&[f32]>) -> Result<(), Error> {
         self.chain.set_print(print)?;
         self.auto = match (print, &self.timbre) {
-            (None, Some(t)) => Some(AutoPrint::new(t)?),
+            (None, Some(t)) => Some(PrintThread::new(t)?),
             _ => None,
         };
         Ok(())
@@ -67,7 +67,7 @@ impl Live {
 
     // `learn`, `voiceprint` and the `print.*` diags of the print learned from the stream, since the last call
     pub fn take_learned(&mut self) -> Vec<Value> {
-        self.auto.as_mut().map_or_else(Vec::new, AutoPrint::take)
+        self.auto.as_mut().map_or_else(Vec::new, PrintThread::take)
     }
 
     // the user's turns and the far end's interruptions, as an agent input gives them
@@ -116,7 +116,7 @@ impl Live {
             if let Some(a) = &mut self.auto {
                 for e in &events[from..] {
                     if let ChainEvent::Focus { t } = *e {
-                        if a.hop(&mut self.chain, &self.hop, far_quiet_ms, t).is_err() {
+                        if !a.hop(&mut self.chain, &self.hop, far_quiet_ms, t) {
                             self.auto = None;
                             break;
                         }
@@ -166,6 +166,26 @@ mod tests {
         let learned = run(&mut live, &voice(), 20);
         assert!(live.chain().has_print(), "{:?}", kinds(&learned));
         assert!(kinds(&learned).contains(&"voiceprint"), "{:?}", kinds(&learned));
+    }
+
+    #[test]
+    fn the_learned_print_lands_on_the_same_hop_however_fast_the_stream_comes() {
+        let Some([f, c, t]) = models() else { return };
+        let pcm: Vec<f32> = voice().iter().cycle().take(12 * RATE as usize).copied().collect();
+        let run = |pause: u64| {
+            let mut live = Live::new(&f, &c, RATE, ChainOptions::default()).unwrap();
+            live.attach_timbre(&t).unwrap();
+            let (mut out, mut events, mut at) = (Vec::new(), Vec::new(), Vec::new());
+            for (k, b) in pcm.chunks(FOCUS.chunk).enumerate() {
+                live.push(b, &mut out, &mut events);
+                at.extend(live.take_learned().iter().map(|_| k));
+                std::thread::sleep(std::time::Duration::from_millis(pause));
+            }
+            (out, at)
+        };
+        let (out, at) = run(0);
+        assert!(!at.is_empty());
+        assert!((out, at) == run(2));
     }
 
     #[test]
