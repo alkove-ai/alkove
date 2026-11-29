@@ -24,9 +24,9 @@ pub const LAG_STEPS: i64 = 3;
 pub const SPEECH_LAG_STEPS: usize = 1;
 pub const FRAME: f64 = 0.03;
 
-// median of ~30 typed words per language at 0.5 false alarm / h on Spot as the engine runs it; ro's test set is too short, set by hand
-const UNCALIBRATED: [(&str, f64); 7] = [("fr", -1.26), ("en", -1.22), ("es", -1.18), ("it", -1.02), ("pt", -1.41), ("ca", -1.12), ("ro", -1.2)];
-const UNCALIBRATED_ANY: f64 = -1.21;
+// median of ~30 typed words per language at 0.5 false alarm / h on Spot as the engine runs it; ro's and sv's test sets (1 h or less) are too short: the common median
+const UNCALIBRATED: [(&str, f64); 11] = [("fr", -1.12), ("en", -1.2), ("es", -1.07), ("it", -0.98), ("pt", -1.32), ("ca", -1.06), ("ro", -1.12), ("de", -1.12), ("nl", -1.47), ("pl", -1.34), ("sv", -1.12)];
+const UNCALIBRATED_ANY: f64 = -1.12;
 // the threshold after a pause sits this much under the one anywhere (mean over the typed words)
 pub const PAUSE_GAP: f64 = -0.77;
 pub const BOUNDS_MAX: f64 = -0.6;
@@ -208,7 +208,7 @@ impl SpotModels {
         let missing: Vec<&str> = langs.iter().filter(|l| !self.tops.iter().any(|(k, _)| k == *l)).map(String::as_str).collect();
         if !missing.is_empty() || self.tops.is_empty() {
             let what = if missing.is_empty() { "any language".to_string() } else { missing.join(", ") };
-            return Err(Error::Alkove("model.missing", format!("Spot has no top for {what}: load it with the words' languages.")));
+            return Err(Error::Alkove("models.missing", format!("Spot has no top for {what}: load it with the words' languages.")));
         }
         let tops = if langs.is_empty() { self.tops[..1].to_vec() } else { self.tops.iter().filter(|(k, _)| langs.contains(k)).cloned().collect() };
         Ok(SpotModels { bottom: self.bottom.clone(), tops })
@@ -426,12 +426,12 @@ impl Listener {
         langs_of(words).iter().all(|l| have.contains(l))
     }
 
-    // other words from the next frame; model.missing, words unchanged, when one is in a language this Spot runs no top for
+    // other words from the next frame; models.missing, words unchanged, when one is in a language this Spot runs no top for
     pub fn set(&mut self, words: Vec<Word>, context: Context) -> Result<(), Error> {
         if !self.covers(&words) {
             let have = self.spot.langs();
             let missing: Vec<String> = langs_of(&words).into_iter().filter(|l| !have.contains(l)).collect();
-            return Err(Error::Alkove("model.missing", format!("This listener runs no Spot top for {}: start it again with the words.", missing.join(", "))));
+            return Err(Error::Alkove("models.missing", format!("This listener runs no Spot top for {}: start it again with the words.", missing.join(", "))));
         }
         self.spotter.set(words, context);
         Ok(())

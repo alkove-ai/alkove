@@ -246,7 +246,7 @@ pub fn listener(spot: Option<&SpotModels>, v: &Value) -> Result<Listener, Error>
     Listener::new(spot.ok_or(Error::Missing("spot"))?, ws, context)
 }
 
-// model.missing when a word's language has no top in this listener
+// models.missing when a word's language has no top in this listener
 pub fn listener_words(l: &mut Listener, v: &Value) -> Result<(), Error> {
     let (ws, context) = words(v)?;
     l.set(ws, context)

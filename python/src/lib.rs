@@ -638,7 +638,7 @@ impl Listener {
         Ok(Listener { inner: CoreListener::new(&spot.get(), ws, context).map_err(error)? })
     }
 
-    // model.missing when a word's language has no top in this listener
+    // models.missing when a word's language has no top in this listener
     fn set_words(&mut self, options: &Bound<'_, PyDict>) -> PyResult<()> {
         let (ws, context) = words(options)?;
         self.inner.set(ws, context).map_err(error)

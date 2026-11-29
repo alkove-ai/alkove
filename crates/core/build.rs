@@ -13,7 +13,7 @@ fn main() {
     println!("cargo:rerun-if-changed=models.json");
     let json = std::fs::read_to_string("models.json").expect("models.json");
     let mut out = String::new();
-    for model in ["focus", "cue", "spot", "timbre", "lex"] {
+    for model in ["focus", "cue", "spot", "timbre"] {
         let at = json.find(&format!("\"{model}\": {{")).unwrap_or_else(|| panic!("models.json: no {model}"));
         let block = &json[at..at + json[at..].find('}').expect("a closed object")];
         let id = format!("{}@{}", field(block, "name"), &field(block, "sha256")[..12]);

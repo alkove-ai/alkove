@@ -367,7 +367,7 @@ pub unsafe extern "C" fn alk_listener_free(l: *mut Listener) {
     drop(Box::from_raw(l));
 }
 
-// Safety: `l` is live; in { words, context }: other words, searched from the next frame; model.missing when a word's language has no top in this listener
+// Safety: `l` is live; in { words, context }: other words, searched from the next frame; models.missing when a word's language has no top in this listener
 #[no_mangle]
 pub unsafe extern "C" fn alk_listener_words(l: *mut Listener) -> i32 {
     answer(input().and_then(|v| words(&v)).and_then(|(w, c)| (*l).set(w, c)).map(|()| Value::Null))
