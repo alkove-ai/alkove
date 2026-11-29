@@ -48,6 +48,8 @@ Cue has a second head that hears the end of a turn in the voice: a finished sent
 | `minPause` | 0.3 s | no turn ends on a shorter pause |
 | `maxPause` | 1.5 s | the turn ends after this much silence anyway |
 
+The head also reads when your agent talks (`farEnd` or `farEndActive()`, [below](#your-agents-voice-farend)): tell the input when it does. Without it, the head reads that the agent is silent.
+
 The head listens to the sound, not to the words: it does not know that "my number is" asks for more.
 
 ## When the user cuts in: `interrupt`

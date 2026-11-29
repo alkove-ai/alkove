@@ -107,7 +107,7 @@ Speech from the Common Voice test sets (CC0); noise, music and TV voices from MU
 
 ## End of turn
 
-The agent input reads the end of turn head every 0.1 s of each pause and gives `turnend` once per turn ([When the user is done](/docs/start/agent/#when-the-user-is-done-turnend)). On LiveKit's eot-bench, real user turns to voice agents in English, French, Spanish, Italian, Portuguese, German and Dutch (CC BY 4.0), scored by its own harness, mean of the 7 languages:
+The agent input reads the end of turn head every 0.1 s of each pause and gives `turnend` once per turn ([When the user is done](/docs/start/agent/#when-the-user-is-done-turnend)). For the turn, the user's phrase stays open until the speech probability falls under 0.1, and the pause starts again on any step over 0.5: a quiet syllable does not end the turn early. The head also reads `farEndActive()`, whether the agent is talking. On LiveKit's eot-bench, real user turns to voice agents in English, French, Spanish, Italian, Portuguese, German and Dutch (CC BY 4.0), scored by its own harness, mean of the 7 languages:
 
 | | Pauses wrongly ended at 300 ms | at 600 ms | Latency at 10 % wrongly ended |
 |---|---|---|---|
