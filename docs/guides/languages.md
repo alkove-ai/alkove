@@ -32,6 +32,8 @@ The languages of an input's wake words and [commands](/docs/guides/commands/) co
 
 On an agent or a call input, the head hears the audio after Focus; on a wake listener, the microphone.
 
+`Alkove.preload('agent', { langs: ['fr', 'en'] })` and `Alkove.cached` count the head and Spot's bottom in, on the web, in React Native, on Android and on iOS, as they do for a call.
+
 ## How well
 
 FLEURS dev (CC BY 4.0): 3,849 sentences read aloud in the 11 languages (171 to 400 per language), through the SDK's core with the files this version ships, the 11 languages loaded. The same sentences whole, then cut after 1, 2 and 3 s of speech:

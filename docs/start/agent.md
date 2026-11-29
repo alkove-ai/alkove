@@ -140,6 +140,8 @@ Spot listens for the words on the raw microphone, after a pause by default (`con
 - **Whose voice.** Without a `voiceprint`, the voice that said the word becomes Focus's print, made again 4 s after the word's start from the word and the request (diag `wake.print`). The next wake word makes it anew, and its audio starts Focus's sample.
 - **Near or far.** Focus's output is compared with the microphone over the word. When Focus kept 10 dB less of the word than the microphone, the user is too far for Focus, and the raw microphone passes until the next wake word (diag `wake.far`, with `far` and `gapDb`).
 
+To have the wake words ready offline, preload them as a wake listener's: `Alkove.preload('wake', { typedWords: true, langs: ['en'] })` beside `Alkove.preload('agent')`; `Alkove.cached('agent')` does not count them.
+
 `wake` reads the raw microphone, before Focus: a user too far for Focus still wakes the agent. To listen for words inside the conversation, behind Focus, use `input.spot()`.
 
 ## Listen for a word on the same microphone
