@@ -11,8 +11,8 @@ jest.mock('../NativeAlkove', () => ({
   __esModule: true,
   default: {
     configure: jest.fn((config: string) => mockCalls.push(`configure ${config}`)),
-    preload: jest.fn(async (id: number, usage: string, voiceprint: boolean, typedWords: boolean) => void mockCalls.push(`preload ${id} ${usage} ${voiceprint} ${typedWords}`)),
-    cached: jest.fn(async (usage: string, voiceprint: boolean, typedWords: boolean) => (mockCalls.push(`cached ${usage} ${voiceprint} ${typedWords}`), usage === 'wake')),
+    preload: jest.fn(async (id: number, usage: string, voiceprint: boolean, typedWords: boolean, langs: string[]) => void mockCalls.push(`preload ${id} ${usage} ${voiceprint} ${typedWords} ${langs.join(',') || '-'}`)),
+    cached: jest.fn(async (usage: string, voiceprint: boolean, typedWords: boolean, langs: string[]) => (mockCalls.push(`cached ${usage} ${voiceprint} ${typedWords} ${langs.join(',') || '-'}`), usage === 'wake')),
     recent: jest.fn(async () => ''),
     record: jest.fn(async () => ''),
     stats: jest.fn(async () => 'null'),
@@ -223,13 +223,13 @@ test("Alkove.preload sends the usage and what it adds, gives its own download's 
     mockEmit({ id: i + 1000, type: 'progress', json: JSON.stringify({ loaded: 9, total: 9 }) });
     mockEmit({ id: i, type: 'progress', json: JSON.stringify({ loaded: 4, total: 4 }) });
   });
-  await Alkove.preload('wake', { voiceprint: true, typedWords: true, onProgress: (p: unknown) => seen.push(p) });
-  expect(mockCalls).toEqual([`preload ${id} wake true true`]);
+  await Alkove.preload('wake', { voiceprint: true, typedWords: true, langs: ['fr', 'en'], onProgress: (p: unknown) => seen.push(p) });
+  expect(mockCalls).toEqual([`preload ${id} wake true true fr,en`]);
   expect(seen).toEqual([{ loaded: 1, total: 4 }, { loaded: 4, total: 4 }]);
   mockEmit({ id, type: 'progress', json: JSON.stringify({ loaded: 5, total: 4 }) });
   expect(seen).toHaveLength(2);
   await Alkove.preload('call');
-  expect(mockCalls[1]).toMatch(/^preload \d+ call false false$/);
+  expect(mockCalls[1]).toMatch(/^preload \d+ call false false -$/);
 });
 
 test('Alkove.preload: a native rejection gives an AlkoveError, an unknown usage a TypeError', async () => {
@@ -244,9 +244,9 @@ test('Alkove.preload: a native rejection gives an AlkoveError, an unknown usage 
 });
 
 test("Alkove.cached sends the usage and what it adds, and gives the native side's answer", async () => {
-  expect(await Alkove.cached('wake', { typedWords: true })).toBe(true);
+  expect(await Alkove.cached('wake', { typedWords: true, langs: ['fr'] })).toBe(true);
   expect(await Alkove.cached('agent')).toBe(false);
-  expect(mockCalls).toEqual(['cached wake false true', 'cached agent false false']);
+  expect(mockCalls).toEqual(['cached wake false true fr', 'cached agent false false -']);
 });
 
 test('a recording as the voiceprint goes to the native side as numbers, at the start and live', async () => {
