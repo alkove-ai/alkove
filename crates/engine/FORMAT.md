@@ -1,17 +1,19 @@
-# The `.alk` format, version 1
+# The `.alk` format, versions 1 and 2
 
 An `.alk` file is a model fixed offline: its weights, and one or more **plans**. A plan is one arena of `f32` and a list of instructions that read and write the arena at fixed places. Running a plan means writing its inputs into the arena, running the instructions in order, and reading its outputs. There is no graph to schedule, no shape to infer and no memory to allocate at run time.
 
 Most models have one plan. A model run in several steps has one plan per step, over the same weights: Lex reads a word with its `encoder` plan, then runs its `decoder` plan once per phoneme.
 
+A file of version 2 can also carry **named data**: bytes the engine hands over as they are, by name, to the code that runs the model.
+
 This document is enough to read the weights of a published model, to check a file, or to write another engine that gives the same results. The reference reader is `src/format.rs` and `src/ops.rs`; the reference semantics, `src/kernels.rs` and `src/math.rs`.
 
-Version 1 is frozen: a file that needs anything else carries another version number, and this engine refuses it.
+Versions 1 and 2 are frozen. Version 2 is version 1 with named data after the plans; a file without data is written as version 1. A file that needs anything else carries another version number, and this engine refuses it.
 
 ## Conventions
 
 - Every number is little-endian. A **word** is 4 bytes: `u32`, `i32` or `f32`.
-- Sizes, offsets and strides are counted in `f32` elements of the arena (or of a weight), never in bytes, except in the weight descriptors where noted.
+- Sizes, offsets and strides are counted in `f32` elements of the arena (or of a weight), never in bytes, except in the weight descriptors and the named data, where noted.
 - A `usize` word is a `u32` below 2³¹. A reader refuses any larger value, and any size computed from several (a product, a sum) that reaches 2³¹: this keeps every offset representable on 32-bit targets.
 - `NONE` is the word `0xFFFFFFFF`: no weight, no residual, no initial state.
 - A **string** is a `usize` length in bytes, then the UTF-8 bytes, padded with zeros to a multiple of 4.
@@ -21,11 +23,11 @@ Version 1 is frozen: a file that needs anything else carries another version num
 | Bytes | Content |
 |---|---|
 | 0–3 | magic `ALK\0` (`41 4C 4B 00`) |
-| 4–7 | version, `u32`: `1` |
+| 4–7 | version, `u32`: `1`, or `2` with named data |
 | 8–11 | `M`, the model section's length in bytes, a multiple of 4 |
-| 12–15 | `B`, the offset of the weight data from the start of the file, with `16 + M ≤ B ≤` file length |
+| 12–15 | `B`, the offset of the blobs from the start of the file, with `16 + M ≤ B ≤` file length |
 | 16 … 16 + M | the model section |
-| B … end | the weight data (the **blobs**) |
+| B … end | the bytes of the weights and of the data (the **blobs**) |
 
 ## The model section
 
@@ -34,6 +36,7 @@ In order, with nothing between the parts and nothing after the last one:
 1. `name`, a string: the model's name.
 2. Weights: a count, then one weight descriptor each (below). Weight `i` is the `i`-th, counted from 0. Every plan reads the same weights.
 3. Plans: a count, at least 1, then each plan (below). Two plans never have the same name. A model of one plan names it `main`.
+4. Named data, in version 2 only: a count, then each entry (below).
 
 ## A plan
 
@@ -97,6 +100,18 @@ For 4-bit blocks, the result is a `k × n` matrix stored row-major, `len = k × 
   - in its low 4 bits, row `b × block + 2j`;
   - in its high 4 bits, row `b × block + 2j + 1`.
 - Each row's value is `(code − zero) × scale`, with the zero and the scale of `(col, b)`.
+
+## Named data
+
+An entry is three fields:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `name` | string | not empty; two entries never have the same name |
+| `off` | `usize` | byte offset into the blobs |
+| `len` | `usize` | length in bytes |
+
+Its bytes are `blobs[off .. off + len]`, any bytes at all: the engine does not read them, it hands them over by name. In Alkove's files each entry starts at a multiple of 16 in the blobs, as each weight's data does; a reader does not count on it.
 
 ## Running
 
@@ -404,15 +419,17 @@ The reference reader refuses, before running anything:
 
 - **Header:** a bad magic, version or section bounds.
 - **Structure:**
-  - a model section that ends early or has words left over;
+  - a model section that ends early or has words left over (named data in a version 1 file are words left over);
   - no plan, or two plans of the same name;
+  - a data entry with no name, or two of the same name;
   - an unknown instruction, operation or activation code;
   - an instruction that does not fill exactly its words.
 - **Sizes:** any size or offset of 2³¹ or more, alone or computed.
 - **Weights:**
   - a weight id that does not exist;
   - a weight whose unpacked length is not the one the instruction needs;
-  - blob data past the end of the file.
+  - weight data past the end of the file.
+- **Data:** an entry whose bytes run past the end of the file.
 - **Bounds:** any view of any instruction that reaches outside the arena (or outside its weight) at the largest frame count. This also covers inputs, outputs and state pieces.
 - **Overlaps:** an output that overlaps one of the instruction's inputs or its scratch, except for `COPY`. The element-by-element instructions (`BINARY`, `UNARY`, `WHERE`) may write over an input read through exactly the same view.
 - **Instruction rules:** the conditions given above (powers of two, `groups`, `s ≠ si`, …).

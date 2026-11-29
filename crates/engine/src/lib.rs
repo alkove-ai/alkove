@@ -7,7 +7,7 @@ pub mod math;
 mod ops;
 mod simd;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
 
@@ -27,7 +27,7 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Error::Format(m) => write!(f, "bad .alk file: {m}"),
-            Error::Version(v) => write!(f, ".alk version {v}, this engine reads {}", format::VERSION),
+            Error::Version(v) => write!(f, ".alk version {v}, this engine reads 1 to {}", format::VERSION),
             Error::Op(i, m) => write!(f, "bad .alk file: instruction {i}: {m}"),
             Error::Length(n) => write!(f, "input of {n} samples: out of the model's range"),
             Error::Plan(i) => write!(f, "no plan {i} in this model"),
@@ -87,6 +87,7 @@ pub struct Model {
     pub name: String,
     weights: Vec<Vec<f32>>,
     plans: Vec<Plan>,
+    data: BTreeMap<String, Vec<u8>>,
 }
 
 impl Model {
@@ -107,15 +108,36 @@ impl Model {
         if plans.is_empty() {
             return Err(Error::Format("no plan"));
         }
+        let mut data = BTreeMap::new();
+        if h.version >= 2 {
+            for _ in 0..r.usize()? {
+                let (name, off, len) = (r.str()?, r.usize()?, r.usize()?);
+                let bytes = h.blobs.get(off..format::add(off, len)?).ok_or(Error::Format("data past the end"))?;
+                if name.is_empty() {
+                    return Err(Error::Format("data with no name"));
+                }
+                if data.insert(name, bytes.to_vec()).is_some() {
+                    return Err(Error::Format("two data of the same name"));
+                }
+            }
+        }
         if !r.done() {
-            return Err(Error::Format("trailing bytes after the plans"));
+            return Err(Error::Format("trailing bytes in the model section"));
         }
         let weights = pack(weights, &mut plans);
-        Ok(Model { name, weights, plans })
+        Ok(Model { name, weights, plans, data })
     }
 
     pub fn plans(&self) -> &[Plan] {
         &self.plans
+    }
+
+    pub fn data(&self, name: &str) -> Option<&[u8]> {
+        self.data.get(name).map(Vec::as_slice)
+    }
+
+    pub fn data_names(&self) -> impl Iterator<Item = &str> {
+        self.data.keys().map(String::as_str)
     }
 }
 
