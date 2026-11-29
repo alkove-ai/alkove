@@ -10,7 +10,7 @@ import sys
 import tempfile
 import urllib.request
 from pathlib import Path
-from typing import Iterable, Mapping, Optional, Union
+from typing import Iterable, List, Mapping, Optional, Union
 
 from . import _alkove
 from .errors import AlkoveError
@@ -18,6 +18,22 @@ from .errors import AlkoveError
 MANIFEST = json.loads(_alkove.MANIFEST)
 """The models this version runs: under `models`, by name, their file, size, sha256 and revision on Hugging Face."""
 NAMES = tuple(MANIFEST["models"])
+LANGS = tuple(n.split("-", 1)[1] for n in NAMES if n.startswith("lex-"))
+
+
+def expand(names: Iterable[str], langs: Iterable[str] = ()) -> List[str]:
+    """`spot` as Spot's bottom and a top per language, `lex` as a Lex per language; other names as they are."""
+    langs = list(langs)
+    out: List[str] = []
+    for n in names:
+        if n in ("spot", "lex") and not langs:
+            raise ValueError(f"{n} needs langs=: the languages of the words, among {', '.join(LANGS)}")
+        for l in langs if n in ("spot", "lex") else ():
+            if l not in LANGS:
+                raise AlkoveError("lang.unsupported", f"No {l}: {', '.join(LANGS)} only.")
+        got = (["spot"] if n == "spot" else []) + [f"{n}-{l}" for l in langs] if n in ("spot", "lex") else [n]
+        out += [g for g in got if g not in out]
+    return out
 
 Source = Union[str, os.PathLike, bytes]
 
@@ -94,21 +110,28 @@ class Models:
 
     def __init__(self, models: Mapping[str, "_alkove.Model"]):
         self._models = dict(models)
+        self._spot = None
+        if "spot" in self._models:
+            self._spot = _alkove.SpotModels(self._models["spot"])
+            for n, m in self._models.items():
+                if n.startswith("spot-"):
+                    self._spot.add(m)
 
     @classmethod
     def load(
         cls,
         names: Iterable[str] = ("focus", "cue"),
         *,
+        langs: Iterable[str] = (),
         dir: Optional[Union[str, os.PathLike]] = None,
         files: Optional[Mapping[str, Source]] = None,
         cache: Optional[Union[str, os.PathLike]] = None,
         download: bool = True,
     ) -> "Models":
-        """`files` gives a path or the bytes of a model, `dir` a folder holding the .alk files, else they come from Hugging Face (`fetch`)."""
+        """`spot` and `lex` need `langs`, the languages of the words: Spot's top and Lex for each. `files` gives a path or the bytes of a model, `dir` a folder holding the .alk files, else they come from Hugging Face (`fetch`)."""
         files = dict(files or {})
         loaded = {}
-        names = list(names)
+        names = expand(names, langs)
         if "focus" in names and "timbre" not in names:  # Focus takes its user's voice through Timbre
             names.append("timbre")
         for name in names:
@@ -124,6 +147,14 @@ class Models:
     def get(self, name: str) -> Optional["_alkove.Model"]:
         """The model of that name if it was loaded, else None: the handle the classes of this package take."""
         return self._models.get(name)
+
+    def spot(self) -> Optional["_alkove.SpotModels"]:
+        """Spot's bottom with every top loaded, or None: the core runs only the tops its words use."""
+        return self._spot
+
+    def names(self) -> List[str]:
+        """The names loaded, a language's files by their own names (spot-fr, lex-fr)."""
+        return list(self._models)
 
     def __contains__(self, name: str) -> bool:
         return name in self._models

@@ -11,6 +11,7 @@ import numpy as np
 
 from . import _alkove
 from .errors import AlkoveError
+from . import models
 from .models import MANIFEST, Models, cache_dir, fetch
 
 __version__ = _alkove.VERSION
@@ -284,7 +285,7 @@ class Processor:
         voiceprint, sample = _voice(models, voiceprint)
         opts = _options(focus, voiceprint, strength, cue, speech, normalize, trace, rate, words, context, sample if _sample is None else _sample)
         _check(models, opts)
-        self._p = _alkove.Processor(models.get("focus"), models.get("cue"), models.get("spot"), opts, models.get("timbre"))
+        self._p = _alkove.Processor(models.get("focus"), models.get("cue"), models.spot(), opts, models.get("timbre"))
 
     def push(self, pcm: Any) -> Part:
         """Float32 samples (or int16) at the rate given, any length."""
@@ -327,20 +328,24 @@ def process(
     x = _samples(pcm)
     if rate != RATE:
         x = bytes(_alkove.resample(x, float(rate), float(RATE)))
-    return _part(_alkove.process(models.get("focus"), models.get("cue"), models.get("spot"), x, opts, models.get("timbre")))
+    return _part(_alkove.process(models.get("focus"), models.get("cue"), models.spot(), x, opts, models.get("timbre")))
 
 
 class Lex:
-    """Text to phonemes in fr, en, es, pt, it, ca, ro: Lex's beam search, word by word."""
+    """Text to phonemes in fr, en, es, pt, it, ca, ro, de, nl, pl, sv: Lex's beam search, word by word, in the languages loaded."""
 
     langs = tuple(_alkove.LANGS)
     """The languages Lex reads."""
     inventory = tuple(_alkove.inventory())
-    """Spot's 58 phonemes in IPA: the symbols a word between slashes may use (stress and length marks are ignored)."""
+    """Spot's 65 phonemes in IPA: the symbols a word between slashes may use (stress and length marks are ignored)."""
 
     def __init__(self, models: Models):
-        _needs(models, "lex")
-        self._l = _alkove.Lex(models.get("lex"))
+        names = [n for n in models.names() if n.startswith("lex-")]
+        if not names:
+            raise ValueError("lex not loaded: Models.load(['lex'], langs=[...])")
+        self._l = _alkove.Lex(models.get(names[0]))
+        for n in names[1:]:
+            self._l.add(models.get(n))
 
     def phonemize(self, text: Union[str, Sequence[str]], lang: str) -> list:
         """The likeliest pronunciations first, [{ipa, p}]; a list of them for a list of texts."""
@@ -386,7 +391,7 @@ class Listener:
     def __init__(self, models: Models, words: Iterable, context: str = "pause"):
         _needs(models, "spot")
         self._names: List[str] = []
-        self._l = _alkove.Listener(models.get("spot"), self._words(words, context))
+        self._l = _alkove.Listener(models.spot(), self._words(words, context))
 
     def _words(self, words: Iterable, context: str) -> dict:
         ws = [Word.of(w) for w in words]
@@ -407,7 +412,7 @@ class Enroller:
 
     def __init__(self, models: Models, word: Union[Word, dict, str], *, takes: int = 3, chain: str = "raw"):
         _needs(models, "spot")
-        self._e = _alkove.Enroller(models.get("spot"), Word.of(word).to_json(), takes, chain)
+        self._e = _alkove.Enroller(models.spot(), Word.of(word).to_json(), takes, chain)
         self.done = False
         """True once `takes` takes with the word were heard."""
 

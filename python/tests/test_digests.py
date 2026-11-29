@@ -21,12 +21,13 @@ GOLDEN = json.loads((FIXTURES / "core.json").read_text())
 
 
 
-def load(names):
+def load(names, langs=()):
     """The SDK's test models when they are there, else Hugging Face once this version has its revisions."""
-    if all((MODELS / alkove.MANIFEST["models"][n]["file"]).exists() for n in names):
-        return alkove.Models.load(names, dir=MODELS)
-    if all(alkove.MANIFEST["models"][n].get("revision") for n in names):
-        return alkove.Models.load(names)
+    files = alkove.models.expand(names, langs)
+    if all((MODELS / alkove.MANIFEST["models"][n]["file"]).exists() for n in files):
+        return alkove.Models.load(names, langs=langs, dir=MODELS)
+    if all(alkove.MANIFEST["models"][n].get("revision") for n in files):
+        return alkove.Models.load(names, langs=langs)
     if os.environ.get("ALKOVE_MODELS_REQUIRED"):
         pytest.fail("no models, and CI requires them")
     pytest.skip("no models: not in packages/alkove/.cache/models, not on Hugging Face in this version")

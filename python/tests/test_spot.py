@@ -15,7 +15,7 @@ from test_digests import FIXTURES, GOLDEN, MODELS, load, noise, rng, wav
 
 @pytest.fixture(scope="module")
 def models():
-    return load(["focus", "cue", "spot", "lex"])
+    return load(["focus", "cue", "spot", "lex"], alkove.Lex.langs)
 
 
 @pytest.fixture(scope="module")
@@ -144,7 +144,7 @@ def test_spot_in_process(models, lex, name, seed, opts, context):
 def test_listening_frame_by_frame(models, lex):
     ws = words(lex)
     pcm = stream(15, 40)
-    listener = _alkove.Listener(models.get("spot"), {"words": [w.to_json() for w in ws], "context": "both"})
+    listener = _alkove.Listener(models.spot(), {"words": [w.to_json() for w in ws], "context": "both"})
     r = rng(16)
     frames = []
     i = 0
@@ -166,7 +166,7 @@ def test_enrolling(models, lex):
     parts = [speech, quiet, stream(17, 6), speech, quiet, speech, quiet, speech]
     out = []
     for takes in (3, 2, 9):
-        e = _alkove.Enroller(models.get("spot"), typed, takes, "focus")
+        e = _alkove.Enroller(models.spot(), typed, takes, "focus")
         for p in parts:
             out.append(e.push(np.ascontiguousarray(p, dtype="<f4").tobytes()))
         try:
@@ -191,10 +191,10 @@ def test_the_api(models, lex):
     assert e.value.code == "word.outdated"
     assert alkove.compile("/kamij/").phonemes[0]["ipa"] == "kamij"
     with pytest.raises(alkove.AlkoveError):
-        lex.phonemize("x", "de")
+        lex.phonemize("x", "ja")
     assert lex.phonemize("amendement", "fr")[0]["ipa"] == "amɑ̃dmɑ̃"
     assert alkove.Lex.distance("/amɑ̃dmɑ̃/", "amɑ̃dəmɑ̃") > 0
-    assert len(alkove.Lex.inventory) == 58 and alkove.Lex.langs == ("fr", "en", "es", "pt", "it", "ca", "ro")
+    assert len(alkove.Lex.inventory) == 65 and alkove.Lex.langs == ("fr", "en", "es", "pt", "it", "ca", "ro", "de", "nl", "pl", "sv")
     r = alkove.process(models, wav("speech.wav"), cue=True, words=[lex.compile("amendement", "fr")])
     assert [x["word"] for x in r.wakes] == ["amendement"]
     listener = alkove.Listener(models, [w], context="anywhere")
