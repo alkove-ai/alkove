@@ -1,0 +1,7 @@
+// the AAR android/ published to its staging folder (CI), in place of ai.alkove:alkove from Maven
+allprojects {
+    repositories { maven { url = uri("${rootDir}/../../../android/build/maven") } }
+    configurations.all {
+        resolutionStrategy.eachDependency { if (requested.group == "ai.alkove" && requested.name == "alkove") useVersion("0.0.0-local") }
+    }
+}

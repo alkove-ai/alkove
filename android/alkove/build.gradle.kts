@@ -8,7 +8,7 @@ plugins {
 val repo: File = rootDir.parentFile
 val local = Properties().apply { rootProject.file("local.properties").takeIf { it.exists() }?.reader()?.use { load(it) } }
 val cargo = listOfNotNull(System.getenv("CARGO"), "${System.getProperty("user.home")}/.cargo/bin/cargo").firstOrNull { File(it).canExecute() } ?: "cargo"
-val abis = listOf("arm64-v8a", "x86_64")
+val abis = (findProperty("alkove.abis") as String?)?.split(",") ?: listOf("arm64-v8a", "x86_64")
 val rustLibs = layout.buildDirectory.dir("rust/jniLibs")
 val testAssets = layout.buildDirectory.dir("testAssets")
 

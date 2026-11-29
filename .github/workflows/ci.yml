@@ -61,9 +61,16 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: gradle
+      - run: rustup target add aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo install cargo-ndk --version 4.1.2 --locked
+      - run: echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+      # the bridges against the Android SDK beside them, not the one on Maven
+      - run: ./gradlew --no-daemon -Pversion=0.0.0-local -Palkove.abis=arm64-v8a :alkove:publishReleasePublicationToStagingRepository
+        working-directory: android
       - run: corepack enable && yarn install --immutable
         working-directory: react-native
-      - run: ./gradlew --no-daemon assembleRelease -PreactNativeArchitectures=arm64-v8a
+      - run: ./gradlew --no-daemon -I local-sdk.gradle assembleRelease -PreactNativeArchitectures=arm64-v8a
         working-directory: react-native/example/android
 
   # the example through CocoaPods on this repo's XCFramework, then the packed module in a blank Expo app with its config plugin
