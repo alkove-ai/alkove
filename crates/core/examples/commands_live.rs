@@ -1,10 +1,10 @@
-//! cargo run --release --example commands_live -- <engine dir: alkove-cue-1.alk, alkove-spot-1*.alk, alkove-lex-1-<lang>.alk> <language head .alk> <dir: index.tsv + audio.f32> <lang> <other lang>: clips streamed through Spot as an app runs it (gated tops, two languages, the language head), each utterance's language and command.
+//! cargo run --release --example commands_live -- <engine dir: alkove-cue-1.alk, alkove-spot-1*.alk, alkove-lex-1-<lang>.alk> <language head .alk> <dir: index.tsv + audio.f32> <lang> <other lang>: clips streamed through Spot as an app runs it (gated tops, two languages, the language head), each utterance's language and command, and with its own phrase taken away, as one JSON line.
 
 use std::sync::Arc;
 use std::time::Instant;
 
 use alkove_core::lex::Lex;
-use alkove_core::spot::commands::{Command, Commands};
+use alkove_core::spot::commands::{Command, Commands, GAP};
 use alkove_core::spot::{Spot, SpotModels};
 use alkove_engine::Model;
 
@@ -41,7 +41,8 @@ fn main() {
     }
     let mut lex = Lex::new(&load(format!("{dir}/alkove-lex-1-{lang}.alk"))).unwrap();
     let cmds = Commands::compile(&by, &[], lang, &mut lex).unwrap();
-    let (mut n, mut one, mut lang_ok, mut exact, mut intent, mut decode_ms) = (0, 0, 0, 0, 0, 0.0);
+    let (mut n, mut one, mut lang_ok, mut exact, mut intent, mut kept, mut decode_ms) = (0, 0, 0, 0, 0, 0, 0.0);
+    let (mut out_same, mut out_other) = (0, 0);
     let mut gaps = Vec::new();
     for (want, text, x) in &clips {
         let mut spot = Spot::new(&models).unwrap();
@@ -64,18 +65,34 @@ fn main() {
         if let Some(h) = h {
             exact += (h.phrase == text.trim()) as usize;
             intent += (h.id == *want) as usize;
+            kept += (h.id == *want && h.gap >= GAP) as usize;
             if h.id == *want {
                 gaps.push(h.gap);
             }
         }
+        // its own phrase taken away: the best other phrase, given when it leads another command's by GAP
+        let s = cmds.scores(frames, &u.speech);
+        let t_len = frames.len().min(u.speech.len()) as f64;
+        let others: Vec<usize> = (0..s.len()).filter(|&i| cmds.phrase(i).0 != text.trim()).collect();
+        if let Some(&b) = others.iter().max_by(|&&a, &&c| s[a].partial_cmp(&s[c]).unwrap()) {
+            let next = others.iter().filter(|&&i| cmds.phrase(i).1 != cmds.phrase(b).1).fold(f64::NEG_INFINITY, |a, &i| a.max(s[i]));
+            if (s[b] - next) / t_len >= GAP {
+                if cmds.phrase(b).1 == want { out_same += 1 } else { out_other += 1 }
+            }
+        }
     }
     gaps.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let pc = |k: usize| (1000.0 * k as f64 / n as f64).round() / 10.0;
     println!(
-        "{n} clips: one utterance {one}, language {lang} {:.1} %, exact {:.1} %, intent {:.1} %, {} phrases, decode {:.1} ms per utterance, gap of the right ones p10 {:.3}",
-        100.0 * lang_ok as f64 / n as f64,
-        100.0 * exact as f64 / n as f64,
-        100.0 * intent as f64 / n as f64,
+        "{{\"lang\": \"{lang}\", \"other\": \"{other}\", \"clips\": {n}, \"phrases\": {}, \"one_utterance\": {}, \"language\": {}, \"exact\": {}, \"intent\": {}, \"given_right\": {}, \"out_of_list_given_same\": {}, \"out_of_list_given_other\": {}, \"decode_ms\": {:.1}, \"gap_p10\": {:.3}}}",
         cmds.len(),
+        pc(one),
+        pc(lang_ok),
+        pc(exact),
+        pc(intent),
+        pc(kept),
+        pc(out_same),
+        pc(out_other),
         decode_ms / n as f64,
         gaps.get(gaps.len() / 10).copied().unwrap_or(f64::NAN)
     );
