@@ -82,6 +82,10 @@ A wake listener runs Spot alone, the lightest way to listen all day. With a `voi
 
 On a call or agent input, `input.spot()` reads the cleaned audio: no second microphone, no second Focus, and with a print the other voices are already gone. A word enrolled on the raw microphone keeps thresholds measured there; to listen behind Focus, enroll it on the input with `input.enrollWord()`.
 
+## Commands and languages
+
+The same frames decode [voice commands](/docs/guides/commands/): the phrases an app lists, read by Lex, against a whole utterance once it ends. With two languages or more loaded, a language head on the shared bottom (`alkove-spot-1-lang.alk`, 264 KB) tells each utterance's language among them; it reads the bottom's frame and speech head only, so no other top runs for it.
+
 ## Performance
 
 | | |
