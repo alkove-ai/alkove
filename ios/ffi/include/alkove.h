@@ -90,6 +90,8 @@ void alk_lex_add(AlkLex *h, const AlkModel *m, AlkError *err);
 AlkSpot *alk_spot_new(const AlkModel *m, AlkError *err);
 void alk_spot_free(AlkSpot *h);
 AlkBytes alk_spot_add(AlkSpot *h, const AlkModel *m, AlkError *err);
+void alk_spot_lang(AlkSpot *h, const AlkModel *m, AlkError *err);
+AlkBytes alk_commands(AlkLex *lex, const uint8_t *args, size_t args_len, AlkError *err);
 AlkBytes alk_lex_phonemize(AlkLex *h, const uint8_t *args, size_t args_len, AlkError *err);
 AlkBytes alk_compile(AlkLex *lex, const uint8_t *args, size_t args_len, AlkError *err);
 AlkBytes alk_word(const uint8_t *word, size_t word_len, AlkError *err);
@@ -99,6 +101,8 @@ AlkListener *alk_listener_new(const AlkSpot *spot, const uint8_t *args, size_t a
 void alk_listener_free(AlkListener *h);
 void alk_listener_words(AlkListener *h, const uint8_t *args, size_t args_len, AlkError *err);
 AlkBytes alk_listener_push(AlkListener *h, const float *pcm, size_t n, AlkError *err);
+void alk_listener_commands(AlkListener *h, const uint8_t *args, size_t args_len, AlkError *err);
+AlkBytes alk_listener_events(AlkListener *h, AlkError *err);
 
 AlkEnroller *alk_enroller_new(const AlkSpot *spot, const uint8_t *args, size_t args_len, AlkError *err);
 void alk_enroller_free(AlkEnroller *h);

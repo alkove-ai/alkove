@@ -43,6 +43,7 @@ public final class Models: @unchecked Sendable {
             if let h = spotHandle { return h.ptr }
             let h = try Handle(Native.call { alk_spot_new(bottom.handle.ptr, $0) }) { alk_spot_free($0) }
             for (n, m) in loaded where n.hasPrefix("spot-") && n != "spot-lang" { _ = try Native.needed(Native.call { alk_spot_add(h.ptr, m.handle.ptr, $0) }) }
+            if let head = loaded["spot-lang"] { try Native.call { alk_spot_lang(h.ptr, head.handle.ptr, $0) } }
             spotHandle = h
             return h.ptr
         }
@@ -96,13 +97,14 @@ public final class Models: @unchecked Sendable {
         return data
     }
 
-    /// `spot` as Spot's bottom and a top per language (the bottom alone without langs), `lex` as a Lex per language; other names as they are.
+    /// `spot` as Spot's bottom and a top per language (the bottom alone without langs) and its language head for two languages or more, `lex` as a Lex per language; other names as they are.
     public static func expand(_ names: [String], langs: [String]) throws -> [String] {
         if names.contains("lex") && langs.isEmpty && !names.contains(where: { $0.hasPrefix("lex-") }) {
             throw AlkoveError(.argument, "", "lex needs langs: the languages of the words, among \(Lex.langs.joined(separator: ", "))")
         }
         try checkLangs(langs)
-        return names.flatMap { n in n == "spot" || n == "lex" ? (n == "spot" ? ["spot"] : []) + langs.map { "\(n)-\($0)" } : [n] }
+        let head = Set(langs).count > 1 && all.contains("spot-lang") ? ["spot-lang"] : []
+        return names.flatMap { n in n == "spot" || n == "lex" ? (n == "spot" ? ["spot"] : []) + langs.map { "\(n)-\($0)" } + (n == "spot" ? head : []) : [n] }
     }
 
     // Focus takes its user's voice through Timbre: loaded with it

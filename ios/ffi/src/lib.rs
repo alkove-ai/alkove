@@ -489,6 +489,18 @@ pub unsafe extern "C" fn alk_spot_add(h: *mut AlkSpot, m: *const AlkModel, err: 
     run(err, NONE, || Ok(out(&native::spot_add(at(h)?, model(m))?)))
 }
 
+// the language head, once two languages are loaded
+#[no_mangle]
+pub unsafe extern "C" fn alk_spot_lang(h: *mut AlkSpot, m: *const AlkModel, err: *mut AlkError) {
+    run(err, (), || native::spot_lang(at(h)?, model(m)))
+}
+
+// { spec, langs } → [compiled commands per language]
+#[no_mangle]
+pub unsafe extern "C" fn alk_commands(lex: *mut AlkLex, args: *const u8, args_len: usize, err: *mut AlkError) -> AlkBytes {
+    run(err, NONE, || Ok(out(&native::commands(at(lex)?, &value(args, args_len)?)?)))
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn alk_lex_phonemize(h: *mut AlkLex, args: *const u8, args_len: usize, err: *mut AlkError) -> AlkBytes {
     run(err, NONE, || Ok(out(&native::phonemize(at(h)?, &value(args, args_len)?)?)))
@@ -523,6 +535,16 @@ pub unsafe extern "C" fn alk_listener_free(h: *mut AlkListener) {
 #[no_mangle]
 pub unsafe extern "C" fn alk_listener_words(h: *mut AlkListener, args: *const u8, args_len: usize, err: *mut AlkError) {
     run(err, (), || native::listener_words(at(h)?, &value(args, args_len)?))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alk_listener_commands(h: *mut AlkListener, args: *const u8, args_len: usize, err: *mut AlkError) {
+    run(err, (), || native::listener_commands(at(h)?, &value(args, args_len)?))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alk_listener_events(h: *mut AlkListener, err: *mut AlkError) -> AlkBytes {
+    run(err, NONE, || Ok(out(&native::listener_events(at(h)?))))
 }
 
 #[no_mangle]
