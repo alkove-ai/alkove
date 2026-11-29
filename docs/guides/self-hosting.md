@@ -23,7 +23,7 @@ Without configuration, the SDK loads:
 
 | File | Default source |
 |---|---|
-| The models (`alkove-focus-1.alk`, `alkove-timbre-1.alk`, `alkove-cue-1-preview.alk`, …) | Hugging Face, `https://huggingface.co/alkove-ai/<model>/resolve/…` |
+| The models (`alkove-focus-1.alk`, `alkove-timbre-1.alk`, `alkove-cue-1.alk`, …) | Hugging Face, `https://huggingface.co/alkove-ai/<model>/resolve/…` |
 | `alkove-engine.wasm`, the WebAssembly engine | next to the package's own JavaScript, through `import.meta.url` |
 | The worker and the AudioWorklet | built into the package, started from `blob:` URLs |
 
@@ -38,7 +38,7 @@ Alkove.onDiag((d) => {
 ## The CLI
 
 ```sh
-npx alkove models <dir> [focus cue spot timbre lex]
+npx alkove models <dir> [focus cue spot timbre lex spot-<lang> lex-<lang>]
 ```
 
 It copies what the installed version of `alkove` loads into `<dir>`:
@@ -46,15 +46,15 @@ It copies what the installed version of `alkove` loads into `<dir>`:
 - the models, downloaded from Hugging Face, each one checked against the sha256 this version of the SDK pins;
 - `alkove-engine.wasm`, `alkove-worker.js` and `alkove-worklet.js`, copied from the installed package.
 
-With no model names it copies all five. Name only what your app uses to keep the folder small:
+With no model names it copies every model, in every language. Name only what your app uses to keep the folder small:
 
 ```sh
 npx alkove models public/alkove focus cue timbre    # a call or a voice agent
-npx alkove models public/alkove spot lex            # a wake word typed as text
-npx alkove models public/alkove spot timbre         # a wake word that checks a voiceprint
+npx alkove models public/alkove spot-fr lex-fr      # a wake word typed as text, in French
+npx alkove models public/alkove spot-fr timbre      # a wake word that checks a voiceprint
 ```
 
-Focus loads Timbre with it: a folder for a call or an agent holds both, `alkove-focus-1.alk` and `alkove-timbre-1.alk`.
+Focus loads Timbre with it: a folder for a call or an agent holds both, `alkove-focus-1.alk` and `alkove-timbre-1.alk`. Spot starts from Cue's first layers: `spot-fr` brings `alkove-cue-1.alk` and Spot's bottom `alkove-spot-1.alk` beside its French top, and two languages or more bring the language head `alkove-spot-1-lang.alk`. `spot` and `lex` alone copy every language.
 
 Each model prints its name, size and `sha256 ok`. Any error (network, hash, unknown model name) exits with code 1.
 

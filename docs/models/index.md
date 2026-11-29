@@ -44,7 +44,7 @@ To download models ahead (an onboarding screen, a settings page) and to check th
 import { Alkove } from 'alkove'
 
 await Alkove.preload('call')
-const offline = await Alkove.cached('wake', { typedWords: true })
+const offline = await Alkove.cached('wake', { typedWords: true, langs: ['fr'] })
 ```
 
 See [Self-hosting models](/docs/guides/self-hosting/) for where the files come from and how they are cached.
@@ -69,10 +69,10 @@ Each version of the SDK pins its set of models by SHA-256. A file whose hash doe
 
 When a model changes, the SDK version changes with it, and the [changelog](https://github.com/alkove-ai/alkove/blob/main/CHANGELOG.md) says what to redo:
 
-- **Timbre changes**: voiceprints made by the previous Timbre no longer mean anything. `Voiceprint.fromJSON()` returns `null` for them: learn the print again (about 6 s of the user's voice on an input that learns). 0.5 is such a version: prints made by alkove-timbre-1-preview must be learned again (see [moving to 0.5](/docs/guides/migration/)).
-- **Spot changes**: compiled words carry the Spot they were compiled for. A word from another Spot (another name or other weights) is refused with an `AlkoveError` `word.outdated`: compile its text again, or enroll it again.
+- **Timbre changes**: voiceprints made by the previous Timbre no longer mean anything. `Voiceprint.fromJSON()` returns `null` for them: learn the print again (about 6 s of the user's voice on an input that learns). 0.5 is such a version: prints made by alkove-timbre-1-preview must be learned again (see the [changelog](https://github.com/alkove-ai/alkove/blob/main/CHANGELOG.md)).
+- **Spot changes**: compiled words carry the Spot they were compiled for. A word from another Spot (another name or other weights) is refused with an `AlkoveError` `word.outdated`: compile its text again, or enroll it again. 0.6 is such a version: words compiled for alkove-spot-1-preview must be compiled again (see [moving to 0.6](/docs/guides/migration/)).
 
-Focus, Timbre, Spot and Lex are generation 1: `alkove-focus-1`, `alkove-timbre-1`, `alkove-spot-1` and `alkove-lex-1` each name one set of weights. Cue still ends in `-preview`: its weights and interface may change under the same name. See [stability and versions](/docs/guides/stability/).
+The five models are generation 1: `alkove-focus-1`, `alkove-timbre-1`, `alkove-cue-1`, `alkove-spot-1` and `alkove-lex-1` each name one set of weights. See [stability and versions](/docs/guides/stability/).
 
 ## License
 

@@ -46,7 +46,7 @@ f = AlkoveFilter(models=models, voiceprint=me)  # an alkove.Voiceprint, or a few
 ## AlkoveVADAnalyzer
 
 - Cue's speech probability every 30 ms, at any input rate.
-- Where speech starts and ends is decided by Pipecat, from `VADParams`. Cue was tuned with a confidence of 0.5, so that is its default.
+- Where speech starts and ends is decided by Pipecat, from `VADParams`. Cue 1 opens speech at 0.7, Pipecat's own default, so that is its default.
 - `stop_secs` stays Pipecat's 0.2 s: the turn analyzer (Smart Turn, or `AlkoveTurnAnalyzer`) decides when the turn ends, and Pipecat's latency figures assume 0.2.
 - Behind `AlkoveFilter`, it hears only the user.
 

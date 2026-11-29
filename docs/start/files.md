@@ -82,10 +82,10 @@ Without a folder as `modelBaseUrl`, Node downloads the models on every run (ther
 The package ships one command, to copy what your installed version loads into a folder:
 
 ```sh
-npx alkove models <dir> [focus cue spot timbre lex]
+npx alkove models <dir> [focus cue spot timbre lex spot-<lang> lex-<lang>]
 ```
 
-It downloads the models at the revision pinned by your version, checks their sha256, and copies `alkove-engine.wasm`, `alkove-worker.js` and `alkove-worklet.js` next to them. Name models to copy only those (Focus needs Timbre beside it); with none, it copies all five. Give the folder as `modelBaseUrl` in Node, or serve it and set `modelBaseUrl` and `assetBaseUrl` in the browser (see [Self-hosting the models](/docs/guides/self-hosting/)).
+It downloads the models at the revision pinned by your version, checks their sha256, and copies `alkove-engine.wasm`, `alkove-worker.js` and `alkove-worklet.js` next to them. Name models to copy only those (Focus brings Timbre, `spot-fr` brings Cue and Spot's bottom); with none, it copies every model in every language. Give the folder as `modelBaseUrl` in Node, or serve it and set `modelBaseUrl` and `assetBaseUrl` in the browser (see [Self-hosting the models](/docs/guides/self-hosting/)).
 
 ## Voiceprints and words for files
 

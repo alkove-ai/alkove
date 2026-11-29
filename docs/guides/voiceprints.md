@@ -134,7 +134,7 @@ The same print works as a wake listener's `voiceprint`: see [wake words](/docs/g
 
 A print belongs to the Timbre model that made it; its JSON names that model. When an SDK version ships a new Timbre, old prints mean nothing to it: `Voiceprint.fromJSON` returns `null`, and an input ignores the print with a `voiceprint.reset` diag, whether it came at creation or through `setVoiceprint`. In Python, Kotlin and Swift, comparing or merging an old print throws `voiceprint.outdated` ("Made by another Timbre: learn the print again."). Learn the print again (about 6 s of the user's voice on an input that learns). The [changelog](https://github.com/alkove-ai/alkove/blob/main/CHANGELOG.md) says when a version changes Timbre.
 
-0.5 is such a version: alkove-timbre-1 replaces alkove-timbre-1-preview, and every print made with 0.4 or earlier must be learned again. See [moving from 0.4 to 0.5](/docs/guides/migration/).
+0.5 is such a version: alkove-timbre-1 replaces alkove-timbre-1-preview, and every print made with 0.4 or earlier must be learned again. See the [changelog](https://github.com/alkove-ai/alkove/blob/main/CHANGELOG.md).
 
 :::note[Biometric data]
 A print that recognizes a person is biometric data in many laws, the GDPR among them. Ask before you learn or keep one, and let the user delete it. See [privacy](/docs/guides/privacy/).
