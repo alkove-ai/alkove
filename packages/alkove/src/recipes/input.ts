@@ -1127,6 +1127,11 @@ class WakeListener extends AlkoveInput {
     return ['spot']
   }
 
+  // its words come with its options, not through spot()
+  protected spotLangs(): Lang[] {
+    return [...new Set([...searchLangs(this.words), ...super.spotLangs()])]
+  }
+
   protected connectOutput(): void {
     const mute = this.ctx.createGain()
     mute.gain.value = 0
