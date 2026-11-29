@@ -25,7 +25,7 @@ import Alkove
   @objc public func compile(_ text: String, langs: [String], done: @escaping Done) {
     Task {
       do {
-        let word = try Lex(models: try await Alkove.models(["lex"])).compile(text, lang: langs)
+        let word = try Lex(models: try await Alkove.models(langs.map { "lex-\($0)" })).compile(text, lang: langs)
         let warnings = word.warnings.map { ["code": $0.code, "message": $0.message] }
         done(try Self.json(["word": try Self.parse(word.toJson()), "warnings": warnings]), nil, nil)
       } catch {

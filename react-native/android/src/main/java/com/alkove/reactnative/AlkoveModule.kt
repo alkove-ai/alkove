@@ -46,7 +46,7 @@ class AlkoveModule(context: ReactApplicationContext) : NativeAlkoveSpec(context)
   private val utterances = ConcurrentHashMap.newKeySet<Int>()
   private val lock = Any()
   private var closed = false
-  private var lex: Lex? = null
+  private val lexes = java.util.concurrent.ConcurrentHashMap<List<String>, Lex>()
 
   override fun configure(config: String) {
     runCatching {
@@ -58,8 +58,9 @@ class AlkoveModule(context: ReactApplicationContext) : NativeAlkoveSpec(context)
   override fun compile(text: String, langs: ReadableArray, promise: Promise) {
     scope.launch {
       try {
-        val l = lex ?: Lex(Models.load(reactApplicationContext, listOf("lex"))).also { lex = it }
-        val word = synchronized(l) { l.compile(text, (0 until langs.size()).map { i -> langs.getString(i)!! }) }
+        val ls = (0 until langs.size()).map { i -> langs.getString(i)!! }
+        val l = lexes[ls] ?: Lex(Models.load(reactApplicationContext, ls.map { "lex-$it" })).also { lexes[ls] = it }
+        val word = synchronized(l) { l.compile(text, ls) }
         val warnings = JSONArray(word.warnings.map { JSONObject(mapOf("code" to it.code, "message" to it.message)) })
         promise.resolve(JSONObject().put("word", JSONObject(word.toJson())).put("warnings", warnings).toString())
       } catch (e: Throwable) {
@@ -182,7 +183,8 @@ class AlkoveModule(context: ReactApplicationContext) : NativeAlkoveSpec(context)
   override fun invalidate() {
     synchronized(lock) { closed = true }
     for (id in inputs.keys) close(id.toDouble())
-    lex?.close()
+    lexes.values.forEach(Lex::close)
+    lexes.clear()
     scope.cancel()
     super.invalidate()
   }
