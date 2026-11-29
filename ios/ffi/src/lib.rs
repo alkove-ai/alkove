@@ -472,10 +472,10 @@ pub unsafe extern "C" fn alk_lex_add(h: *mut AlkLex, m: *const AlkModel, err: *m
     run(err, (), || native::lex_add(at(h)?, model(m)))
 }
 
-// Spot's bottom; its tops come with `alk_spot_add`
+// Cue's file and Spot's bottom; the tops come with `alk_spot_add`
 #[no_mangle]
-pub unsafe extern "C" fn alk_spot_new(m: *const AlkModel, err: *mut AlkError) -> *mut AlkSpot {
-    run(err, std::ptr::null_mut(), || Ok(handle(native::spot(model(m))?)))
+pub unsafe extern "C" fn alk_spot_new(cue: *const AlkModel, m: *const AlkModel, err: *mut AlkError) -> *mut AlkSpot {
+    run(err, std::ptr::null_mut(), || Ok(handle(native::spot(model(cue), model(m))?)))
 }
 
 #[no_mangle]

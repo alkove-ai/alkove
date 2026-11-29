@@ -49,11 +49,11 @@ class ConfigTest {
     fun aModelGivenGoesFirst() {
         Fixtures.load("spot", langs = listOf("fr")).close()
         val file = { n: String -> File(dir, Models.MANIFEST["models"].obj()[n].obj().str("file")) }
-        Alkove.configure(models = mapOf("spot" to file("spot"), "spot-fr" to file("spot-fr")))
+        Alkove.configure(models = mapOf("cue" to file("cue"), "spot" to file("spot"), "spot-fr" to file("spot-fr")))
         assertTrue(Alkove.cached(context, Usage.WAKE, langs = listOf("fr")))
         assertFalse(Alkove.cached(context, Usage.WAKE, typedWords = true, langs = listOf("fr")))
         assertEquals(listOf("lex-fr"), Models.remote(context, Usage.WAKE.names(false, true, listOf("fr"))))
-        assertEquals(listOf("spot", "spot-fr", "timbre"), Usage.WAKE.names(true, false, listOf("fr")))
+        assertEquals(listOf("cue", "spot", "spot-fr", "timbre"), Usage.WAKE.names(true, false, listOf("fr")))
         Models.configured(context, listOf("spot"), null).use { assertTrue("spot" in it) }
         assertEquals("models[\"spot\"]: a File or a ByteArray", runCatching { Alkove.configure(models = mapOf("spot" to "x")) }.exceptionOrNull()?.message)
         assertEquals("models.hash", code { Alkove.configure(models = mapOf("spot" to ByteArray(4))); Models.configured(context, listOf("spot"), null) })

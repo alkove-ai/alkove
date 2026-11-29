@@ -53,7 +53,7 @@ internal object Native {
     @JvmStatic external fun lexNew(m: Long): Long
     @JvmStatic external fun lexFree(h: Long)
     @JvmStatic external fun lexAdd(h: Long, m: Long)
-    @JvmStatic external fun spotNew(m: Long): Long
+    @JvmStatic external fun spotNew(cue: Long, m: Long): Long
     @JvmStatic external fun spotFree(h: Long)
     @JvmStatic external fun spotAdd(h: Long, m: Long): ByteArray
     @JvmStatic external fun lexPhonemize(h: Long, args: ByteArray): ByteArray

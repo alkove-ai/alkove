@@ -41,7 +41,7 @@ class Models internal constructor(private val loaded: Map<String, Model>, privat
     @Synchronized
     internal fun spotPtr(): Long {
         val bottom = loaded["spot"] ?: return 0L
-        val h = spotHandle ?: pinned { Handle(Native.spotNew(bottom.ptr), Native::spotFree).also { s -> loaded.filterKeys { it.startsWith("spot-") }.values.forEach { Native.spotAdd(s.value, it.ptr) } } }
+        val h = spotHandle ?: pinned { Handle(Native.spotNew(loaded["cue"]?.ptr ?: 0L, bottom.ptr), Native::spotFree).also { s -> loaded.filterKeys { it.startsWith("spot-") }.values.forEach { Native.spotAdd(s.value, it.ptr) } } }
         spotHandle = h
         return h.value
     }
@@ -82,12 +82,12 @@ class Models internal constructor(private val loaded: Map<String, Model>, privat
         // Focus takes its user's voice through Timbre: loaded with it
         internal fun withTimbre(names: Collection<String>): List<String> = names.distinct().let { if ("focus" in it && "timbre" !in it) it + "timbre" else it }
 
-        /** `spot` as Spot's bottom and a top per language (the bottom alone without langs), `lex` as a Lex per language; other names as they are. */
+        /** `spot` as Cue's file (Spot reads its speech plan), Spot's bottom and a top per language (no top without langs), `lex` as a Lex per language; other names as they are. */
         @JvmStatic
         fun expand(names: Collection<String>, langs: Collection<String>): List<String> {
             require("lex" !in names || langs.isNotEmpty() || names.any { it.startsWith("lex-") }) { "lex needs langs: the languages of the words, among ${Lex.langs.joinToString()}" }
             checkLangs(langs.toList())
-            return names.flatMap { n -> if (n == "spot" || n == "lex") (if (n == "spot") listOf("spot") else emptyList()) + langs.map { "$n-$it" } else listOf(n) }.distinct()
+            return names.flatMap { n -> if (n == "spot" || n == "lex") (if (n == "spot") listOf("cue", "spot") else emptyList()) + langs.map { "$n-$it" } else listOf(n) }.distinct()
         }
 
         private fun spec(name: String): Map<String, Any?> =

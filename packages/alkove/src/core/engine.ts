@@ -107,7 +107,7 @@ export class WasmEngine implements Engine {
 
   // one per engine, as Lex: the core runs only the tops the words use
   spot(langs: readonly Lang[]): NativeSpot {
-    const s = (this.spotter ??= new NativeSpot(this.alk, this.model('spot')))
+    const s = (this.spotter ??= new NativeSpot(this.alk, this.model('cue'), this.model('spot')))
     for (const l of langs) if (!s.langs.includes(l)) s.add(this.langModel(`spot-${l}`))
     return s
   }

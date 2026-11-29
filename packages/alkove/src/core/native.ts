@@ -182,16 +182,17 @@ export class NativeLex {
   }
 }
 
-// Spot's shared bottom and the tops added to it, one per language
+// Cue's file, Spot's shared bottom and the tops added to it, one per language
 export class NativeSpot {
   private ptr: number
   readonly langs: string[] = []
 
   constructor(
     private alk: Alk,
+    cue: Model,
     bottom: Model,
   ) {
-    this.ptr = alk.x.alk_spot(bottom.ptr)
+    this.ptr = alk.x.alk_spot(cue.ptr, bottom.ptr)
     if (!this.ptr) alk.fail('spot')
   }
 

@@ -128,7 +128,7 @@ impl Model {
     }
 }
 
-/// Spot's shared bottom and the tops of the languages added to it.
+/// Cue's file, Spot's shared bottom and the tops of the languages added to it.
 #[pyclass(frozen, module = "alkove._alkove")]
 struct SpotModels {
     inner: std::sync::Mutex<CoreSpotModels>,
@@ -143,8 +143,8 @@ impl SpotModels {
 #[pymethods]
 impl SpotModels {
     #[new]
-    fn new(bottom: &Model) -> Self {
-        SpotModels { inner: std::sync::Mutex::new(CoreSpotModels::new(&bottom.inner)) }
+    fn new(cue: &Model, bottom: &Model) -> Self {
+        SpotModels { inner: std::sync::Mutex::new(CoreSpotModels::new(&cue.inner, &bottom.inner)) }
     }
 
     // a language's top; its language

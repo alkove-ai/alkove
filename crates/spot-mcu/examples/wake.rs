@@ -1,4 +1,4 @@
-// cargo run --release -p alkove-spot-mcu --example wake -- <dir of alkove-lex-<lang>.alk> bottom.alk top.alk chip.mcu audio out [text]: a typed word compiled by Lex in the top's language, searched by the SDK's Spotter in the chip's Spot frames and in the published Spot's; the word and the chip's wakes written for the board
+// cargo run --release -p alkove-spot-mcu --example wake -- <dir of alkove-lex-<lang>.alk> cue.alk,bottom.alk top.alk chip.mcu audio out [text]: a typed word compiled by Lex in the top's language, searched by the SDK's Spotter in the chip's Spot frames and in the published Spot's; the word and the chip's wakes written for the board
 
 use std::sync::Arc;
 
@@ -20,7 +20,8 @@ fn main() {
     let a: Vec<String> = std::env::args().collect();
     let text = a.get(7).map_or("ok Claude", String::as_str);
     let model = |p: &str| Arc::new(Model::load(&std::fs::read(p).unwrap()).unwrap());
-    let mut published = SpotModels::new(&model(&a[2]));
+    let (cue, bottom) = a[2].split_once(',').expect("cue.alk,bottom.alk");
+    let mut published = SpotModels::new(&model(cue), &model(bottom));
     let lang = published.add(&model(&a[3])).unwrap();
     let mut lex = Lex::new(&model(&format!("{}/alkove-lex-{lang}.alk", a[1]))).unwrap();
     let word = fp::exact(|| compile(text, std::slice::from_ref(&lang), Some("raw"), Some(&mut lex))).unwrap();

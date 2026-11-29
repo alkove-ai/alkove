@@ -356,10 +356,10 @@ pub unsafe extern "system" fn Java_ai_alkove_Native_lexAdd(env: *mut JNIEnv, _: 
     Env::new(env).run((), |_| native::lex_add(at::<Lex>(h), model(m)))
 }
 
-// Spot's bottom; its tops come with `spotAdd`
+// Cue's file and Spot's bottom; the tops come with `spotAdd`
 #[no_mangle]
-pub unsafe extern "system" fn Java_ai_alkove_Native_spotNew(env: *mut JNIEnv, _: jclass, m: jlong) -> jlong {
-    Env::new(env).run(0, |_| Ok(handle(native::spot(model(m))?)))
+pub unsafe extern "system" fn Java_ai_alkove_Native_spotNew(env: *mut JNIEnv, _: jclass, cue: jlong, m: jlong) -> jlong {
+    Env::new(env).run(0, |_| Ok(handle(native::spot(model(cue), model(m))?)))
 }
 
 #[no_mangle]

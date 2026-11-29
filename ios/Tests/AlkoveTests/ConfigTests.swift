@@ -40,10 +40,10 @@ final class ConfigTests: XCTestCase {
     func testAModelGivenGoesFirst() async throws {
         _ = try Fixtures.load("spot", langs: ["fr"])
         let file = { (n: String) in try Data(contentsOf: Fixtures.modelDir.appendingPathComponent(try Models.file(n))) }
-        Alkove.configure(models: ["spot": try file("spot"), "spot-fr": try file("spot-fr")])
+        Alkove.configure(models: ["cue": try file("cue"), "spot": try file("spot"), "spot-fr": try file("spot-fr")])
         XCTAssertTrue(Alkove.cached(.wake))
         XCTAssertEqual(try Models.remote(Usage.wake.names(voiceprint: false, typedWords: true, langs: ["fr"])), ["lex-fr"])
-        XCTAssertEqual(Usage.wake.names(voiceprint: true, typedWords: false, langs: ["fr"]), ["spot", "spot-fr", "timbre"])
+        XCTAssertEqual(Usage.wake.names(voiceprint: true, typedWords: false, langs: ["fr"]), ["cue", "spot", "spot-fr", "timbre"])
         let given = try await Models.configured(["spot"])
         XCTAssertTrue(given.contains("spot"))
         Alkove.configure(models: ["spot": Data(count: 4)])

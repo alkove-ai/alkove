@@ -14,7 +14,7 @@ use search::{Pause, Search, NEG};
 use crate::level::Chunker;
 use crate::lex::{check_text, Lex, Pronunciation};
 use crate::value::{obj, Value};
-use crate::{js, stream_io, Error, SPOT_ID};
+use crate::{js, plan, stream_io, Error, SPOT_ID};
 
 pub const CHUNK: usize = 480;
 pub const CLASSES: usize = 66;
@@ -184,16 +184,17 @@ pub fn compile(text: &str, langs: &[String], chain: Option<&str>, lex: Option<&m
     Ok(Word { text: text.to_string(), lang: langs.to_vec(), phonemes, thresholds: default_thresholds(langs), calibrated: false, chain: chain.unwrap_or("raw").to_string(), warnings })
 }
 
-// Spot's files: the shared bottom (audio in, a frame and the speech head out) and one top per language (that frame in, log-posteriors out)
+// Spot's files: Cue's (its `speech` plan: audio in, a frame and the speech head out), Spot's bottom (that frame in, the frame the tops read out) and one top per language (log-posteriors out)
 #[derive(Clone)]
 pub struct SpotModels {
+    pub cue: Arc<Model>,
     pub bottom: Arc<Model>,
     pub tops: Vec<(String, Arc<Model>)>,
 }
 
 impl SpotModels {
-    pub fn new(bottom: &Arc<Model>) -> SpotModels {
-        SpotModels { bottom: bottom.clone(), tops: Vec::new() }
+    pub fn new(cue: &Arc<Model>, bottom: &Arc<Model>) -> SpotModels {
+        SpotModels { cue: cue.clone(), bottom: bottom.clone(), tops: Vec::new() }
     }
 
     // a language's top, its language read from the file; a second top of the same language replaces the first
@@ -216,7 +217,7 @@ impl SpotModels {
             return Err(Error::Alkove("models.missing", format!("Spot has no top for {what}: load it with the words' languages.")));
         }
         let tops = if langs.is_empty() { self.tops[..1].to_vec() } else { self.tops.iter().filter(|(k, _)| langs.contains(k)).cloned().collect() };
-        Ok(SpotModels { bottom: self.bottom.clone(), tops })
+        Ok(SpotModels { cue: self.cue.clone(), bottom: self.bottom.clone(), tops })
     }
 }
 
@@ -245,6 +246,7 @@ pub fn langs_of(words: &[Word]) -> Vec<String> {
 
 // phoneme log-posteriors every 30 ms (`LAG_STEPS` late) per language, and the speech head (`SPEECH_LAG_STEPS` late)
 pub struct Spot {
+    front: Session,
     bottom: Session,
     tops: Vec<(String, Session)>,
     chunker: Chunker,
@@ -259,9 +261,11 @@ pub struct Spot {
 
 impl Spot {
     pub fn new(models: &SpotModels) -> Result<Spot, Error> {
+        let front = plan(&models.cue, "speech", "spot: Cue's file, with its speech plan")?;
+        stream_io(&front, "audio", CHUNK, "frame", HIDDEN)?;
+        stream_io(&front, "audio", CHUNK, "speech", 1)?;
         let bottom = Session::new(models.bottom.clone())?;
-        stream_io(&bottom, "audio", CHUNK, "h", HIDDEN)?;
-        stream_io(&bottom, "audio", CHUNK, "speech", 1)?;
+        stream_io(&bottom, "frame", HIDDEN, "h", HIDDEN)?;
         let mut tops = Vec::new();
         for (lang, m) in &models.tops {
             let top = Session::new(m.clone())?;
@@ -270,7 +274,7 @@ impl Spot {
         }
         let mut blank = vec![-30.0; CLASSES];
         blank[0] = 0.0;
-        Ok(Spot { bottom, tops, chunker: Chunker::new(CHUNK), chunk: vec![0.0; CHUNK], steps: 0, gate: true, on: false, last_speech: i64::MIN / 2, ring: Default::default(), blank })
+        Ok(Spot { front, bottom, tops, chunker: Chunker::new(CHUNK), chunk: vec![0.0; CHUNK], steps: 0, gate: true, on: false, last_speech: i64::MIN / 2, ring: Default::default(), blank })
     }
 
     // the tops always on, for the tests that compare the frames
@@ -287,11 +291,13 @@ impl Spot {
         let mut at = 0;
         while let Some(c) = self.chunker.next(pcm, &mut at) {
             self.chunk.copy_from_slice(c);
-            self.bottom.input_mut("audio").expect("checked").copy_from_slice(&self.chunk);
+            self.front.input_mut("audio").expect("checked").copy_from_slice(&self.chunk);
+            self.front.run();
+            self.bottom.input_mut("frame").expect("checked").copy_from_slice(self.front.output("frame").expect("checked"));
             self.bottom.run();
             let s = self.steps;
             self.steps += 1;
-            let speech = (s >= SPEECH_LAG_STEPS).then(|| self.bottom.output("speech").expect("checked")[0]);
+            let speech = (s >= SPEECH_LAG_STEPS).then(|| self.front.output("speech").expect("checked")[0]);
             if speech.is_some_and(|p| p >= GATE_LEVEL) {
                 self.last_speech = (s - SPEECH_LAG_STEPS) as i64;
             }
@@ -518,12 +524,12 @@ mod tests {
         ])
     }
 
-    // ALKOVE_SPOT_DIR: alkove-spot-1.alk and alkove-spot-1-fr.alk; without it, nothing to check
+    // ALKOVE_SPOT_DIR: alkove-cue-1.alk, alkove-spot-1.alk and alkove-spot-1-fr.alk; without it, nothing to check
     #[test]
     fn a_top_woken_gives_the_frames_it_would_have_given() {
         let Ok(dir) = std::env::var("ALKOVE_SPOT_DIR") else { return };
         let load = |f: &str| Arc::new(Model::load(&std::fs::read(format!("{dir}/{f}")).unwrap()).unwrap());
-        let mut models = SpotModels::new(&load("alkove-spot-1.alk"));
+        let mut models = SpotModels::new(&load("alkove-cue-1.alk"), &load("alkove-spot-1.alk"));
         models.add(&load("alkove-spot-1-fr.alk")).unwrap();
         let wav = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../packages/alkove/test/fixtures/speech.wav")).unwrap();
         let pcm: Vec<f32> = wav[44..].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect();

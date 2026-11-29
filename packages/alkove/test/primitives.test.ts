@@ -28,37 +28,46 @@ describe('primitives against the engine natively', () => {
     expect(maxDiff(out, ref)).toBe(0)
   })
 
-  it('cue: one probability per 30 ms, one step late', () => {
+  it("cue: one probability per 30 ms, one step late, from its own head on the speech plan's frame", () => {
     const ref = f32('speech.cue.f32')
-    const net = engine.stream('cue')
+    const front = engine.model('cue').session('speech')
+    const vad = engine.model('cue').session('vad')
     const pcm = wav('speech.wav')
     const got: number[] = []
     for (let i = 0; i + 480 <= pcm.length; i += 480) {
-      net.f32('audio').set(pcm.subarray(i, i + 480))
-      net.run()
-      got.push(net.f32('speech')[0]!)
+      front.f32('audio').set(pcm.subarray(i, i + 480))
+      front.run()
+      vad.f32('frame').set(front.f32('frame'))
+      vad.run()
+      got.push(vad.f32('speech')[0]!)
     }
     expect(got.length).toBe(ref.length)
     expect(maxDiff(got, ref)).toBe(0)
+    front.release()
+    vad.release()
   })
 
-  it('spot: the bottom, then the French top on its frame', () => {
+  it("spot: Cue's speech plan, the bottom on its frame, then the French top", () => {
     const logp = f32('speech.spot.logp.f32')
     const speech = f32('speech.spot.speech.f32')
+    const front = engine.model('cue').session('speech')
     const bottom = engine.model('spot').session()
     const top = engine.model('spot-fr').session()
     const pcm = wav('speech.wav')
     let worst = 0
     for (let s = 0; 480 * (s + 1) <= pcm.length; s++) {
-      bottom.f32('audio').set(pcm.subarray(480 * s, 480 * (s + 1)))
+      front.f32('audio').set(pcm.subarray(480 * s, 480 * (s + 1)))
+      front.run()
+      bottom.f32('frame').set(front.f32('frame'))
       bottom.run()
       top.f32('h').set(bottom.f32('h'))
       top.run()
       const out = top.f32('logp')
       for (let k = 0; k < SPOT.classes; k++) worst = Math.max(worst, Math.abs(out[k]! - logp[SPOT.classes * s + k]!))
-      worst = Math.max(worst, Math.abs(bottom.f32('speech')[0]! - speech[s]!))
+      worst = Math.max(worst, Math.abs(front.f32('speech')[0]! - speech[s]!))
     }
     expect(worst).toBe(0)
+    front.release()
     bottom.release()
     top.release()
   })

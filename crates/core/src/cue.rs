@@ -4,7 +4,7 @@ use alkove_engine::{Model, Session};
 
 use crate::band::Band;
 use crate::level::Chunker;
-use crate::{js, stream_io, Error, CUE, RATE};
+use crate::{js, plan, stream_io, Error, CUE, RATE};
 
 // speech probability every 30 ms; frame k covers samples [480k, 480k + 480) of what Cue was given
 pub struct Cue {
@@ -12,19 +12,29 @@ pub struct Cue {
     chunker: Chunker,
     steps: usize,
     band: Band,
-    // the flat state, to zero the end of turn head's; None for a Cue without the head
-    turn: Option<Vec<f32>>,
+    // the end of turn head, on the speech plan's frame of each step; None for a Cue without it
+    turn: Option<Session>,
+    // Cue's own speech head on that frame, when the file has one: Spot keeps the speech plan's
+    vad: Option<Session>,
 }
 
 impl Cue {
     pub const DELAY: usize = CUE.chunk * CUE.lag_steps;
 
     pub fn new(model: &Arc<Model>) -> Result<Cue, Error> {
-        let net = Session::new(model.clone())?;
+        let net = plan(model, "speech", "cue: a speech plan")?;
         stream_io(&net, "audio", CUE.chunk, "speech", 1)?;
-        let n = net.plan().state_len();
-        let turn = (net.output("turn").is_some() && net.output("hesitation").is_some() && n >= CUE.turn_state).then(|| vec![0.0; n]);
-        Ok(Cue { net, chunker: Chunker::new(CUE.chunk), steps: 0, band: Band::new(), turn })
+        let on_frame = |name: &str, outputs: &[&str]| -> Result<Option<Session>, Error> {
+            let Some(i) = model.plans().iter().position(|p| p.name == name) else { return Ok(None) };
+            let s = Session::of(model.clone(), i)?;
+            stream_io(&net, "audio", CUE.chunk, "frame", CUE.frame)?;
+            for o in outputs {
+                stream_io(&s, "frame", CUE.frame, o, 1)?;
+            }
+            Ok(Some(s))
+        };
+        let (turn, vad) = (on_frame("turn", &["turn", "hesitation"])?, on_frame("vad", &["speech"])?);
+        Ok(Cue { net, chunker: Chunker::new(CUE.chunk), steps: 0, band: Band::new(), turn, vad })
     }
 
     // None for the first `lag_steps` steps
@@ -33,24 +43,26 @@ impl Cue {
         input.copy_from_slice(chunk);
         self.band.apply(input);
         self.net.run();
+        for t in [&mut self.turn, &mut self.vad].into_iter().flatten() {
+            t.input_mut("frame").expect("checked").copy_from_slice(self.net.output("frame").expect("checked"));
+            t.run();
+        }
         let s = self.steps;
         self.steps += 1;
-        (s >= CUE.lag_steps).then(|| self.net.output("speech").expect("checked")[0])
+        (s >= CUE.lag_steps).then(|| self.vad.as_ref().unwrap_or(&self.net).output("speech").expect("checked")[0])
     }
 
     // P(end of turn) and P(it ends on a hesitation) of the last step's frame; None without the head
     pub fn turn(&self) -> Option<(f32, f32)> {
-        self.turn.as_ref()?;
-        Some((self.net.output("turn").expect("checked")[0], self.net.output("hesitation").expect("checked")[0]))
+        let t = self.turn.as_ref()?;
+        Some((t.output("turn").expect("checked")[0], t.output("hesitation").expect("checked")[0]))
     }
 
     // the end of turn head from zero, as at the start of a stream; `speech` untouched
     pub fn reset_turn(&mut self) {
-        let Some(s) = &mut self.turn else { return };
-        self.net.state(s);
-        let n = s.len();
-        s[n - CUE.turn_state..].fill(0.0);
-        self.net.set_state(s);
+        if let Some(t) = &mut self.turn {
+            t.clear_state();
+        }
     }
 
     // each probability with its frame
@@ -67,6 +79,10 @@ impl Cue {
 
     pub fn reset(&mut self) {
         self.net.clear_state();
+        self.reset_turn();
+        if let Some(v) = &mut self.vad {
+            v.clear_state();
+        }
         self.chunker.reset();
         self.steps = 0;
         self.band.reset();

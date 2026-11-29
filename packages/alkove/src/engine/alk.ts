@@ -37,7 +37,7 @@ export interface AlkExports {
   alk_lex_free(l: number): void
   alk_lex_phonemize(l: number): number
   alk_lex_add(l: number, m: number): number
-  alk_spot(bottom: number): number
+  alk_spot(cue: number, bottom: number): number
   alk_spot_free(s: number): void
   alk_spot_add(s: number, m: number): number
   alk_compile(l: number): number

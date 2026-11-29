@@ -3,8 +3,8 @@ export const HF_ORG = 'alkove-ai'
 
 export const MODELS_JSON = {
   'focus': { name: 'alkove-focus-1', file: 'alkove-focus-1.alk', bytes: 2320032, sha256: '25028c1f9faf765ccab4076716b5e8a8e756cd7662babd2bc078951982df5ce4', revision: '69075e56ca39f9bc09bcf41c3f79288a2d753989' },
-  'cue': { name: 'alkove-cue-1-preview', file: 'alkove-cue-1-preview.alk', bytes: 1199892, sha256: '19e8b6c66ee9ce23bba3b8011f03827c5ba4bb2fe8bec25fe07558a78950190a', revision: '0e1f30380bdfb3201b5d4fd7d9e4197f71f11a60' },
-  'spot': { name: 'alkove-spot-1', file: 'alkove-spot-1.alk', bytes: 1620080, sha256: 'f14b3f88c135a5a0bb9963160fdf87ae36290bd2b82b58a3b7a1796e5fa7deef' },
+  'cue': { name: 'alkove-cue-1', file: 'alkove-cue-1.alk', bytes: 1199992, sha256: '70d80838f102c96ca1df7908799a5d1d61af330b1cf26428837b67b39e133f9a' },
+  'spot': { name: 'alkove-spot-1', file: 'alkove-spot-1.alk', bytes: 553664, sha256: '946110dd1bd3ff9092d551c1f8d828dbe3e1f0cc9c1e00f63cfe7400ef6e66cd' },
   'spot-fr': { name: 'alkove-spot-1', file: 'alkove-spot-1-fr.alk', bytes: 339107, sha256: '4a203e4cc5499ff0f1dfa8741058a6313067faa919ea61b9455ee7b2d8be91b4' },
   'spot-en': { name: 'alkove-spot-1', file: 'alkove-spot-1-en.alk', bytes: 339107, sha256: '52bf84fbed6728cb2a604ad04fa00bc901c720774e6a9c7278bcf48e7e3225c7' },
   'spot-es': { name: 'alkove-spot-1', file: 'alkove-spot-1-es.alk', bytes: 339107, sha256: '2098eb29c1ada3f2da6254ce083133a3e1e2893fec663479cad0b7ab6081d168' },
