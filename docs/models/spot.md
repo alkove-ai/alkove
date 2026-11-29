@@ -17,7 +17,7 @@ wake.on('wake', ({ word, score }) => console.log('heard', word, score))
 
 | | |
 |---|---|
-| Size | 1.6 MB shared by every language, plus 0.34 MB per language (4-bit and int8 weights) |
+| Size | 0.55 MB shared by every language, on top of [Cue](/docs/models/cue/)'s 1.3 MB whose first layers it shares, plus 0.34 MB per language (4-bit and int8 weights) |
 | Languages | French, English, Spanish, Italian, Portuguese, Catalan, Romanian, German, Dutch, Polish, Swedish |
 | Input | 16 kHz mono, 480 samples (30 ms) per step |
 | Output | phoneme log-probabilities, 90 ms late; probability of speech, 30 ms late |
@@ -125,13 +125,18 @@ Out of scope: transcription (Spot finds the words it is given, it does not write
 
 ## Running it without the SDK
 
-The model is two kinds of `.alk` files for the [Alkove engine](https://github.com/alkove-ai/alkove/tree/main/crates/engine) (Rust, Apache-2.0), natively or in WebAssembly; [its format](https://github.com/alkove-ai/alkove/blob/main/crates/engine/FORMAT.md) is documented. `alkove-spot-1.alk` is the bottom, `alkove-spot-1-<lang>.alk` a language's top. One call of the bottom per 480 samples, then one call of each top on the bottom's frame:
+The model is `.alk` files for the [Alkove engine](https://github.com/alkove-ai/alkove/tree/main/crates/engine) (Rust, Apache-2.0), natively or in WebAssembly; [its format](https://github.com/alkove-ai/alkove/blob/main/crates/engine/FORMAT.md) is documented. Spot starts from the `speech` plan of `alkove-cue-1.alk`, the layers it shares with Cue; `alkove-spot-1.alk` is the bottom on that plan's frame, `alkove-spot-1-<lang>.alk` a language's top. Per 480 samples: one call of Cue's `speech` plan, one of the bottom on its frame, then one of each top on the bottom's frame:
+
+| Cue's `speech` plan | Type | |
+|---|---|---|
+| `audio` (in) | float32 `[1, 480]` | 16 kHz mono, -1 to 1 |
+| `frame` (out) | float32 `[1, 1, 192]` | for the bottom |
+| `speech` (out) | float32 `[1, 1]` | probability of speech, 1 step (30 ms) late |
 
 | Bottom | Type | |
 |---|---|---|
-| `audio` (in) | float32 `[1, 480]` | 16 kHz mono, -1 to 1 |
-| `h` (out) | float32 `[1, 1, 192]` | the frame the tops read, 2 steps (60 ms) late |
-| `speech` (out) | float32 `[1, 1]` | probability of speech, 1 step (30 ms) late |
+| `frame` (in) | float32 `[1, 1, 192]` | Cue's frame |
+| `h` (out) | float32 `[1, 1, 192]` | the frame the tops read, 2 steps (60 ms) after the audio |
 
 | Top | Type | |
 |---|---|---|
