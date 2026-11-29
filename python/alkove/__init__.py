@@ -26,8 +26,8 @@ WHY = ("silence", "forced", "wake")
 class SpeechParams:
     """Cue's state machine: speech opens on one frame over `confidence`, counts after `start_secs`, closes after `stop_secs` under `exit_confidence`."""
 
-    confidence: float = 0.5
-    exit_confidence: float = 0.1
+    confidence: float = 0.7
+    exit_confidence: float = 0.4
     start_secs: float = 0.2
     stop_secs: float = 0.6
 

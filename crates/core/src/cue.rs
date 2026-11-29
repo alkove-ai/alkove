@@ -97,8 +97,8 @@ pub struct SpeechParams {
     pub stop_secs: f64,
 }
 
-// tuned behind Focus on the 24 test streams of the VAD bench
-pub const SPEECH_DEFAULTS: SpeechParams = SpeechParams { confidence: 0.5, exit_confidence: 0.1, start_secs: 0.2, stop_secs: 0.6 };
+// tuned behind Focus on the VAD bench's streams
+pub const SPEECH_DEFAULTS: SpeechParams = SpeechParams { confidence: 0.7, exit_confidence: 0.4, start_secs: 0.2, stop_secs: 0.6 };
 
 impl Default for SpeechParams {
     fn default() -> Self {

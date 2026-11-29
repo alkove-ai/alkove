@@ -2,8 +2,8 @@ package ai.alkove
 
 /** Cue's state machine: speech opens on one frame over `confidence`, counts after `startSecs`, closes after `stopSecs` under `exitConfidence`. */
 data class SpeechParams(
-    val confidence: Double = 0.5,
-    val exitConfidence: Double = 0.1,
+    val confidence: Double = 0.7,
+    val exitConfidence: Double = 0.4,
     val startSecs: Double = 0.2,
     val stopSecs: Double = 0.6,
 ) {

@@ -118,11 +118,11 @@ def test_levels_and_near_give_the_webs_events(models):
         return events
 
     ends = [e for e in run() if e["type"] == "speechend"]
-    assert [e["voiceDb"] for e in ends] == [-18.6, -18.1, -38.9, -18.1]
-    assert [e["refDb"] for e in ends] == [None, None, -18.6, -18.6]
+    assert [e["voiceDb"] for e in ends] == [-18.5, -18.1, -38.9, -18]
+    assert [e["refDb"] for e in ends] == [None, None, -18.1, -18.1]
     near = run(near=True)
     far = [e["data"] for e in near if e.get("code") == "speech.far"]
-    assert [(f["start"], f["voiceDb"], f["refDb"]) for f in far] == [(16.814, -38.9, -18.6)]
+    assert [(f["start"], f["voiceDb"], f["refDb"]) for f in far] == [(16.814, -38.9, -18.1)]
     assert [e["start"] for e in near if e["type"] == "speechstart"] == [2.264, 9.524, 24.074]
     with pytest.raises(TypeError):
         alkove.Chain(models, near=12)

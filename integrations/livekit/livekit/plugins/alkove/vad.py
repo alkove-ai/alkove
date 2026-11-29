@@ -49,7 +49,7 @@ class VAD(agents.vad.VAD):
             models: The models to use, with Cue. Defaults to those `download-files` put in the
                 cache, shared by every session of the process.
             speech: When speech starts and ends. Defaults to
-                `alkove.SpeechParams(confidence=0.5, exit_confidence=0.1, start_secs=0.2,
+                `alkove.SpeechParams(confidence=0.7, exit_confidence=0.4, start_secs=0.2,
                 stop_secs=0.6)`; `stop_secs` is the turn detector's `min_silence_duration`.
             prefix_padding_duration: Seconds of audio before the start of speech in its
                 events' frames.

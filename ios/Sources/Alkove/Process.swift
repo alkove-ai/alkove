@@ -3,12 +3,12 @@ import Foundation
 
 /// Cue's state machine: speech opens on one frame over `confidence`, counts after `startSecs`, closes after `stopSecs` under `exitConfidence`.
 public struct SpeechParams: Equatable, Sendable {
-    public var confidence = 0.5
-    public var exitConfidence = 0.1
+    public var confidence = 0.7
+    public var exitConfidence = 0.4
     public var startSecs = 0.2
     public var stopSecs = 0.6
 
-    public init(confidence: Double = 0.5, exitConfidence: Double = 0.1, startSecs: Double = 0.2, stopSecs: Double = 0.6) {
+    public init(confidence: Double = 0.7, exitConfidence: Double = 0.4, startSecs: Double = 0.2, stopSecs: Double = 0.6) {
         self.confidence = confidence
         self.exitConfidence = exitConfidence
         self.startSecs = startSecs
