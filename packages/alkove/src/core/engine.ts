@@ -110,7 +110,7 @@ export class WasmEngine implements Engine {
 
   // one per engine, as Lex: the core runs only the tops the words use; the language head joins once two languages are loaded and its file was sent
   spot(langs: readonly Lang[]): NativeSpot {
-    const s = this.tops((this.spotter ??= new NativeSpot(this.alk, this.model('spot'))), langs)
+    const s = this.tops((this.spotter ??= new NativeSpot(this.alk, this.model('cue'), this.model('spot'))), langs)
     if (!s.head && s.langs.length > 1) {
       const head = this.sent('spot-lang')
       if (head) s.setLang(head)
@@ -120,7 +120,7 @@ export class WasmEngine implements Engine {
 
   // without the language head: a processor, a listener or an enroller never takes the utterances it would keep
   private bareSpot(langs: readonly Lang[]): NativeSpot {
-    return this.tops((this.bare ??= new NativeSpot(this.alk, this.model('spot'))), langs)
+    return this.tops((this.bare ??= new NativeSpot(this.alk, this.model('cue'), this.model('spot'))), langs)
   }
 
   private tops(s: NativeSpot, langs: readonly Lang[]): NativeSpot {

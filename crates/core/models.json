@@ -9,17 +9,16 @@
       "revision": "69075e56ca39f9bc09bcf41c3f79288a2d753989"
     },
     "cue": {
-      "name": "alkove-cue-1-preview",
-      "file": "alkove-cue-1-preview.alk",
-      "bytes": 1199892,
-      "sha256": "19e8b6c66ee9ce23bba3b8011f03827c5ba4bb2fe8bec25fe07558a78950190a",
-      "revision": "0e1f30380bdfb3201b5d4fd7d9e4197f71f11a60"
+      "name": "alkove-cue-1",
+      "file": "alkove-cue-1.alk",
+      "bytes": 1334468,
+      "sha256": "b5b7b3e239203eac95bb4510ae7a9c057e79959926dfb64665f46eccc1e4d3de"
     },
     "spot": {
       "name": "alkove-spot-1",
       "file": "alkove-spot-1.alk",
-      "bytes": 1620080,
-      "sha256": "f14b3f88c135a5a0bb9963160fdf87ae36290bd2b82b58a3b7a1796e5fa7deef"
+      "bytes": 553664,
+      "sha256": "946110dd1bd3ff9092d551c1f8d828dbe3e1f0cc9c1e00f63cfe7400ef6e66cd"
     },
     "spot-fr": {
       "name": "alkove-spot-1",

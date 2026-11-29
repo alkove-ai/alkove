@@ -29,7 +29,7 @@ import AlkoveReactNative
           voiceprint: Self.voiceprint(o["voiceprint"]),
           strength: num(o, "strength", 1),
           normalize: o["normalize"] as? Bool ?? false,
-          speech: s.map { SpeechParams(confidence: num($0, "confidence", 0.5), exitConfidence: num($0, "exitConfidence", 0.1), startSecs: num($0, "startSecs", 0.2), stopSecs: num($0, "stopSecs", 0.6)) }
+          speech: s.map { SpeechParams(confidence: num($0, "confidence", 0.7), exitConfidence: num($0, "exitConfidence", 0.4), startSecs: num($0, "startSecs", 0.2), stopSecs: num($0, "stopSecs", 0.6)) }
         )
         let next = Focus(processor)
         // swapped in the adapter under the lock too: two attaches never leave two processors in the path

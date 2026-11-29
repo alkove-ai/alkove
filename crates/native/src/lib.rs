@@ -31,9 +31,9 @@ pub fn needed(m: Option<Arc<Model>>, name: &'static str) -> Result<Arc<Model>, E
     m.ok_or(Error::Missing(name))
 }
 
-// Spot's bottom, its tops added one by one with `spot_add`
-pub fn spot(bottom: Option<Arc<Model>>) -> Result<SpotModels, Error> {
-    Ok(SpotModels::new(&needed(bottom, "spot")?))
+// Cue's file and Spot's bottom, the tops added one by one with `spot_add`
+pub fn spot(cue: Option<Arc<Model>>, bottom: Option<Arc<Model>>) -> Result<SpotModels, Error> {
+    Ok(SpotModels::new(&needed(cue, "cue")?, &needed(bottom, "spot")?))
 }
 
 // a language's top; its language

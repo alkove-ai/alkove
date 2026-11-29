@@ -52,7 +52,7 @@ class CoreTest {
         }
     }
 
-    private fun speech(confidence: Double = 0.5, stopSecs: Double = 0.6) = SpeechParams(confidence = confidence, stopSecs = stopSecs).value()
+    private fun speech(confidence: Double = SpeechParams().confidence, stopSecs: Double = 0.6) = SpeechParams(confidence = confidence, stopSecs = stopSecs).value()
 
     @Test
     fun chainLeftAlone() = chain("defaults, left alone 40 s", 1, 40, false, 0.0, emptyMap())

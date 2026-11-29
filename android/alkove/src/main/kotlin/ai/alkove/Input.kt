@@ -724,7 +724,7 @@ abstract class AlkoveInput internal constructor(context: Context, private val ec
         background("forget") { Native.coachForget(coach) }
     }
 
-    /** The app's own playback starts or stops (an agent's voice): the interruptions come while it plays; the first call starts learning the print, which skips what the far end may have put in the microphone. */
+    /** The app's own playback starts or stops (an agent's voice): the interruptions come while it plays, Cue's end of turn reads it; the first call starts learning the print, which skips what the far end may have put in the microphone. */
     fun farEndActive(on: Boolean) {
         farActive = on
         if (on) farStarted = true

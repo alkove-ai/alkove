@@ -22,7 +22,7 @@ from pipecat.transports.base_transport import TransportParams
 from pipecat_alkove import AlkoveFilter, AlkoveVADAnalyzer
 
 params = TransportParams(audio_in_enabled=True, audio_in_filter=AlkoveFilter())
-vad = AlkoveVADAnalyzer()  # VADParams(confidence=0.5) unless you pass params
+vad = AlkoveVADAnalyzer()  # VADParams(confidence=0.7) unless you pass params
 ```
 
 Give the analyzer to your user aggregator (`LLMUserAggregatorParams(vad_analyzer=vad)`) or to a `VADProcessor`, as you would Silero's.

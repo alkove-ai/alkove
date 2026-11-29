@@ -1,4 +1,4 @@
-//! cargo run --release -p alkove-core --example spot_speed -- <dir of alkove-spot-1.alk and alkove-spot-1-<lang>.alk> speech.wav [lang]: Spot's cost per second of audio, the top always on and cut while the speech head hears nobody, on the clip between 3 s silences, 20 times
+//! cargo run --release -p alkove-core --example spot_speed -- <dir of alkove-cue-1.alk, alkove-spot-1.alk and alkove-spot-1-<lang>.alk> speech.wav [lang]: Spot's cost per second of audio, the top always on and cut while the speech head hears nobody, on the clip between 3 s silences, 20 times
 
 use std::sync::Arc;
 use std::time::Instant;
@@ -10,7 +10,7 @@ fn main() {
     let a: Vec<String> = std::env::args().collect();
     let lang = a.get(3).map_or("fr", String::as_str);
     let load = |f: &str| Arc::new(Model::load(&std::fs::read(format!("{}/{f}", a[1])).unwrap()).unwrap());
-    let mut models = SpotModels::new(&load("alkove-spot-1.alk"));
+    let mut models = SpotModels::new(&load("alkove-cue-1.alk"), &load("alkove-spot-1.alk"));
     models.add(&load(&format!("alkove-spot-1-{lang}.alk"))).unwrap();
     let wav = std::fs::read(&a[2]).unwrap();
     let pcm: Vec<f32> = wav[44..].as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes(*b) as f32 / 32768.0).collect();

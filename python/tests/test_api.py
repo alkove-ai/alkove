@@ -118,11 +118,11 @@ def test_levels_and_near_give_the_webs_events(models):
         return events
 
     ends = [e for e in run() if e["type"] == "speechend"]
-    assert [e["voiceDb"] for e in ends] == [-18.6, -18.1, -38.9, -18.1]
-    assert [e["refDb"] for e in ends] == [None, None, -18.6, -18.6]
+    assert [e["voiceDb"] for e in ends] == [-18.5, -18.1, -38.9, -18]
+    assert [e["refDb"] for e in ends] == [None, None, -18.1, -18.1]
     near = run(near=True)
     far = [e["data"] for e in near if e.get("code") == "speech.far"]
-    assert [(f["start"], f["voiceDb"], f["refDb"]) for f in far] == [(16.814, -38.9, -18.6)]
+    assert [(f["start"], f["voiceDb"], f["refDb"]) for f in far] == [(16.814, -38.9, -18.1)]
     assert [e["start"] for e in near if e["type"] == "speechstart"] == [2.264, 9.524, 24.074]
     with pytest.raises(TypeError):
         alkove.Chain(models, near=12)
@@ -173,6 +173,27 @@ def test_speech_over_the_far_end_interrupts_it_or_is_a_backchannel(models):
         alkove.Chain(models, turn=alkove.TurnParams(min_pause=2.0))
 
 
+def test_the_far_end_reaches_cues_end_of_turn_head_and_not_its_phrases(models):
+    with wave.open(str(FIXTURES / "speech.wav")) as w:
+        x = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2").astype(np.float32) / 32768
+    gap = np.zeros(int(1.5 * 16000), np.float32)
+    pcm = np.concatenate([gap, x, gap])
+
+    def run(far):
+        for k in (alkove.Chain(models, turn=True), alkove.Live(models, 16000, turn=True), alkove.Turns(models, 16000)):
+            k.far_end_active(far)
+            events = []
+            for i in range(0, len(pcm) - 255, 256):
+                if isinstance(k, alkove.Turns):
+                    events += k.push(pcm[i : i + 256])
+                else:
+                    events += (k.step if isinstance(k, alkove.Chain) else k.push)(pcm[i : i + 256])[1]
+            yield [e for e in events if e["type"].startswith("speech")], [e["probability"] for e in events if e["type"] == "turn"]
+
+    for (s0, t0), (s1, t1) in zip(run(False), run(True)):
+        assert s0 == s1 and len(t0) == len(t1) > 0 and t0 != t1
+
+
 def test_a_hold_in_a_silence_has_no_voice_level(models):
     c = alkove.Chain(models)
     silence = np.zeros(256, np.float32)
@@ -215,9 +236,9 @@ def test_streams_in_threads_give_what_they_give_alone(models):
 def test_without_models(tmp_path):
     langs = ("fr", "en", "es", "pt", "it", "ca", "ro", "de", "nl", "pl", "sv")
     assert set(alkove.MANIFEST["models"]) == {"focus", "cue", "spot", "spot-lang", "timbre", *(f"spot-{l}" for l in langs), *(f"lex-{l}" for l in langs)}
-    assert alkove.models.expand(["spot", "lex", "cue"], ["fr", "de"]) == ["spot", "spot-fr", "spot-de", "spot-lang", "lex-fr", "lex-de", "cue"]
-    assert alkove.models.expand(["spot"], ["fr"]) == ["spot", "spot-fr"]
-    assert alkove.models.expand(["spot"]) == ["spot"]
+    assert alkove.models.expand(["spot", "lex", "cue"], ["fr", "de"]) == ["cue", "spot", "spot-fr", "spot-de", "spot-lang", "lex-fr", "lex-de"]
+    assert alkove.models.expand(["spot"], ["fr"]) == ["cue", "spot", "spot-fr"]
+    assert alkove.models.expand(["spot"]) == ["cue", "spot"]
     with pytest.raises(ValueError):
         alkove.Models.load(["lex"], dir=tmp_path)
     with pytest.raises(alkove.AlkoveError):

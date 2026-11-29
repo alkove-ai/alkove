@@ -57,7 +57,7 @@ focus = alkove.Focus(models=models, voiceprint=me)
 
 ## Cue as the VAD
 
-- One speech probability every 30 ms, with `speech=alkove.SpeechParams(confidence=0.5, exit_confidence=0.1, start_secs=0.2, stop_secs=0.6)` by default.
+- One speech probability every 30 ms, with `speech=alkove.SpeechParams(confidence=0.7, exit_confidence=0.4, start_secs=0.2, stop_secs=0.6)` by default.
 - Speech starts and ends where the web library and `alkove.Processor` say so. `stop_secs` is the turn detector's `min_silence_duration`.
 - Behind Focus, it hears only the user: a television or a colleague does not open a turn.
 

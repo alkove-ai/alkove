@@ -80,8 +80,8 @@ The speech parameters ([`SpeechParams`](/docs/reference/interfaces/speechparams/
 
 | Field | Default | |
 |---|---|---|
-| `confidence` | 0.5 | a frame over this may start speech |
-| `exitConfidence` | 0.1 | a frame under this counts toward the end |
+| `confidence` | 0.7 | a frame over this may start speech |
+| `exitConfidence` | 0.4 | a frame under this counts toward the end |
 | `startSecs` | 0.2 | speech this long confirms a segment |
 | `stopSecs` | 0.6 | quiet this long ends it |
 

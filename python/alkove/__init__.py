@@ -26,8 +26,8 @@ WHY = ("silence", "forced", "wake")
 class SpeechParams:
     """Cue's state machine: speech opens on one frame over `confidence`, counts after `start_secs`, closes after `stop_secs` under `exit_confidence`."""
 
-    confidence: float = 0.5
-    exit_confidence: float = 0.1
+    confidence: float = 0.7
+    exit_confidence: float = 0.4
     start_secs: float = 0.2
     stop_secs: float = 0.6
 
@@ -480,7 +480,7 @@ class Chain:
         return _audio(out), _events(events) + turned
 
     def far_end_active(self, on: bool) -> None:
-        """The far end (the agent's voice) starts or stops: speech that starts while it speaks may interrupt it."""
+        """The far end (the agent's voice) starts or stops: speech that starts while it speaks may interrupt it, and Cue's end of turn reads it."""
         self._c.far_end_active(on)
 
     def set_voiceprint(self, voiceprint: Any) -> None:
@@ -558,7 +558,7 @@ class Turns:
         return self._t.push(_samples(pcm))
 
     def far_end_active(self, on: bool) -> None:
-        """The far end (the agent's voice) starts or stops: speech that starts while it speaks may interrupt it."""
+        """The far end (the agent's voice) starts or stops: speech that starts while it speaks may interrupt it, and Cue's end of turn reads it."""
         self._t.far_end_active(on)
 
 
@@ -596,7 +596,7 @@ class Live:
         return _audio(out), _events(events) + turned
 
     def far_end_active(self, on: bool) -> None:
-        """The far end (the agent's voice) starts or stops: speech that starts while it speaks may interrupt it."""
+        """The far end (the agent's voice) starts or stops: speech that starts while it speaks may interrupt it, and Cue's end of turn reads it."""
         self._l.far_end_active(on)
 
     def set_voiceprint(self, voiceprint: Any) -> None:

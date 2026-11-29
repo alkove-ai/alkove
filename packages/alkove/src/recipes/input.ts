@@ -647,7 +647,7 @@ export abstract class AlkoveInput extends Emitter<InputEvents> {
     void this.bg?.call('forget', [this.id])
   }
 
-  // the app's own TTS starts or stops; the first call tells an agent when it speaks, and its print starts learning
+  // the app's own TTS starts or stops, for the interruptions and Cue's end of turn; the first call tells an agent when it speaks, and its print starts learning
   farEndActive(on: boolean): void {
     this.node?.port.postMessage({ type: 'far', on })
     if (this.farCalled) return

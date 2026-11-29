@@ -262,6 +262,11 @@ impl Chain {
     }
 
     // the end of turn head from zero, at a turn's end
+    // whether the far end speaks, for Cue's end of turn head, before each step
+    pub fn far_end(&mut self, on: bool) {
+        self.cue.far_end(on);
+    }
+
     pub fn reset_turn(&mut self) {
         self.cue.reset_turn();
     }

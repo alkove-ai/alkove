@@ -108,7 +108,10 @@ describe('engine', () => {
     const huge = alk.model(file)
     expect(() => huge.session()).toThrow(EngineError)
     huge.release()
-    expect(model('cue').session().plan.name).toBe('main')
+    expect(model('cue').session().plan.name).toBe('speech')
+    expect(model('cue').session('turn').plan.name).toBe('turn')
+    expect(model('cue').session('vad').plan.name).toBe('vad')
+    expect(model('spot').session().plan.name).toBe('main')
   })
 
   it('a file that is not a plan is refused, not run', () => {

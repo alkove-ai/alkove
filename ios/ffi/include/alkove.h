@@ -87,7 +87,7 @@ const float *alk_resampler_push(AlkResampler *h, const float *pcm, size_t n, siz
 AlkLex *alk_lex_new(const AlkModel *m, AlkError *err);
 void alk_lex_free(AlkLex *h);
 void alk_lex_add(AlkLex *h, const AlkModel *m, AlkError *err);
-AlkSpot *alk_spot_new(const AlkModel *m, AlkError *err);
+AlkSpot *alk_spot_new(const AlkModel *cue, const AlkModel *m, AlkError *err);
 void alk_spot_free(AlkSpot *h);
 AlkBytes alk_spot_add(AlkSpot *h, const AlkModel *m, AlkError *err);
 void alk_spot_lang(AlkSpot *h, const AlkModel *m, AlkError *err);

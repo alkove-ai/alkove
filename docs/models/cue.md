@@ -53,8 +53,8 @@ const { speech } = await Alkove.process(file, { cue: { stopSecs: 0.8 } }) // joi
 
 | Field | Default | Meaning |
 |---|---|---|
-| `confidence` | 0.5 | probability that opens speech |
-| `exitConfidence` | 0.1 | probability under which speech may end |
+| `confidence` | 0.7 | probability that opens speech |
+| `exitConfidence` | 0.4 | probability under which speech may end |
 | `startSecs` | 0.2 | how long speech must last to be confirmed |
 | `stopSecs` | 0.6 | how long it must stay under `exitConfidence` to end |
 

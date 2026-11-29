@@ -1,4 +1,4 @@
-//! cargo run --release --example commands_live -- <engine dir: alkove-spot-1*.alk, alkove-lex-1-<lang>.alk> <language head .alk> <dir: index.tsv + audio.f32> <lang> <other lang>: clips streamed through Spot as an app runs it (gated tops, two languages, the language head), each utterance's language and command.
+//! cargo run --release --example commands_live -- <engine dir: alkove-cue-1.alk, alkove-spot-1*.alk, alkove-lex-1-<lang>.alk> <language head .alk> <dir: index.tsv + audio.f32> <lang> <other lang>: clips streamed through Spot as an app runs it (gated tops, two languages, the language head), each utterance's language and command.
 
 use std::sync::Arc;
 use std::time::Instant;
@@ -12,7 +12,7 @@ fn main() {
     let a: Vec<String> = std::env::args().collect();
     let (dir, head, data, lang, other) = (&a[1], &a[2], &a[3], &a[4], &a[5]);
     let load = |p: String| Arc::new(Model::load(&std::fs::read(&p).unwrap_or_else(|_| panic!("{p}"))).unwrap());
-    let mut models = SpotModels::new(&load(format!("{dir}/alkove-spot-1.alk")));
+    let mut models = SpotModels::new(&load(format!("{dir}/alkove-cue-1.alk")), &load(format!("{dir}/alkove-spot-1.alk")));
     for l in [lang, other] {
         models.add(&load(format!("{dir}/alkove-spot-1-{l}.alk"))).unwrap();
     }

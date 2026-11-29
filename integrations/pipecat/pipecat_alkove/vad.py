@@ -14,8 +14,7 @@ class AlkoveVADAnalyzer(VADAnalyzer):
     """Alkove Cue as Pipecat's VAD: a speech probability every 30 ms, at any input rate; behind `AlkoveFilter` it hears only the user."""
 
     def __init__(self, *, sample_rate: Optional[int] = None, params: Optional[VADParams] = None, models: Optional[alkove.Models] = None) -> None:
-        # Cue was tuned at 0.5; Pipecat's default of 0.7 misses quiet speech
-        super().__init__(sample_rate=sample_rate, params=params or VADParams(confidence=0.5))
+        super().__init__(sample_rate=sample_rate, params=params or VADParams(confidence=0.7))
         # loaded here, as Silero's analyzer does, rather than when the transport sets the rate on the event loop
         self._models = models or shared_models()
         self._processor: Optional[alkove.Processor] = None

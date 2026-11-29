@@ -7,7 +7,7 @@ use crate::math::exp;
 use crate::spot::phones::{distance, to_ids, to_ipa};
 use crate::text::{self, Nouns};
 use crate::value::Value;
-use crate::{js, Error};
+use crate::{js, plan, Error};
 
 pub const LANGS: [&str; 11] = ["fr", "en", "es", "pt", "it", "ca", "ro", "de", "nl", "pl", "sv"];
 pub const BEAMS: usize = 3;
@@ -151,11 +151,6 @@ struct Beam {
     row: usize,
 }
 
-fn plan(model: &Arc<Model>, name: &str) -> Result<Session, Error> {
-    let i = model.plans().iter().position(|p| p.name == name).ok_or(Error::Model("lex: an encoder and a decoder plan"))?;
-    Ok(Session::of(model.clone(), i)?)
-}
-
 fn set(s: &mut Session, name: &str, x: &[f32]) -> Result<(), Error> {
     let to = s.input_mut(name).ok_or(Error::Model("lex: inputs of other names"))?;
     if to.len() != x.len() {
@@ -193,7 +188,7 @@ struct Tongue {
 
 impl Tongue {
     fn new(model: &Arc<Model>) -> Result<Tongue, Error> {
-        let decoder = plan(model, "decoder")?;
+        let decoder = plan(model, "decoder", "lex: an encoder and a decoder plan")?;
         if decoder.plan().outputs().iter().find(|io| io.name == "logp").map(|io| io.shape.iter().product::<usize>()) != Some(BEAMS * VOCAB) {
             return Err(Error::Model("lex: logp of another size"));
         }
@@ -211,7 +206,7 @@ impl Tongue {
         }
         let compounds = text_of(model, "compounds")?.lines().filter_map(|l| l.split_once('\t')).map(|(w, ph)| (w.to_string(), sounds(ph))).collect();
         let nouns = Nouns::parse(text_of(model, "genders")?);
-        Ok(Tongue { lang, regions, region, exceptions, compounds, nouns, encoder: plan(model, "encoder")?, decoder, seen: HashMap::new() })
+        Ok(Tongue { lang, regions, region, exceptions, compounds, nouns, encoder: plan(model, "encoder", "lex: an encoder and a decoder plan")?, decoder, seen: HashMap::new() })
     }
 
     // the engine's beam search: the encoder once, then the decoder once per sound, always 3 beams

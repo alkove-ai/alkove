@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import type { WordJSON } from '../src/core/spot/spot'
-import { MODELS, type ModelName } from '../src/manifest'
+import { MODELS, spotModels, type ModelName } from '../src/manifest'
 import { modelBytes, noise, wav } from './helpers'
 
 // the built worker fed messages on a simulated clock: every channel gives what the worker before the core gave (compared side by side, then kept as digests)
@@ -98,7 +98,7 @@ async function run(file: string, s: Scenario) {
   await rt.send({ type: 'boot', module })
   await bg.send({ type: 'boot', module })
   // as the SDK does: Focus comes with Timbre
-  await rt.send({ type: 'models', id: 1, models: bytes([...s.models, 'spot', 'spot-fr', ...(s.models.includes('focus') ? (['timbre'] as ModelName[]) : [])]) })
+  await rt.send({ type: 'models', id: 1, models: bytes([...new Set([...s.models, ...spotModels(['fr']), ...(s.models.includes('focus') ? (['timbre'] as ModelName[]) : [])])]) })
   await bg.send({ type: 'models', id: 1, models: bytes(['timbre']) })
   const [rtSide, bgSide] = channel()
   const [appOut, workerOut] = channel()

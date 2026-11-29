@@ -250,10 +250,10 @@ pub unsafe extern "C" fn alk_lex_add(l: *mut Lex, m: *const Model) -> i32 {
     answer((*l).add(&shared(m)).map(|()| Value::Null))
 }
 
-// Safety: `bottom` is a live Spot bottom: Spot's models, its tops added one by one
+// Safety: `cue` and `bottom` are live models, Cue's and Spot's bottom: Spot's models, its tops added one by one
 #[no_mangle]
-pub unsafe extern "C" fn alk_spot(bottom: *const Model) -> *mut SpotModels {
-    Box::into_raw(Box::new(SpotModels::new(&shared(bottom))))
+pub unsafe extern "C" fn alk_spot(cue: *const Model, bottom: *const Model) -> *mut SpotModels {
+    Box::into_raw(Box::new(SpotModels::new(&shared(cue), &shared(bottom))))
 }
 
 // Safety: `s` comes from `alk_spot`, freed once.

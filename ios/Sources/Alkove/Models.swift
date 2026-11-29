@@ -36,12 +36,12 @@ public final class Models: @unchecked Sendable {
     private let spotLock = Lock()
     private var spotHandle: Handle?
 
-    // Spot's bottom with every top loaded, built once: the core runs only the tops its words use; nil without the bottom
+    // Cue's file, Spot's bottom and every top loaded, built once: the core runs only the tops its words use; nil without the bottom
     func spotPtr() throws -> OpaquePointer? {
         try spotLock {
             guard let bottom = loaded["spot"] else { return nil }
             if let h = spotHandle { return h.ptr }
-            let h = try Handle(Native.call { alk_spot_new(bottom.handle.ptr, $0) }) { alk_spot_free($0) }
+            let h = try Handle(Native.call { alk_spot_new(loaded["cue"]?.handle.ptr, bottom.handle.ptr, $0) }) { alk_spot_free($0) }
             for (n, m) in loaded where n.hasPrefix("spot-") && n != "spot-lang" { _ = try Native.needed(Native.call { alk_spot_add(h.ptr, m.handle.ptr, $0) }) }
             if let head = loaded["spot-lang"] { try Native.call { alk_spot_lang(h.ptr, head.handle.ptr, $0) } }
             spotHandle = h
@@ -97,14 +97,18 @@ public final class Models: @unchecked Sendable {
         return data
     }
 
-    /// `spot` as Spot's bottom and a top per language (the bottom alone without langs) and its language head for two languages or more, `lex` as a Lex per language; other names as they are.
+    /// `spot` as Cue's file (Spot reads its speech plan), Spot's bottom and a top per language (no top without langs) and its language head for two languages or more, `lex` as a Lex per language; other names as they are.
     public static func expand(_ names: [String], langs: [String]) throws -> [String] {
         if names.contains("lex") && langs.isEmpty && !names.contains(where: { $0.hasPrefix("lex-") }) {
             throw AlkoveError(.argument, "", "lex needs langs: the languages of the words, among \(Lex.langs.joined(separator: ", "))")
         }
         try checkLangs(langs)
         let head = Set(langs).count > 1 && all.contains("spot-lang") ? ["spot-lang"] : []
-        return names.flatMap { n in n == "spot" || n == "lex" ? (n == "spot" ? ["spot"] : []) + langs.map { "\(n)-\($0)" } + (n == "spot" ? head : []) : [n] }
+        var out: [String] = []
+        for g in names.flatMap({ n in n == "spot" || n == "lex" ? (n == "spot" ? ["cue", "spot"] : []) + langs.map { "\(n)-\($0)" } + (n == "spot" ? head : []) : [n] }) where !out.contains(g) {
+            out.append(g)
+        }
+        return out
     }
 
     // Focus takes its user's voice through Timbre: loaded with it

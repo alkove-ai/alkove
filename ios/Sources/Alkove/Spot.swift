@@ -94,8 +94,8 @@ func searchLangs(_ words: [Value]) -> [String] {
     return out
 }
 
-// Spot's bottom and these languages' tops; the bottom alone when no language is known (the core then says which top is missing)
-func spotNames(_ langs: [String]) -> [String] { ["spot"] + langs.map { "spot-\($0)" } + (Set(langs).count > 1 ? ["spot-lang"] : []) }
+// Cue's file (Spot reads its speech plan), Spot's bottom, these languages' tops and the language head for two languages or more; no top when no language is known (the core then says which is missing)
+func spotNames(_ langs: [String]) -> [String] { ["cue", "spot"] + langs.map { "spot-\($0)" } + (Set(langs).count > 1 ? ["spot-lang"] : []) }
 
 func checkLangs(_ langs: [String]) throws {
     for l in langs where !Lex.langs.contains(l) {

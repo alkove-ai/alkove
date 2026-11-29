@@ -121,8 +121,8 @@ class Lex(models: Models) : AutoCloseable {
 internal fun searchLangs(words: List<Map<String, Any?>>): List<String> =
     words.flatMap { w -> (w["phonemes"] as? List<*>).orEmpty().mapNotNull { v -> ((v as? Map<*, *>)?.get("lang") as? String)?.ifEmpty { null } ?: ((w["lang"] as? List<*>)?.firstOrNull() as? String) } }.distinct()
 
-// Spot's bottom and these languages' tops; the bottom alone when no language is known (the core then says which top is missing)
-internal fun spotNames(langs: List<String>): List<String> = listOf("spot") + langs.map { "spot-$it" } + (if (langs.distinct().size > 1) listOf("spot-lang") else emptyList())
+// Cue's file (Spot reads its speech plan), Spot's bottom, these languages' tops and the language head for two languages or more; no top when no language is known (the core then says which is missing)
+internal fun spotNames(langs: List<String>): List<String> = listOf("cue", "spot") + langs.map { "spot-$it" } + (if (langs.distinct().size > 1) listOf("spot-lang") else emptyList())
 
 fun compile(text: String, lang: List<String> = emptyList(), lex: Lex? = null): Word {
     checkLangs(lang)

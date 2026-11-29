@@ -62,6 +62,6 @@ export const LEX = {
 
 export type Lang = (typeof LEX.langs)[number]
 
-// Spot's bottom and these languages' tops, with the language head for two languages or more
-export const spotModels = (langs: readonly Lang[]): ModelName[] => ['spot', ...langs.map((l) => `spot-${l}` as const), ...(new Set(langs).size > 1 ? (['spot-lang'] as const) : [])]
+// Cue's file (Spot reads its speech plan), Spot's bottom, these languages' tops, and the language head for two languages or more
+export const spotModels = (langs: readonly Lang[]): ModelName[] => ['cue', 'spot', ...langs.map((l) => `spot-${l}` as const), ...(new Set(langs).size > 1 ? (['spot-lang'] as const) : [])]
 export const lexModels = (langs: readonly Lang[]): ModelName[] => langs.map((l) => `lex-${l}` as const)
