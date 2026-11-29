@@ -132,7 +132,7 @@ function modelsOf(opts: ProcessOptions): ModelName[] {
   if (opts.focus) names.push('focus', 'cue', 'timbre')
   else if (opts.cue) names.push('cue')
   if (opts.spot?.words.length) names.push(...spotModels(searchLangs(opts.spot.words)))
-  return names
+  return [...new Set(names)]
 }
 
 // what crosses to the worker: words and prints as JSON

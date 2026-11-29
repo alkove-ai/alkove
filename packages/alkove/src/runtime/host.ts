@@ -145,7 +145,7 @@ export class Host {
 
   async models(role: 'realtime' | 'background', names: ModelName[], onProgress?: (p: Progress) => void): Promise<WorkerLink> {
     const link = await this.link(role)
-    const missing = names.filter((n) => !this.sent[role].has(n))
+    const missing = [...new Set(names)].filter((n) => !this.sent[role].has(n))
     if (!missing.length) return link
     const totals = new Map<ModelName, Progress>()
     const bytes = await Promise.all(
