@@ -154,6 +154,51 @@
    }
   },
   {
+   "id": "typed-words-behind-focus",
+   "data": [
+    {
+     "name": "MOCKS",
+     "license": "CC-BY-4.0 / MPL-2.0"
+    },
+    {
+     "name": "Common Voice test sets",
+     "license": "CC0-1.0"
+    }
+   ],
+   "protocol": "The typed-words bench, same words, pronunciations and protocol, each clip first through alkove-focus-1 as the SDK runs it before Spot, without a print (the closest voice); thresholds set on that output the same way.",
+   "metrics": {
+    "recall": "recall of the word, %, keyed by false alarms per hour"
+   },
+   "results": {
+    "recall": {
+     "1.0": {
+      "fr": 91.8,
+      "en": 75.8,
+      "es": 73.7,
+      "it": 89.6,
+      "ca": 93.8,
+      "pt": 86.1,
+      "de": 78.0,
+      "nl": 81.2,
+      "pl": 91.3,
+      "mean": 84.6
+     },
+     "0.5": {
+      "fr": 88.7,
+      "en": 71.6,
+      "es": 65.7,
+      "it": 84.7,
+      "ca": 90.3,
+      "pt": 76.0,
+      "de": 72.3,
+      "nl": 68.6,
+      "pl": 90.1,
+      "mean": 78.7
+     }
+    }
+   }
+  },
+  {
    "id": "speed-native",
    "data": [],
    "protocol": "crates/core/examples/spot_speed.rs: the SDK's Spot (bottom and the French top, the top cut while the speech head hears nobody) on packages/alkove/test/fixtures/speech.wav between 3 s silences, 20 times (235 s), one thread. Measured 2026-11-26.",

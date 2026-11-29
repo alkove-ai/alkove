@@ -103,10 +103,12 @@ Recall of typed words at 1 and 0.5 false alarm per hour. 37 to 43 words per lang
 |---|---|---|---|---|---|---|---|---|---|---|
 | at 1 false alarm / hour | 91.1 | 75.7 | 73.7 | 87.6 | 93.8 | 86.6 | 79.3 | 81.6 | 92.9 | **84.7 %** |
 | at 0.5 false alarm / hour | 88.2 | 70.8 | 66.3 | 84.8 | 91.2 | 75.3 | 74.5 | 70.3 | 90.1 | **79.0 %** |
+| behind alkove-focus-1, at 1 / hour | 91.8 | 75.8 | 73.7 | 89.6 | 93.8 | 86.1 | 78.0 | 81.2 | 91.3 | **84.6 %** |
+| behind alkove-focus-1, at 0.5 / hour | 88.7 | 71.6 | 65.7 | 84.7 | 90.3 | 76.0 | 72.3 | 68.6 | 90.1 | **78.7 %** |
 | alkove-spot-1-preview, at 1 / hour | 89.9 | 66.9 | 69.9 | 78.8 | 91.3 | 85.3 | | | | |
 | alkove-spot-1-preview, at 0.5 / hour | 85.3 | 62.2 | 61.9 | 74.0 | 86.8 | 72.2 | | | | |
 
-On the 6 languages the preview was benched in, the mean goes from 80.4 to 84.8 % at 1 false alarm per hour, and from 73.7 to 79.4 % at 0.5.
+Behind alkove-focus-1 (each clip through Focus as the SDK runs it, without a print; the thresholds set on its output the same way), recall stays at the raw microphone's level: 84.6 % against 84.7 at 1 false alarm per hour, 78.7 against 79.0 at 0.5. On the 6 languages the preview was benched in, the mean goes from 80.4 to 84.8 % at 1 false alarm per hour, and from 73.7 to 79.4 % at 0.5.
 
 Only after a pause (the word said after 300 ms without speech), at 1 false alarm per hour: **89.5 %**, at 0.5: 86.2 % (mean of the 9 languages). The preview through the same bench, on the same words, pronunciations and clips of its 6 languages: 83.7 and 79.2 %, against 88.3 and 84.9 % for alkove-spot-1.
 
