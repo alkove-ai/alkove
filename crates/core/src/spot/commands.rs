@@ -272,6 +272,43 @@ impl Commands {
     }
 }
 
+// an app's commands as it writes them, compiled per language: { commands: [{ id, phrases: [..] or { <lang>: [..] } }], lists?: { <name>: [..] or { <lang>: [..] } } }; a list of phrases is in the only language of `langs`
+pub fn compile_spec(v: &Value, langs: &[String], lex: &mut Lex) -> Result<Vec<Commands>, Error> {
+    let bad = |what: &str| Error::Type(format!("commands.spec: {what}"));
+    let per_lang = |x: &Value, lang: &str| -> Result<Option<Vec<String>>, Error> {
+        let strs = |a: &[Value]| a.iter().map(|s| s.str().map(str::to_string).ok_or_else(|| bad("phrases are strings"))).collect::<Result<Vec<_>, _>>();
+        match x {
+            Value::Arr(a) if langs.len() == 1 => strs(a).map(Some),
+            Value::Arr(_) => Err(bad("phrases as a list need one language; give them per language: { fr: [...], en: [...] }")),
+            Value::Obj(_) => x.get(lang).map(|a| strs(a.arr().unwrap_or(&[]))).transpose(),
+            _ => Err(bad("phrases are a list, or lists per language")),
+        }
+    };
+    let list = v.get("commands").and_then(Value::arr).ok_or_else(|| bad("no commands"))?;
+    let mut out = Vec::new();
+    for lang in langs {
+        let mut cmds = Vec::new();
+        for c in list {
+            let id = c.get("id").and_then(Value::str).ok_or_else(|| bad("a command has no id"))?;
+            if let Some(phrases) = per_lang(c.get("phrases").unwrap_or(&Value::Null), lang)? {
+                cmds.push(Command { id: id.to_string(), phrases });
+            }
+        }
+        let mut lists = Vec::new();
+        if let Some(Value::Obj(ls)) = v.get("lists") {
+            for (name, vals) in ls {
+                if let Some(vals) = per_lang(vals, lang)? {
+                    lists.push((name.clone(), vals));
+                }
+            }
+        }
+        if !cmds.is_empty() {
+            out.push(Commands::compile(&cmds, &lists, lang, lex)?);
+        }
+    }
+    Ok(out)
+}
+
 impl Heard {
     pub fn to_value(&self, lang: &str) -> Value {
         let slots = self.slots.iter().map(|s| (s.name.clone(), s.number.map_or_else(|| s.value.as_str().into(), |n| (n as f64).into()))).collect::<Vec<(String, Value)>>();

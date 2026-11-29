@@ -268,6 +268,23 @@ pub unsafe extern "C" fn alk_spot_add(s: *mut SpotModels, m: *const Model) -> i3
     answer((*s).add(&shared(m)).map(|l| Value::from(l.as_str())))
 }
 
+// Safety: `s` is live, `m` a live language head: it runs on Spot's bottom when two tops or more do
+#[no_mangle]
+pub unsafe extern "C" fn alk_spot_lang(s: *mut SpotModels, m: *const Model) -> i32 {
+    answer((*s).set_lang(&shared(m)).map(|()| Value::Null))
+}
+
+// Safety: `l` is live; in { spec, langs }, out [compiled commands per language]
+#[no_mangle]
+pub unsafe extern "C" fn alk_commands(l: *mut Lex) -> i32 {
+    answer((|| {
+        let v = input()?;
+        let langs: Vec<String> = v.get("langs").and_then(Value::arr).unwrap_or(&[]).iter().filter_map(|x| x.str().map(str::to_string)).collect();
+        let list = alkove_core::spot::commands::compile_spec(v.get("spec").unwrap_or(&Value::Null), &langs, &mut *l)?;
+        Ok(Value::Arr(list.iter().map(|c| c.to_value()).collect()))
+    })())
+}
+
 unsafe fn spot(s: *const SpotModels) -> Option<SpotModels> {
     (!s.is_null()).then(|| (*s).clone())
 }
@@ -396,7 +413,10 @@ pub unsafe extern "C" fn alk_enroller(s: *const SpotModels) -> *mut EnrollerHand
         let w = Word::of(v.get("word").unwrap_or(&Value::Null))?;
         let takes = v.get("takes").and_then(Value::num).unwrap_or(ENROLL.takes as f64) as usize;
         let chain = v.get("chain").and_then(Value::str).unwrap_or("raw");
-        Ok(EnrollerHandle { spot: Spot::new(&(*s).only(&langs_of(std::slice::from_ref(&w)))?)?, enroller: Enroller::new(&w.text, &w.lang, w.phonemes, chain, alkove_core::spot::EnrollOptions { takes, ..ENROLL }) })
+        Ok(EnrollerHandle {
+            spot: Spot::new(&(*s).only(&langs_of(std::slice::from_ref(&w)))?)?,
+            enroller: Enroller::new(&w.text, &w.lang, w.phonemes, chain, alkove_core::spot::EnrollOptions { takes, ..ENROLL }),
+        })
     })())
 }
 

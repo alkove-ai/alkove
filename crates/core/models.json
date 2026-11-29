@@ -87,6 +87,12 @@
       "bytes": 339107,
       "sha256": "fdbe462b8fca971c90f727c3494286ad849a914d9271903be818a35040b72f5e"
     },
+    "spot-lang": {
+      "name": "alkove-spot-1",
+      "file": "alkove-spot-1-lang.alk",
+      "bytes": 264161,
+      "sha256": "eebd9f603e840ff187558ac1da9de07f50331449ef1761a3ad425d77c2c74222"
+    },
     "timbre": {
       "name": "alkove-timbre-1",
       "file": "alkove-timbre-1.alk",
