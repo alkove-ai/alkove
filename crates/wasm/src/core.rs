@@ -154,7 +154,7 @@ use std::cell::RefCell;
 use std::sync::Arc;
 
 use alkove_core::lex::Lex;
-use alkove_core::spot::{Context, Enroller, Listener, Spot, Word, ENROLL};
+use alkove_core::spot::{langs_of, Context, Enroller, Listener, Spot, SpotModels, Word, ENROLL};
 use alkove_core::{Error, Models, ProcessOptions, Processor, Value};
 
 thread_local! {
@@ -244,6 +244,34 @@ pub unsafe extern "C" fn alk_lex_free(l: *mut Lex) {
     drop(Box::from_raw(l));
 }
 
+// Safety: `l` is live, `m` another language's Lex; out null
+#[no_mangle]
+pub unsafe extern "C" fn alk_lex_add(l: *mut Lex, m: *const Model) -> i32 {
+    answer((*l).add(&shared(m)).map(|()| Value::Null))
+}
+
+// Safety: `bottom` is a live Spot bottom: Spot's models, its tops added one by one
+#[no_mangle]
+pub unsafe extern "C" fn alk_spot(bottom: *const Model) -> *mut SpotModels {
+    Box::into_raw(Box::new(SpotModels::new(&shared(bottom))))
+}
+
+// Safety: `s` comes from `alk_spot`, freed once.
+#[no_mangle]
+pub unsafe extern "C" fn alk_spot_free(s: *mut SpotModels) {
+    drop(Box::from_raw(s));
+}
+
+// Safety: `s` is live, `m` a live Spot top; out its language
+#[no_mangle]
+pub unsafe extern "C" fn alk_spot_add(s: *mut SpotModels, m: *const Model) -> i32 {
+    answer((*s).add(&shared(m)).map(|l| Value::from(l.as_str())))
+}
+
+unsafe fn spot(s: *const SpotModels) -> Option<SpotModels> {
+    (!s.is_null()).then(|| (*s).clone())
+}
+
 // Safety: `l` is live; in { texts, lang }, out [[{ ids, ipa, p }]]
 #[no_mangle]
 pub unsafe extern "C" fn alk_lex_phonemize(l: *mut Lex) -> i32 {
@@ -279,8 +307,8 @@ pub struct ProcessorHandle {
 
 // Safety: models live or null (Timbre: the far pass and the sample Focus takes from the recording); the options as `ProcessOptions::from_value` reads them, in the input value
 #[no_mangle]
-pub unsafe extern "C" fn alk_processor(focus: *const Model, cue: *const Model, spot: *const Model, timbre: *const Model) -> *mut ProcessorHandle {
-    let models = Models { focus: model(focus), cue: model(cue), spot: model(spot), timbre: model(timbre) };
+pub unsafe extern "C" fn alk_processor(focus: *const Model, cue: *const Model, spot_models: *const SpotModels, timbre: *const Model) -> *mut ProcessorHandle {
+    let models = Models { focus: model(focus), cue: model(cue), spot: spot(spot_models), timbre: model(timbre) };
     made(input().and_then(|v| ProcessOptions::from_value(&v)).and_then(|o| Processor::new(&models, o)).map(|p| ProcessorHandle { p, audio: Vec::new() }))
 }
 
@@ -327,10 +355,10 @@ fn words(v: &Value) -> Result<(Vec<Word>, Context), Error> {
     Ok((words, alkove_core::spot::context_of(v.get("context").and_then(Value::str).unwrap_or("anywhere"))))
 }
 
-// Safety: `m` is a live Spot model; in { words, context }
+// Safety: `s` is live Spot models; in { words, context }
 #[no_mangle]
-pub unsafe extern "C" fn alk_listener(m: *const Model) -> *mut Listener {
-    made(input().and_then(|v| words(&v)).and_then(|(w, c)| Listener::new(&shared(m), w, c)))
+pub unsafe extern "C" fn alk_listener(s: *const SpotModels) -> *mut Listener {
+    made(input().and_then(|v| words(&v)).and_then(|(w, c)| Listener::new(&*s, w, c)))
 }
 
 // Safety: `l` comes from `alk_listener`, freed once.
@@ -339,13 +367,10 @@ pub unsafe extern "C" fn alk_listener_free(l: *mut Listener) {
     drop(Box::from_raw(l));
 }
 
-// Safety: `l` is live; in { words, context }: other words, searched from the next frame
+// Safety: `l` is live; in { words, context }: other words, searched from the next frame; model.missing when a word's language has no top in this listener
 #[no_mangle]
 pub unsafe extern "C" fn alk_listener_words(l: *mut Listener) -> i32 {
-    answer(input().and_then(|v| words(&v)).map(|(w, c)| {
-        (*l).spotter.set(w, c);
-        Value::Null
-    }))
+    answer(input().and_then(|v| words(&v)).and_then(|(w, c)| (*l).set(w, c)).map(|()| Value::Null))
 }
 
 // Safety: `l` is live, `x` holds `len` floats; out [[step, speech | null, [scores], [wakes]]] per frame
@@ -363,15 +388,15 @@ pub struct EnrollerHandle {
     enroller: Enroller,
 }
 
-// Safety: `m` is a live Spot model; in { word, takes, chain }
+// Safety: `s` is live Spot models; in { word, takes, chain }
 #[no_mangle]
-pub unsafe extern "C" fn alk_enroller(m: *const Model) -> *mut EnrollerHandle {
+pub unsafe extern "C" fn alk_enroller(s: *const SpotModels) -> *mut EnrollerHandle {
     made((|| {
         let v = input()?;
         let w = Word::of(v.get("word").unwrap_or(&Value::Null))?;
         let takes = v.get("takes").and_then(Value::num).unwrap_or(ENROLL.takes as f64) as usize;
         let chain = v.get("chain").and_then(Value::str).unwrap_or("raw");
-        Ok(EnrollerHandle { spot: Spot::new(&shared(m))?, enroller: Enroller::new(&w.text, &w.lang, w.phonemes, chain, alkove_core::spot::EnrollOptions { takes, ..ENROLL }) })
+        Ok(EnrollerHandle { spot: Spot::new(&(*s).only(&langs_of(std::slice::from_ref(&w)))?)?, enroller: Enroller::new(&w.text, &w.lang, w.phonemes, chain, alkove_core::spot::EnrollOptions { takes, ..ENROLL }) })
     })())
 }
 
@@ -387,7 +412,7 @@ pub unsafe extern "C" fn alk_enroller_push(e: *mut EnrollerHandle, x: *const f32
     let h = &mut *e;
     let mut takes = Vec::new();
     let enroller = &mut h.enroller;
-    h.spot.push(pcm(x, len), |_, logp, speech| enroller.frame(logp, speech, |t| takes.push(t.to_value())));
+    h.spot.push(pcm(x, len), |_, frames, speech| enroller.frame(frames, speech, |t| takes.push(t.to_value())));
     answer(Ok(alkove_core::value::obj([("takes", Value::Arr(takes)), ("done", h.enroller.done().into())])))
 }
 
@@ -506,8 +531,8 @@ pub struct PipelineHandle {
 
 // Safety: models live or null; in the options as `PipelineOptions::from_value` reads them
 #[no_mangle]
-pub unsafe extern "C" fn alk_pipeline(focus: *const Model, cue: *const Model, spot: *const Model) -> *mut PipelineHandle {
-    let (f, c, s) = (model(focus), model(cue), model(spot));
+pub unsafe extern "C" fn alk_pipeline(focus: *const Model, cue: *const Model, spot_models: *const SpotModels) -> *mut PipelineHandle {
+    let (f, c, s) = (model(focus), model(cue), spot(spot_models));
     made(input().and_then(|v| PipelineOptions::from_value(&v)).and_then(|o| Pipeline::new(f.as_ref(), c.as_ref(), s.as_ref(), o)).map(|p| PipelineHandle {
         p,
         hop: vec![0.0; 256],
@@ -536,10 +561,10 @@ pub unsafe extern "C" fn alk_pipeline_step(p: *mut PipelineHandle, far_quiet_ms:
     h.out.as_ptr()
 }
 
-// Safety: `p` is live, `m` a live Spot model: for the words and the enrollment set from now on
+// Safety: `p` is live, `s` live Spot models: for the words and the enrollment set from now on
 #[no_mangle]
-pub unsafe extern "C" fn alk_pipeline_spot(p: *mut PipelineHandle, m: *const Model) {
-    (*p).p.set_spot(&shared(m));
+pub unsafe extern "C" fn alk_pipeline_spot(p: *mut PipelineHandle, s: *const SpotModels) {
+    (*p).p.set_spot(&*s);
 }
 
 // Safety: `p` is live, `m` a live Timbre model: the far pass and the sample Focus takes from the stream, before the first hop; -1 on error

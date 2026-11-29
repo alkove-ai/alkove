@@ -49,7 +49,7 @@ impl Default for ProcessOptions {
 pub struct Models {
     pub focus: Option<Arc<Model>>,
     pub cue: Option<Arc<Model>>,
-    pub spot: Option<Arc<Model>>,
+    pub spot: Option<crate::spot::SpotModels>,
     // the far pass and the sample Focus takes from the recording, when none is given
     pub timbre: Option<Arc<Model>>,
 }
@@ -153,7 +153,7 @@ impl Processor {
         let shift = chain.as_ref().map_or(0.0, |c| c.focus_lag() as f64 / RATE);
         let input = if opts.rate != RATE { Some(Resampler::new(opts.rate, RATE, true)?) } else { None };
         let listener = match &opts.spot {
-            Some((words, context)) if !words.is_empty() => Some(Listener::new(&model(&models.spot, "spot")?, words.clone(), *context)?),
+            Some((words, context)) if !words.is_empty() => Some(Listener::new(models.spot.as_ref().ok_or(Error::Missing("spot"))?, words.clone(), *context)?),
             _ => None,
         };
         Ok(Processor {

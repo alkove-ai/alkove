@@ -17,7 +17,9 @@ use crate::value::{obj, Value};
 use crate::{js, stream_io, Error, SPOT_ID};
 
 pub const CHUNK: usize = 480;
-pub const CLASSES: usize = 59;
+pub const CLASSES: usize = 66;
+// the bottom's frame, what every top reads
+pub const HIDDEN: usize = 192;
 pub const LAG_STEPS: i64 = 3;
 pub const SPEECH_LAG_STEPS: usize = 1;
 pub const FRAME: f64 = 0.03;
@@ -37,7 +39,6 @@ const PAUSE_WAIT: i32 = 10;
 const PAUSE_GUARD: i64 = 7;
 const PAUSE_LEVEL: f64 = 0.5;
 const REFRACTORY_S: f64 = 1.0;
-const VOWELS: u32 = 27;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Thresholds {
@@ -171,43 +172,120 @@ pub fn compile(text: &str, langs: &[String], chain: Option<&str>, lex: Option<&m
         }
         out
     };
-    let vowels = phonemes[0].ids.iter().filter(|&&i| i <= VOWELS).count();
+    let vowels = phonemes[0].ids.iter().filter(|&&i| crate::lex::vowel(i)).count();
     if phonemes[0].ids.len() < 6 || vowels < 3 {
         warnings.push(warning("word.too-short", "Short words give more false alarms.", vec![("syllables", (vowels as f64).into()), ("phonemes", (phonemes[0].ids.len() as f64).into())]));
     }
     Ok(Word { text: text.to_string(), lang: langs.to_vec(), phonemes, thresholds: default_thresholds(langs), calibrated: false, chain: chain.unwrap_or("raw").to_string(), warnings })
 }
 
-// phoneme log-posteriors every 30 ms (`LAG_STEPS` late) and the speech head (`SPEECH_LAG_STEPS` late)
+// Spot's files: the shared bottom (audio in, a frame and the speech head out) and one top per language (that frame in, log-posteriors out)
+#[derive(Clone)]
+pub struct SpotModels {
+    pub bottom: Arc<Model>,
+    pub tops: Vec<(String, Arc<Model>)>,
+}
+
+impl SpotModels {
+    pub fn new(bottom: &Arc<Model>) -> SpotModels {
+        SpotModels { bottom: bottom.clone(), tops: Vec::new() }
+    }
+
+    // a language's top, its language read from the file; a second top of the same language replaces the first
+    pub fn add(&mut self, top: &Arc<Model>) -> Result<String, Error> {
+        let lang = top.data("lang").and_then(|b| std::str::from_utf8(b).ok()).and_then(|s| s.lines().next()).map(str::trim).filter(|s| !s.is_empty()).ok_or(Error::Model("a Spot top names its language"))?.to_string();
+        self.tops.retain(|(l, _)| *l != lang);
+        self.tops.push((lang.clone(), top.clone()));
+        Ok(lang)
+    }
+
+    pub fn langs(&self) -> Vec<String> {
+        self.tops.iter().map(|(l, _)| l.clone()).collect()
+    }
+
+    // the tops of these languages only (the first top when none is named): a top no word reads costs a run every 30 ms
+    pub fn only(&self, langs: &[String]) -> Result<SpotModels, Error> {
+        let missing: Vec<&str> = langs.iter().filter(|l| !self.tops.iter().any(|(k, _)| k == *l)).map(String::as_str).collect();
+        if !missing.is_empty() || self.tops.is_empty() {
+            let what = if missing.is_empty() { "any language".to_string() } else { missing.join(", ") };
+            return Err(Error::Alkove("model.missing", format!("Spot has no top for {what}: load it with the words' languages.")));
+        }
+        let tops = if langs.is_empty() { self.tops[..1].to_vec() } else { self.tops.iter().filter(|(k, _)| langs.contains(k)).cloned().collect() };
+        Ok(SpotModels { bottom: self.bottom.clone(), tops })
+    }
+}
+
+// one step's log-posteriors, each from its language's top
+pub type Frames<'a> = [(&'a str, &'a [f32])];
+
+// where a variant is searched: its language's top, else the word's first language's, else the first top
+fn frame_of<'a>(frames: &'a Frames<'a>, lang: &str, word: &[String]) -> Option<&'a [f32]> {
+    let find = |l: &str| frames.iter().find(|(k, _)| *k == l).map(|(_, f)| *f);
+    find(lang).or_else(|| word.first().and_then(|l| find(l))).or_else(|| frames.first().map(|(_, f)| *f))
+}
+
+// the languages a word's variants are searched in, as `frame_of` picks them
+pub fn langs_of(words: &[Word]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for w in words {
+        for v in &w.phonemes {
+            let l = if v.lang.is_empty() { w.lang.first().cloned().unwrap_or_default() } else { v.lang.clone() };
+            if !l.is_empty() && !out.contains(&l) {
+                out.push(l);
+            }
+        }
+    }
+    out
+}
+
+// phoneme log-posteriors every 30 ms (`LAG_STEPS` late) per language, and the speech head (`SPEECH_LAG_STEPS` late)
 pub struct Spot {
-    net: Session,
+    bottom: Session,
+    tops: Vec<(String, Session)>,
     chunker: Chunker,
     chunk: Vec<f32>,
     steps: usize,
 }
 
 impl Spot {
-    pub fn new(model: &Arc<Model>) -> Result<Spot, Error> {
-        let net = Session::new(model.clone())?;
-        stream_io(&net, "audio", CHUNK, "logp", CLASSES)?;
-        stream_io(&net, "audio", CHUNK, "speech", 1)?;
-        Ok(Spot { net, chunker: Chunker::new(CHUNK), chunk: vec![0.0; CHUNK], steps: 0 })
+    pub fn new(models: &SpotModels) -> Result<Spot, Error> {
+        let bottom = Session::new(models.bottom.clone())?;
+        stream_io(&bottom, "audio", CHUNK, "h", HIDDEN)?;
+        stream_io(&bottom, "audio", CHUNK, "speech", 1)?;
+        let mut tops = Vec::new();
+        for (lang, m) in &models.tops {
+            let top = Session::new(m.clone())?;
+            stream_io(&top, "h", HIDDEN, "logp", CLASSES)?;
+            tops.push((lang.clone(), top));
+        }
+        Ok(Spot { bottom, tops, chunker: Chunker::new(CHUNK), chunk: vec![0.0; CHUNK], steps: 0 })
     }
 
-    // each frame: its step, its log-posteriors, the speech head once it has caught up
-    pub fn push(&mut self, pcm: &[f32], mut on_frame: impl FnMut(usize, &[f32], Option<f32>)) {
+    pub fn langs(&self) -> Vec<String> {
+        self.tops.iter().map(|(l, _)| l.clone()).collect()
+    }
+
+    // each frame: its step, each top's log-posteriors, the speech head once it has caught up
+    pub fn push(&mut self, pcm: &[f32], mut on_frame: impl FnMut(usize, &Frames, Option<f32>)) {
         let mut at = 0;
         while let Some(c) = self.chunker.next(pcm, &mut at) {
             self.chunk.copy_from_slice(c);
-            self.net.input_mut("audio").expect("checked").copy_from_slice(&self.chunk);
-            self.net.run();
+            self.bottom.input_mut("audio").expect("checked").copy_from_slice(&self.chunk);
+            self.bottom.run();
+            let h = self.bottom.output("h").expect("checked");
+            for (_, top) in &mut self.tops {
+                top.input_mut("h").expect("checked").copy_from_slice(h);
+                top.run();
+            }
             let s = self.steps;
             self.steps += 1;
-            let speech = (s >= SPEECH_LAG_STEPS).then(|| self.net.output("speech").expect("checked")[0]);
-            on_frame(s, self.net.output("logp").expect("checked"), speech);
+            let speech = (s >= SPEECH_LAG_STEPS).then(|| self.bottom.output("speech").expect("checked")[0]);
+            let frames: Vec<(&str, &[f32])> = self.tops.iter().map(|(l, t)| (l.as_str(), t.output("logp").expect("checked"))).collect();
+            on_frame(s, &frames, speech);
         }
     }
 }
+
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Context {
@@ -270,7 +348,7 @@ impl Spotter {
         self.list.iter().map(|w| (w.word.text.as_str(), w.last))
     }
 
-    pub fn frame(&mut self, logp: &[f32], speech: Option<f32>, mut on_wake: impl FnMut(WakeEvent)) {
+    pub fn frame(&mut self, frames: &Frames, speech: Option<f32>, mut on_wake: impl FnMut(WakeEvent)) {
         let t = self.t;
         self.t += 1;
         if let Some(p) = speech {
@@ -279,7 +357,8 @@ impl Spotter {
         for w in &mut self.list {
             let mut best: Option<WakeEvent> = None;
             let mut shown = NEG;
-            for s in &mut w.searches {
+            for (s, v) in w.searches.iter_mut().zip(&w.word.phonemes) {
+                let Some(logp) = frame_of(frames, &v.lang, &w.word.lang) else { continue };
                 let r = s.step(logp, t);
                 if r.score <= NEG / 2.0 {
                     continue;
@@ -336,15 +415,33 @@ pub struct Listener {
 }
 
 impl Listener {
-    pub fn new(model: &Arc<Model>, words: Vec<Word>, context: Context) -> Result<Listener, Error> {
-        Ok(Listener { spot: Spot::new(model)?, spotter: Spotter::new(words, context) })
+    // Spot with the tops the words are searched in
+    pub fn new(models: &SpotModels, words: Vec<Word>, context: Context) -> Result<Listener, Error> {
+        Ok(Listener { spot: Spot::new(&models.only(&langs_of(&words))?)?, spotter: Spotter::new(words, context) })
+    }
+
+    // whether these words are searched in tops this Spot runs, so the spotter can take them as they come
+    pub fn covers(&self, words: &[Word]) -> bool {
+        let have = self.spot.langs();
+        langs_of(words).iter().all(|l| have.contains(l))
+    }
+
+    // other words from the next frame; model.missing, words unchanged, when one is in a language this Spot runs no top for
+    pub fn set(&mut self, words: Vec<Word>, context: Context) -> Result<(), Error> {
+        if !self.covers(&words) {
+            let have = self.spot.langs();
+            let missing: Vec<String> = langs_of(&words).into_iter().filter(|l| !have.contains(l)).collect();
+            return Err(Error::Alkove("model.missing", format!("This listener runs no Spot top for {}: start it again with the words.", missing.join(", "))));
+        }
+        self.spotter.set(words, context);
+        Ok(())
     }
 
     pub fn push(&mut self, pcm: &[f32], mut each: impl FnMut(Heard)) {
         let spotter = &mut self.spotter;
-        self.spot.push(pcm, |step, logp, speech| {
+        self.spot.push(pcm, |step, frames, speech| {
             let mut wakes = Vec::new();
-            spotter.frame(logp, speech, |w| wakes.push(w));
+            spotter.frame(frames, speech, |w| wakes.push(w));
             each(Heard { step, speech, scores: spotter.scores().map(|(_, s)| s).collect(), wakes });
         });
     }

@@ -179,7 +179,8 @@ pub unsafe extern "C" fn alk_spot_push(s: *mut AlkSpot, pcm: *const i16, n: usiz
             let speech = (s.step >= 1).then_some(s.vad[j]);
             s.step += 1;
             let words = &s.words;
-            s.spotter.frame(&s.logp[j * p..(j + 1) * p], speech, |w| {
+            // one language on the chip: every word reads its frame
+            s.spotter.frame(&[("", &s.logp[j * p..(j + 1) * p])], speech, |w| {
                 if found < cap {
                     let word = words.iter().position(|x| x.text == w.word).unwrap_or(0) as u32;
                     out[found] = AlkWake { word, score: w.score as f32, threshold: w.threshold as f32, start: w.start as f32, end: w.end as f32, pause: w.pause as u8 };

@@ -13,6 +13,7 @@ typedef struct AlkTracker AlkTracker;
 typedef struct AlkProcessor AlkProcessor;
 typedef struct AlkResampler AlkResampler;
 typedef struct AlkLex AlkLex;
+typedef struct AlkSpot AlkSpot;
 typedef struct AlkListener AlkListener;
 typedef struct AlkEnroller AlkEnroller;
 typedef struct AlkTimbre AlkTimbre;
@@ -72,11 +73,11 @@ int32_t alk_tracker_push(AlkTracker *h, double p, int64_t k, double *output, Alk
 void alk_tracker_reset(AlkTracker *h, AlkError *err);
 bool alk_tracker_get(AlkTracker *h, int32_t what, AlkError *err);
 
-AlkProcessor *alk_processor_new(const AlkModel *focus, const AlkModel *cue, const AlkModel *spot, const AlkModel *timbre, const uint8_t *options, size_t options_len, AlkError *err);
+AlkProcessor *alk_processor_new(const AlkModel *focus, const AlkModel *cue, const AlkSpot *spot, const AlkModel *timbre, const uint8_t *options, size_t options_len, AlkError *err);
 void alk_processor_free(AlkProcessor *h);
 AlkBytes alk_processor_push(AlkProcessor *h, const float *pcm, size_t n, AlkError *err);
 AlkBytes alk_processor_end(AlkProcessor *h, AlkError *err);
-AlkBytes alk_process(const AlkModel *focus, const AlkModel *cue, const AlkModel *spot, const AlkModel *timbre, const float *pcm, size_t n, const uint8_t *options, size_t options_len, AlkError *err);
+AlkBytes alk_process(const AlkModel *focus, const AlkModel *cue, const AlkSpot *spot, const AlkModel *timbre, const float *pcm, size_t n, const uint8_t *options, size_t options_len, AlkError *err);
 
 AlkFloats alk_resample(const float *pcm, size_t n, double in_rate, double out_rate, AlkError *err);
 AlkResampler *alk_resampler_new(double in_rate, double out_rate, bool aligned, AlkError *err);
@@ -85,17 +86,21 @@ const float *alk_resampler_push(AlkResampler *h, const float *pcm, size_t n, siz
 
 AlkLex *alk_lex_new(const AlkModel *m, AlkError *err);
 void alk_lex_free(AlkLex *h);
+void alk_lex_add(AlkLex *h, const AlkModel *m, AlkError *err);
+AlkSpot *alk_spot_new(const AlkModel *m, AlkError *err);
+void alk_spot_free(AlkSpot *h);
+AlkBytes alk_spot_add(AlkSpot *h, const AlkModel *m, AlkError *err);
 AlkBytes alk_lex_phonemize(AlkLex *h, const uint8_t *args, size_t args_len, AlkError *err);
 AlkBytes alk_compile(AlkLex *lex, const uint8_t *args, size_t args_len, AlkError *err);
 AlkBytes alk_word(const uint8_t *word, size_t word_len, AlkError *err);
 double alk_distance(const uint8_t *args, size_t args_len, AlkError *err);
 
-AlkListener *alk_listener_new(const AlkModel *spot, const uint8_t *args, size_t args_len, AlkError *err);
+AlkListener *alk_listener_new(const AlkSpot *spot, const uint8_t *args, size_t args_len, AlkError *err);
 void alk_listener_free(AlkListener *h);
 void alk_listener_words(AlkListener *h, const uint8_t *args, size_t args_len, AlkError *err);
 AlkBytes alk_listener_push(AlkListener *h, const float *pcm, size_t n, AlkError *err);
 
-AlkEnroller *alk_enroller_new(const AlkModel *spot, const uint8_t *args, size_t args_len, AlkError *err);
+AlkEnroller *alk_enroller_new(const AlkSpot *spot, const uint8_t *args, size_t args_len, AlkError *err);
 void alk_enroller_free(AlkEnroller *h);
 AlkBytes alk_enroller_push(AlkEnroller *h, const float *pcm, size_t n, AlkError *err);
 AlkBytes alk_enroller_result(AlkEnroller *h, AlkError *err);
@@ -114,12 +119,12 @@ AlkBytes alk_learner_voiceprint(AlkLearner *h, bool raw, AlkError *err);
 AlkBytes alk_learner_state(AlkLearner *h, AlkError *err);
 void alk_learner_forget(AlkLearner *h, AlkError *err);
 
-AlkPipeline *alk_pipeline_new(const AlkModel *focus, const AlkModel *cue, const AlkModel *spot, const AlkModel *timbre, const uint8_t *options, size_t options_len, AlkError *err);
+AlkPipeline *alk_pipeline_new(const AlkModel *focus, const AlkModel *cue, const AlkSpot *spot, const AlkModel *timbre, const uint8_t *options, size_t options_len, AlkError *err);
 void alk_pipeline_free(AlkPipeline *h);
 int32_t alk_pipeline_step(AlkPipeline *h, const float *pcm, size_t n, double far_quiet_ms, float *output, size_t output_cap, AlkError *err);
 int32_t alk_pipeline_raw(AlkPipeline *h, const float *pcm, size_t n, AlkError *err);
 AlkBytes alk_pipeline_outs(AlkPipeline *h, AlkError *err);
-void alk_pipeline_spot(AlkPipeline *h, const AlkModel *m, AlkError *err);
+void alk_pipeline_spot(AlkPipeline *h, const AlkSpot *s, AlkError *err);
 void alk_pipeline_set(AlkPipeline *h, const uint8_t *change, size_t change_len, AlkError *err);
 void alk_pipeline_verified(AlkPipeline *h, uint32_t key, bool same, double score, AlkError *err);
 void alk_pipeline_record(AlkPipeline *h, double seconds, AlkError *err);

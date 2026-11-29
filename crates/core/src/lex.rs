@@ -18,7 +18,7 @@ const VOCAB: usize = PHONEMES as usize + 3;
 const WORD: usize = 33;
 const STEPS: usize = 39;
 // the 27 vowels of the first inventory, then ʏ and ʉ
-fn vowel(id: u32) -> bool {
+pub fn vowel(id: u32) -> bool {
     (1..=27).contains(&id) || id == 60 || id == 65
 }
 

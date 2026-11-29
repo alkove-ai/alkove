@@ -9,7 +9,7 @@ use std::sync::Arc;
 use alkove_core::learner::Learner;
 use alkove_core::lex::Lex;
 use alkove_core::pipeline::{Coach, Pipeline};
-use alkove_core::spot::Listener;
+use alkove_core::spot::{Listener, SpotModels};
 use alkove_core::timbre::Timbre;
 use alkove_core::{Error, Models, Processor, SpeechTracker, Value};
 use alkove_engine::Model;
@@ -39,8 +39,13 @@ unsafe fn model(h: jlong) -> Option<Arc<Model>> {
     })
 }
 
+// a handle from `spotNew`, or 0
+unsafe fn spot_of<'a>(h: jlong) -> Option<&'a SpotModels> {
+    (h != 0).then(|| &*(h as *const SpotModels))
+}
+
 fn models(focus: jlong, cue: jlong, spot: jlong, timbre: jlong) -> Models {
-    unsafe { Models { focus: model(focus), cue: model(cue), spot: model(spot), timbre: model(timbre) } }
+    unsafe { Models { focus: model(focus), cue: model(cue), spot: spot_of(spot).cloned(), timbre: model(timbre) } }
 }
 
 fn value(e: &Env, a: jbyteArray) -> Result<Value, Error> {
@@ -347,6 +352,28 @@ pub unsafe extern "system" fn Java_ai_alkove_Native_lexFree(_: *mut JNIEnv, _: j
 }
 
 #[no_mangle]
+pub unsafe extern "system" fn Java_ai_alkove_Native_lexAdd(env: *mut JNIEnv, _: jclass, h: jlong, m: jlong) {
+    Env::new(env).run((), |_| native::lex_add(at::<Lex>(h), model(m)))
+}
+
+// Spot's bottom; its tops come with `spotAdd`
+#[no_mangle]
+pub unsafe extern "system" fn Java_ai_alkove_Native_spotNew(env: *mut JNIEnv, _: jclass, m: jlong) -> jlong {
+    Env::new(env).run(0, |_| Ok(handle(native::spot(model(m))?)))
+}
+
+#[no_mangle]
+pub unsafe extern "system" fn Java_ai_alkove_Native_spotFree(_: *mut JNIEnv, _: jclass, h: jlong) {
+    free::<SpotModels>(h);
+}
+
+// the top's language
+#[no_mangle]
+pub unsafe extern "system" fn Java_ai_alkove_Native_spotAdd(env: *mut JNIEnv, _: jclass, h: jlong, m: jlong) -> jbyteArray {
+    Env::new(env).run(null(), |e| Ok(out(e, &native::spot_add(at::<SpotModels>(h), model(m))?)))
+}
+
+#[no_mangle]
 pub unsafe extern "system" fn Java_ai_alkove_Native_lexPhonemize(env: *mut JNIEnv, _: jclass, h: jlong, args: jbyteArray) -> jbyteArray {
     Env::new(env).run(null(), |e| Ok(out(e, &native::phonemize(at::<Lex>(h), &value(e, args)?)?)))
 }
@@ -374,7 +401,7 @@ struct ListenerH {
 
 #[no_mangle]
 pub unsafe extern "system" fn Java_ai_alkove_Native_listenerNew(env: *mut JNIEnv, _: jclass, spot: jlong, args: jbyteArray) -> jlong {
-    Env::new(env).run(0, |e| Ok(handle(ListenerH { l: native::listener(model(spot), &value(e, args)?)?, pcm: Vec::new() })))
+    Env::new(env).run(0, |e| Ok(handle(ListenerH { l: native::listener(spot_of(spot), &value(e, args)?)?, pcm: Vec::new() })))
 }
 
 #[no_mangle]
@@ -398,7 +425,7 @@ pub unsafe extern "system" fn Java_ai_alkove_Native_listenerPush(env: *mut JNIEn
 
 #[no_mangle]
 pub unsafe extern "system" fn Java_ai_alkove_Native_enrollerNew(env: *mut JNIEnv, _: jclass, spot: jlong, args: jbyteArray) -> jlong {
-    Env::new(env).run(0, |e| Ok(handle(EnrollState::new(model(spot), &value(e, args)?)?)))
+    Env::new(env).run(0, |e| Ok(handle(EnrollState::new(spot_of(spot), &value(e, args)?)?)))
 }
 
 #[no_mangle]
@@ -498,7 +525,7 @@ struct PipelineH {
 
 #[no_mangle]
 pub unsafe extern "system" fn Java_ai_alkove_Native_pipelineNew(env: *mut JNIEnv, _: jclass, focus: jlong, cue: jlong, spot: jlong, timbre: jlong, options: jbyteArray) -> jlong {
-    Env::new(env).run(0, |e| Ok(handle(PipelineH { p: native::pipeline(model(focus), model(cue), model(spot), model(timbre), &value(e, options)?)?, hop: Vec::with_capacity(HOP) })))
+    Env::new(env).run(0, |e| Ok(handle(PipelineH { p: native::pipeline(model(focus), model(cue), spot_of(spot), model(timbre), &value(e, options)?)?, hop: Vec::with_capacity(HOP) })))
 }
 
 #[no_mangle]
@@ -534,7 +561,7 @@ pub unsafe extern "system" fn Java_ai_alkove_Native_pipelineOuts(env: *mut JNIEn
 
 #[no_mangle]
 pub unsafe extern "system" fn Java_ai_alkove_Native_pipelineSpot(env: *mut JNIEnv, _: jclass, h: jlong, m: jlong) {
-    Env::new(env).run((), |_| native::pipeline_spot(&mut at::<PipelineH>(h).p, model(m)))
+    Env::new(env).run((), |_| native::pipeline_spot(&mut at::<PipelineH>(h).p, spot_of(m)))
 }
 
 #[no_mangle]

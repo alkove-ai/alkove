@@ -7,7 +7,7 @@ use crate::learner::{rms, Learner, LEVEL, RESEND};
 use crate::math::log10;
 use crate::mine::{Mine, Told};
 use crate::resample::Resampler;
-use crate::spot::{Context, EnrollOptions, Enroller, Listener, Spot, Word, ENROLL};
+use crate::spot::{langs_of, Context, EnrollOptions, Enroller, Listener, Spot, SpotModels, Word, ENROLL};
 use crate::timbre::{dot, verify, Level, Timbre, Voiceprint, WINDOW};
 use crate::turn::{InterruptParams, TurnParams, Turns};
 use crate::value::{obj, Value};
@@ -299,7 +299,7 @@ struct Recording {
 pub struct Pipeline {
     chain: Option<Chain>,
     spot: Option<(Listener, Vec<String>, f64)>,
-    spot_model: Option<Arc<Model>>,
+    spot_model: Option<SpotModels>,
     enroll: Option<Enrolling>,
     tape: Option<Vec<f32>>,
     written: u64,
@@ -363,7 +363,7 @@ impl Pipeline {
         self.chain.as_mut().map_or(Ok(()), |c| c.attach_timbre(timbre))
     }
 
-    pub fn new(focus: Option<&Arc<Model>>, cue: Option<&Arc<Model>>, spot: Option<&Arc<Model>>, opts: PipelineOptions) -> Result<Pipeline, Error> {
+    pub fn new(focus: Option<&Arc<Model>>, cue: Option<&Arc<Model>>, spot: Option<&SpotModels>, opts: PipelineOptions) -> Result<Pipeline, Error> {
         let turns = opts.chain.as_ref().filter(|_| opts.turn.is_some() || opts.interrupt.is_some()).map(|c| Turns::new(opts.turn, opts.interrupt, &c.speech));
         let chain = match (opts.chain, focus, cue) {
             (Some(o), Some(f), Some(c)) => Some(Chain::new(f, c, o)?),
@@ -451,31 +451,31 @@ impl Pipeline {
         self.chain.as_ref().map_or((self.hops * HOP as u64) as f64 / RATE, Chain::time)
     }
 
-    // Spot, once the input listens for words or enrolls one
-    pub fn set_spot(&mut self, model: &Arc<Model>) {
-        self.spot_model = Some(model.clone());
+    // Spot's bottom and the tops loaded so far, once the input listens for words or enrolls one
+    pub fn set_spot(&mut self, models: &SpotModels) {
+        self.spot_model = Some(models.clone());
     }
 
+    // words in a language the running Spot has no top for start it again, with that top
     pub fn set_words(&mut self, words: Vec<Word>, context: Context) -> Result<(), Error> {
         let names = words.iter().map(|w| w.text.clone()).collect();
-        match &mut self.spot {
-            Some((l, n, _)) => {
+        if let Some((l, n, _)) = &mut self.spot {
+            if l.covers(&words) {
                 l.spotter.set(words, context);
                 *n = names;
-            }
-            None => {
-                let m = self.spot_model.clone().ok_or(Error::Missing("spot"))?;
-                let shift = if self.wake { -((self.hops * HOP as u64) as f64) / RATE } else { self.chain.as_ref().map_or(0.0, |c| c.focus_lag() as f64 / RATE) - self.fed as f64 / RATE };
-                self.spot = Some((Listener::new(&m, words, context)?, names, shift));
+                return Ok(());
             }
         }
+        let m = self.spot_model.clone().ok_or(Error::Missing("spot"))?;
+        let shift = if self.wake { -((self.hops * HOP as u64) as f64) / RATE } else { self.chain.as_ref().map_or(0.0, |c| c.focus_lag() as f64 / RATE) - self.fed as f64 / RATE };
+        self.spot = Some((Listener::new(&m, words, context)?, names, shift));
         Ok(())
     }
 
     pub fn start_enroll(&mut self, spec: Option<(Word, usize)>) -> Result<(), Error> {
         self.enroll = None;
         let Some((w, takes)) = spec else { return Ok(()) };
-        let m = self.spot_model.clone().ok_or(Error::Missing("spot"))?;
+        let models = self.spot_model.as_ref().ok_or(Error::Missing("spot"))?.only(&langs_of(std::slice::from_ref(&w)))?;
         let chain = if self.chain.is_some() { "focus" } else { "raw" };
         let enroller = Enroller::new(&w.text, &w.lang, w.phonemes, chain, EnrollOptions { takes, ..ENROLL });
         if self.tape.is_none() {
@@ -483,7 +483,7 @@ impl Pipeline {
             self.written = 0;
         }
         let (tape, stream) = (self.written as f64 / RATE, self.fed as f64 / RATE);
-        self.enroll = Some(Enrolling { spot: Spot::new(&m)?, enroller, audio: Vec::new(), sent: false, tape, stream });
+        self.enroll = Some(Enrolling { spot: Spot::new(&models)?, enroller, audio: Vec::new(), sent: false, tape, stream });
         Ok(())
     }
 
