@@ -42,7 +42,7 @@ public final class Models: @unchecked Sendable {
             guard let bottom = loaded["spot"] else { return nil }
             if let h = spotHandle { return h.ptr }
             let h = try Handle(Native.call { alk_spot_new(bottom.handle.ptr, $0) }) { alk_spot_free($0) }
-            for (n, m) in loaded where n.hasPrefix("spot-") { _ = try Native.needed(Native.call { alk_spot_add(h.ptr, m.handle.ptr, $0) }) }
+            for (n, m) in loaded where n.hasPrefix("spot-") && n != "spot-lang" { _ = try Native.needed(Native.call { alk_spot_add(h.ptr, m.handle.ptr, $0) }) }
             spotHandle = h
             return h.ptr
         }

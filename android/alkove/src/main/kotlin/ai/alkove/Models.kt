@@ -41,7 +41,7 @@ class Models internal constructor(private val loaded: Map<String, Model>, privat
     @Synchronized
     internal fun spotPtr(): Long {
         val bottom = loaded["spot"] ?: return 0L
-        val h = spotHandle ?: pinned { Handle(Native.spotNew(bottom.ptr), Native::spotFree).also { s -> loaded.filterKeys { it.startsWith("spot-") }.values.forEach { Native.spotAdd(s.value, it.ptr) } } }
+        val h = spotHandle ?: pinned { Handle(Native.spotNew(bottom.ptr), Native::spotFree).also { s -> loaded.filterKeys { it.startsWith("spot-") && it != "spot-lang" }.values.forEach { Native.spotAdd(s.value, it.ptr) } } }
         spotHandle = h
         return h.value
     }
