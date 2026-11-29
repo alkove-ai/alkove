@@ -42,8 +42,8 @@ final class CommandsTests: XCTestCase {
         XCTAssertEqual([c.gap, c.start, c.end], [0.4, 1, 3.5])
         guard case let .language(l)? = eventOf(.obj([("type", .str("language")), ("lang", .str("fr")), ("p", .num(0.98)), ("start", .num(1)), ("end", .num(3.5))])) else { return XCTFail("a language") }
         XCTAssertEqual(l, LanguageEvent(lang: "fr", p: 0.98, start: 1, end: 3.5))
-        XCTAssertEqual(spotNames(["fr"]), ["spot", "spot-fr"])
-        XCTAssertEqual(spotNames(["fr", "en"]), ["spot", "spot-fr", "spot-en", "spot-lang"])
+        XCTAssertEqual(spotNames(["fr"]), ["cue", "spot", "spot-fr"])
+        XCTAssertEqual(spotNames(["fr", "en"]), ["cue", "spot", "spot-fr", "spot-en", "spot-lang"])
     }
 
     func testAnUtteranceGivesItsLanguageAndItsCommand() throws {

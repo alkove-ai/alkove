@@ -77,8 +77,8 @@ describe('commands compiled', () => {
 
 describe('commands heard in the pipeline', () => {
   it('the language head comes with two languages', () => {
-    expect(spotModels(['fr'])).toEqual(['spot', 'spot-fr'])
-    expect(spotModels(['fr', 'en'])).toEqual(['spot', 'spot-fr', 'spot-en', 'spot-lang'])
+    expect(spotModels(['fr'])).toEqual(['cue', 'spot', 'spot-fr'])
+    expect(spotModels(['fr', 'en'])).toEqual(['cue', 'spot', 'spot-fr', 'spot-en', 'spot-lang'])
     // its own engine: the first's Spot already has French
     const e = new WasmEngine(engine.alk, modelBytes)
     expect(e.spot(['fr']).head).toBe(false)

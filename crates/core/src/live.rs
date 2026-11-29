@@ -137,7 +137,7 @@ mod tests {
     fn models() -> Option<[Arc<Model>; 3]> {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/alkove/.cache/models");
         let load = |n: &str| std::fs::read(root.join(n)).ok().map(|b| Arc::new(Model::load(&b).unwrap()));
-        Some([load("alkove-focus-1.alk")?, load("alkove-cue-1-preview.alk")?, load("alkove-timbre-1.alk")?])
+        Some([load("alkove-focus-1.alk")?, load("alkove-cue-1.alk")?, load("alkove-timbre-1.alk")?])
     }
 
     fn voice() -> Vec<f32> {

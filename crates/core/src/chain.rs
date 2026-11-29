@@ -784,7 +784,7 @@ mod tests {
     #[test]
     fn a_slow_device_runs_focus_without_its_separator() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/alkove");
-        let (Ok(f), Ok(c)) = (std::fs::read(root.join(".cache/models/alkove-focus-1.alk")), std::fs::read(root.join(".cache/models/alkove-cue-1-preview.alk"))) else { return };
+        let (Ok(f), Ok(c)) = (std::fs::read(root.join(".cache/models/alkove-focus-1.alk")), std::fs::read(root.join(".cache/models/alkove-cue-1.alk"))) else { return };
         let (f, c) = (Arc::new(Model::load(&f).unwrap()), Arc::new(Model::load(&c).unwrap()));
         let b = std::fs::read(root.join("test/fixtures/enroll.wav")).unwrap();
         let at = b.windows(4).position(|w| w == b"data").unwrap() + 8;

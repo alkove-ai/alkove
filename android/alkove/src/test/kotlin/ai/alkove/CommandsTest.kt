@@ -36,8 +36,8 @@ class CommandsTest {
         val c = eventOf(mapOf("type" to "command", "id" to "timer", "phrase" to "mets un minuteur de 6 minutes", "slots" to mapOf("number" to 6.0), "score" to -1.1, "gap" to 0.4, "lang" to "fr", "start" to 1.0, "end" to 3.5))
         assertEquals(Event.Command("timer", "mets un minuteur de 6 minutes", mapOf("number" to 6.0), -1.1, 0.4, "fr", 1.0, 3.5), c)
         assertEquals(Event.Language("fr", 0.98, 1.0, 3.5), eventOf(mapOf("type" to "language", "lang" to "fr", "p" to 0.98, "start" to 1.0, "end" to 3.5)))
-        assertEquals(listOf("spot", "spot-fr"), spotNames(listOf("fr")))
-        assertEquals(listOf("spot", "spot-fr", "spot-en", "spot-lang"), spotNames(listOf("fr", "en")))
+        assertEquals(listOf("cue", "spot", "spot-fr"), spotNames(listOf("fr")))
+        assertEquals(listOf("cue", "spot", "spot-fr", "spot-en", "spot-lang"), spotNames(listOf("fr", "en")))
     }
 
     @Test

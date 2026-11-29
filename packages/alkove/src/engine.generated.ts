@@ -2,6 +2,6 @@
 export const ENGINE_WASM = {
   name: 'alkove-engine',
   file: 'alkove-engine.wasm',
-  bytes: 656063,
-  sha256: 'eaa696d79bed45d11629c700bec5476be3c3beed4801502b27b39bdff1e03b06',
+  bytes: 797758,
+  sha256: 'd0a7837d17c20568064261d31f9e9727990123939569cc8e8b0ef89b94f5f223',
 }

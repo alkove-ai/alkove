@@ -480,7 +480,7 @@ mod tests {
     fn a_recording_without_a_print_gives_its_own_from_the_start() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/alkove");
         let load = |n: &str| std::fs::read(root.join(".cache/models").join(n)).ok().map(|b| Arc::new(Model::load(&b).unwrap()));
-        let (Some(focus), Some(cue), Some(timbre)) = (load("alkove-focus-1.alk"), load("alkove-cue-1-preview.alk"), load("alkove-timbre-1.alk")) else { return };
+        let (Some(focus), Some(cue), Some(timbre)) = (load("alkove-focus-1.alk"), load("alkove-cue-1.alk"), load("alkove-timbre-1.alk")) else { return };
         let b = std::fs::read(root.join("test/fixtures/enroll.wav")).unwrap();
         let at = b.windows(4).position(|w| w == b"data").unwrap() + 8;
         let voice: Vec<f32> = b[at..].as_chunks::<2>().0.iter().map(|s| i16::from_le_bytes(*s) as f32 / 32768.0).collect();
