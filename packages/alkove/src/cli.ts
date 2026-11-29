@@ -12,7 +12,7 @@ Copies what the installed version of alkove loads into <dir>, for self-hosting:
 the models (downloaded from Hugging Face at the pinned revision, sha256 checked),
 alkove-engine.wasm, alkove-worker.js and alkove-worklet.js. spot brings Cue and
 every language's top, lex every language; spot-fr brings Cue, Spot's bottom and
-French only, focus brings Timbre.
+French only, a second spot-<lang> the language head, focus brings Timbre.
 
 Then: Alkove.configure({ modelBaseUrl: '/<dir>/', assetBaseUrl: '/<dir>/' })`
 

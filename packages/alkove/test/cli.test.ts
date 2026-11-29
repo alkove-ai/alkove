@@ -21,6 +21,7 @@ describe('alkove models', () => {
 
   it('a language alone, and Focus with Timbre', () => {
     expect(modelsFor(['spot-fr', 'lex-fr'])).toEqual(['cue', 'spot', 'spot-fr', 'lex-fr'])
+    expect(modelsFor(['spot-fr', 'spot-en'])).toEqual(['cue', 'spot', 'spot-fr', 'spot-en', 'spot-lang'])
     expect(modelsFor(['focus'])).toEqual(['focus', 'timbre'])
     expect(modelsFor([]).sort()).toEqual(Object.keys(MODELS).sort())
     expect(() => modelsFor(['spot-xx'])).toThrow('unknown model spot-xx')

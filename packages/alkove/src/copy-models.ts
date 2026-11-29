@@ -16,6 +16,7 @@ export function modelsFor(names: readonly string[]): ModelName[] {
       if (n === 'focus') out.add('timbre')
     }
   }
+  if ([...out].filter((m) => m.startsWith('spot-') && m !== 'spot-lang').length > 1) out.add('spot-lang')
   return [...out]
 }
 
