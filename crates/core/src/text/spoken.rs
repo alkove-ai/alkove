@@ -757,7 +757,8 @@ fn roman(c: &[char], i: usize, prev: &str, l: L) -> Option<(usize, String)> {
     }
     let s: String = c[i..e].iter().collect();
     let n = roman_value(&s)?;
-    if l.lang == "fr" || l.lang == "ro" {
+    // « Le », « De », « Ce », « Me » are words before they are ordinals
+    if (l.lang == "fr" || l.lang == "ro") && !(s.len() == 1 && "LCDM".contains(s.as_str())) {
         if let Some(found) = ordinal(c, e, n, prev, l) {
             return Some(found);
         }
@@ -2205,6 +2206,10 @@ mod tests {
         t("pl", "XXI wiek", "dwudziesty pierwszy wiek");
         t("fr", "envoyez votre CV", "envoyez votre CV");
         t("fr", "Mon CV", "Mon CV");
+        t("fr", "Le secteur", "Le secteur");
+        t("fr", "De nombreux départs", "De nombreux départs");
+        t("fr", "Ce soir", "Ce soir");
+        t("fr", "la Ve République", "la cinquième République");
     }
 
     #[test]
