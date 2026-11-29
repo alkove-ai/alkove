@@ -4,6 +4,7 @@ use alkove_engine::Model;
 
 use crate::chain::{Chain, ChainEvent, ChainOptions};
 use crate::level::Chunker;
+use crate::pipeline::PrintThread;
 use crate::resample::Resampler;
 use crate::turn::{FarClock, Turns};
 use crate::value::Value;
@@ -21,6 +22,9 @@ pub struct Live {
     turns: Option<Turns>,
     turned: Vec<Value>,
     far: FarClock,
+    timbre: Option<Arc<Model>>,
+    // without a print from the host, one learned from the stream, Timbre off the pushing thread
+    auto: Option<PrintThread>,
 }
 
 impl Live {
@@ -36,12 +40,34 @@ impl Live {
             turns: None,
             turned: Vec::new(),
             far: FarClock::default(),
+            timbre: None,
+            auto: None,
         })
     }
 
-    // Timbre for the far pass and the sample Focus takes from the stream
+    // Timbre for the far pass, the sample Focus takes from the stream, and the print it learns there when the host gave none
     pub fn attach_timbre(&mut self, timbre: &Arc<Model>) -> Result<(), Error> {
-        self.chain.attach_timbre(timbre)
+        self.chain.attach_timbre(timbre)?;
+        self.timbre = Some(timbre.clone());
+        if !self.chain.has_print() {
+            self.auto = Some(PrintThread::new(timbre)?);
+        }
+        Ok(())
+    }
+
+    // the host's print, kept as it is; None learns one from the stream again
+    pub fn set_print(&mut self, print: Option<&[f32]>) -> Result<(), Error> {
+        self.chain.set_print(print)?;
+        self.auto = match (print, &self.timbre) {
+            (None, Some(t)) => Some(PrintThread::new(t)?),
+            _ => None,
+        };
+        Ok(())
+    }
+
+    // `learn`, `voiceprint` and the `print.*` diags of the print learned from the stream, since the last call
+    pub fn take_learned(&mut self) -> Vec<Value> {
+        self.auto.as_mut().map_or_else(Vec::new, PrintThread::take)
     }
 
     // the user's turns and the far end's interruptions, as an agent input gives them
@@ -75,6 +101,8 @@ impl Live {
         let mut at = 0;
         while let Some(h) = self.hops.next(&self.in16, &mut at) {
             self.hop.copy_from_slice(h);
+            #[cfg(not(target_arch = "wasm32"))]
+            let t0 = std::time::Instant::now();
             let from = events.len();
             let far_quiet_ms = self.far.tick(1000.0 * FOCUS.chunk as f64 / RATE);
             self.chain.far_end(far_quiet_ms <= 0.0);
@@ -84,7 +112,93 @@ impl Live {
                     self.chain.reset_turn();
                 }
             }
+            #[cfg(not(target_arch = "wasm32"))]
+            self.chain.spent(t0.elapsed().as_secs_f64() * 1e3);
+            if let Some(a) = &mut self.auto {
+                for e in &events[from..] {
+                    if let ChainEvent::Focus { t } = *e {
+                        if !a.hop(&mut self.chain, &self.hop, far_quiet_ms, t) {
+                            self.auto = None;
+                            break;
+                        }
+                    }
+                }
+            }
         }
         self.up.push(&self.out16, out);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // the SDK's own models and fixtures (packages/alkove): skipped where they are not fetched
+    fn models() -> Option<[Arc<Model>; 3]> {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/alkove/.cache/models");
+        let load = |n: &str| std::fs::read(root.join(n)).ok().map(|b| Arc::new(Model::load(&b).unwrap()));
+        Some([load("alkove-focus-1.alk")?, load("alkove-cue-1-preview.alk")?, load("alkove-timbre-1.alk")?])
+    }
+
+    fn voice() -> Vec<f32> {
+        let b = std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/alkove/test/fixtures/enroll.wav")).unwrap();
+        let at = b.windows(4).position(|w| w == b"data").unwrap() + 8;
+        b[at..].as_chunks::<2>().0.iter().map(|s| i16::from_le_bytes(*s) as f32 / 32768.0).collect()
+    }
+
+    fn run(live: &mut Live, pcm: &[f32], seconds: usize) -> Vec<Value> {
+        let (mut out, mut events, mut learned) = (Vec::new(), Vec::new(), Vec::new());
+        for block in pcm.chunks(1600).cycle().take(seconds * 10) {
+            live.push(block, &mut out, &mut events);
+            learned.extend(live.take_learned());
+        }
+        learned
+    }
+
+    fn kinds(v: &[Value]) -> Vec<&str> {
+        v.iter().filter_map(|e| e.get("type").and_then(Value::str)).collect()
+    }
+
+    #[test]
+    fn without_a_print_the_stream_gives_one() {
+        let Some([f, c, t]) = models() else { return };
+        let mut live = Live::new(&f, &c, RATE, ChainOptions::default()).unwrap();
+        live.attach_timbre(&t).unwrap();
+        let learned = run(&mut live, &voice(), 20);
+        assert!(live.chain().has_print(), "{:?}", kinds(&learned));
+        assert!(kinds(&learned).contains(&"voiceprint"), "{:?}", kinds(&learned));
+    }
+
+    #[test]
+    fn the_learned_print_lands_on_the_same_hop_however_fast_the_stream_comes() {
+        let Some([f, c, t]) = models() else { return };
+        let pcm: Vec<f32> = voice().iter().cycle().take(12 * RATE as usize).copied().collect();
+        let run = |pause: u64| {
+            let mut live = Live::new(&f, &c, RATE, ChainOptions::default()).unwrap();
+            live.attach_timbre(&t).unwrap();
+            let (mut out, mut events, mut at) = (Vec::new(), Vec::new(), Vec::new());
+            for (k, b) in pcm.chunks(FOCUS.chunk).enumerate() {
+                live.push(b, &mut out, &mut events);
+                at.extend(live.take_learned().iter().map(|_| k));
+                std::thread::sleep(std::time::Duration::from_millis(pause));
+            }
+            (out, at)
+        };
+        let (out, at) = run(0);
+        assert!(!at.is_empty());
+        assert!((out, at) == run(2));
+    }
+
+    #[test]
+    fn nothing_is_learned_while_the_far_end_speaks_or_over_the_hosts_print() {
+        let Some([f, c, t]) = models() else { return };
+        let mut live = Live::new(&f, &c, RATE, ChainOptions::default()).unwrap();
+        live.attach_timbre(&t).unwrap();
+        live.far_end_active(true);
+        assert!(run(&mut live, &voice(), 20).is_empty());
+        assert!(!live.chain().has_print());
+        live.far_end_active(false);
+        live.set_print(Some(&[0.1; 192])).unwrap();
+        assert!(run(&mut live, &voice(), 20).is_empty());
     }
 }

@@ -2,6 +2,16 @@
 
 The `alkove` npm package. Before 1.0, a minor version (0.2, 0.3) may break; a patch version never does. See [stability and versions](https://alkove.ai/docs/guides/stability/).
 
+## Unreleased
+
+- Focus adapts to the device in real time, on every platform: more threads first (up to 4 natively, the output the same bit for bit on any number), then Focus without its separator, then the raw microphone when even that does not keep up, Focus coming back from it without the separator; each cut tried again after 30 s, then twice as long, up to 5 minutes; the raw microphone sooner, after 10 s in the first 30 s and at once when the device speeds up, and no longer on a timer where Focus alone took more than the whole step twice in a row. A diag `focus.mode` (`focus`, `separator`, `threads`) at each change, warn while something is cut.
+- `lowPower`: `true` runs Focus without its separator, `false` never cuts it for the device's speed; on the inputs, `process()`, the chains (`low_power` in Python). `process()` and step-by-step chains never adapt by themselves, so a recording gives the same output on every device.
+- The engine computes on several threads natively (`alkove-engine`), one in the browser.
+- Without a voiceprint, Focus now has one almost everywhere: `process()` learns a print from the recording first, from the closest voice heard long enough, and runs the whole file with it; `Processor`, `Live` (Python, Android, iOS), the call processors and the LiveKit and Pipecat plugins learn it from the stream as the web inputs do, never while the far end speaks (`far_end_active`). `Live` runs Timbre for it on a thread of its own: the audio thread that pushes, as in the LiveKit plugins, never waits for it. Python's `Live` gives `learn` and `voiceprint` events; `set_voiceprint(None)` learns it again. The step-by-step `Chain` does not learn.
+- A learned print goes to the closest voice: windows 10 dB under the loudest voice heard are left out, and in the print's first 20 s a voice at least 6 dB louder that the print does not match takes it over after three windows that sound alike (diag `print.closer`). After that the print stays; one from the app or a wake word never moves.
+- Live inputs no longer run Timbre inside the audio step. The check that Focus is not removing a far user's voice, and the sample Focus takes from the stream, run Timbre on a thread of their own natively; their result is used half a second after its window on every platform, `process()` included, and nothing runs while Focus is cut.
+- Docs: Focus 1 without a print removes noise and music but keeps every voice; the pages that said it kept the closest voice are corrected.
+
 ## 0.5.0 (2026-11-21)
 
 Focus and Timbre leave the preview: `alkove-focus-1` and `alkove-timbre-1` are the models every SDK runs, on npm, PyPI, Android, Swift and React Native alike. A minor version before 1.0, so it breaks: prints made by the previous Timbre must be learned again, and the API drops the options the SDK now decides by itself. Spot, Cue and Lex stay `-1-preview`, unchanged. The [migration guide](https://alkove.ai/docs/guides/migration/) lists what to change.

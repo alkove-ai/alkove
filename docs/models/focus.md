@@ -1,6 +1,6 @@
 ---
 title: Focus
-description: alkove-focus-1, real-time voice isolation that keeps its user's voice, from a voiceprint and a few seconds of that voice, or the closest voice without one.
+description: alkove-focus-1, real-time voice isolation that keeps its user's voice, from a voiceprint and a few seconds of that voice, and removes noise, music and other voices.
 sidebar:
   order: 1
 ---
@@ -13,7 +13,7 @@ pc.addTrack(input.track)
 input.on('voiceprint', (p) => localStorage.setItem('print', JSON.stringify(p.toJSON())))
 ```
 
-**alkove-focus-1** isolates one voice in real time, from 16 kHz audio, and removes noise, music and other voices. Given a voiceprint from [Timbre](/docs/models/timbre/), it keeps only that person, even when someone else talks at the same time, at the same distance or louder. It also reads a few seconds of that person's voice, its sample, to tell them apart from a voice in the same register. Without any print, it keeps the voice closest to the microphone.
+**alkove-focus-1** isolates one voice in real time, from 16 kHz audio, and removes noise, music and other voices. Given a voiceprint from [Timbre](/docs/models/timbre/), it keeps only that person, even when someone else talks at the same time, at the same distance or louder. It also reads a few seconds of that person's voice, its sample, to tell them apart from a voice in the same register. Without any print, it removes noise and music and keeps every voice: the SDK learns the user's print from their first seconds of speech.
 
 | | |
 |---|---|
@@ -24,7 +24,7 @@ input.on('voiceprint', (p) => localStorage.setItem('print', JSON.stringify(p.toJ
 
 ## Two modes, one model
 
-- **No print**: Focus keeps the closest voice. Nothing to set up.
+- **No print**: Focus removes noise and music and keeps every voice. It runs until the SDK has learned the user's print, a few seconds into their speech, and on an agent input that does not know when the agent speaks, which learns no print.
 - **With a print**: Focus keeps the person of the print and removes everyone else, a TV, a colleague or a neighbor, even louder or closer, even while they talk over the user.
 
 The input's `mode` tells you which one runs: `'focus'` or `'focus+print'` (or `'raw'` while the models load or after a failure).
@@ -63,6 +63,7 @@ Focus is always on in [`createCallInput()`](/docs/start/call/) and [`createAgent
 | `wake` | Agent inputs: wake words heard on the raw microphone; each one gives Focus the voice that said it, and decides whether the raw microphone passes for the request. |
 | `farEnd` | What the other side plays (a remote track, your TTS), or `farEndActive()` from the app: no learning while it plays. An agent input learns once it has one or the other. |
 | `strength` | Call inputs: from 0 (the raw microphone) to 1 (Focus only, the default), a mix of both, delay-aligned. |
+| `lowPower` | `true`: Focus without its separator from the start. `false`: Focus is never cut for the device's speed. Unset: Focus adapts to the device (below). |
 
 The input learns the user's print while they talk, then keeps only them: Focus uses it from their first 1.5 s of voice, and the print is ready after about 6 s. It emits `learn` with the progress and `voiceprint` when the print changes.
 
@@ -78,11 +79,23 @@ const wav = r.toWav() // the isolated voice
 const both = r.toWav('both') // raw on the left, Focus on the right
 ```
 
-`focus: true` keeps the closest voice. Given a print alone, Focus takes its sample from the file. Focus always comes with Cue and Timbre in `process()`, so `r.speech` lists the speech segments of the cleaned audio. See [Files and streams](/docs/start/files/).
+`focus: true` first learns a print from the recording, as a call input learns it from the closest voice it hears long enough, then runs the whole file with it. Given a print alone, Focus takes its sample from the file. Focus always comes with Cue and Timbre in `process()`, so `r.speech` lists the speech segments of the cleaned audio. See [Files and streams](/docs/start/files/).
 
 ## Latency
 
 Focus adds 16 ms (one step) on top of its 16 ms step. A live input reports its total delay in `input.latency` (milliseconds): Focus, the audio queue and, on a call, the 100 ms look-ahead of the gate that opens when the user starts speaking.
+
+## On a slower device
+
+A live input times each 16 ms step and adapts Focus to the device, in this order:
+
+1. **More threads**, up to 4, natively (Android, iOS, Python); the browser runs one. A thread more is kept only when the step gets faster; one that did not help is tried again 5 s later, then twice as late each time. The output is the same, bit for bit, on any number of threads.
+2. **Without the separator**, the part of Focus that reads its user's sample and keeps their voice while another voice talks over it. Focus still keeps the voice of the print and removes the noise; two voices at once are no longer split. The separator is left off from the start when the step without it shows it would not fit, and comes back as soon as more threads make it fit.
+3. **The raw microphone**, when Focus does not keep up even without the separator: the output, Cue and Spot hear the microphone as it is. Focus comes back from it without the separator, which then has its own try.
+
+Each cut is tried again, after 30 s, then twice as long each time, up to 5 minutes. The raw microphone is tried again sooner: after 10 s when it comes in the first 30 s, often a busy start, and at once when the device speeds up (the app back in front, the screen on). A device where Focus alone took more than the whole step twice in a row is tried again only when it speeds up. The diag `focus.mode` gives what runs, `focus`, `separator` and `threads`, at each change. The same device can need more on one occasion than another: an app in the background, the screen off, runs on slower cores.
+
+`lowPower` (`low_power` in Python) sets it: `true` runs Focus without the separator from the start, the raw microphone staying possible; `false` never cuts the separator or Focus, threads still adapting. `process()` and step-by-step chains never adapt by themselves: a recording gives the same output on every device.
 
 ## Performance
 
@@ -111,8 +124,8 @@ Measured with the published file. The model card gives the full tables, with ope
 ## Limitations
 
 - 16 kHz only, one target voice: on a microphone shared by several people, such as a meeting table, Focus keeps one of them.
-- Without a print, the voice kept is the closest one.
-- A learned print comes from the first voice heard: a TV or a loudspeaker that talks before the user can become it. A stored `voiceprint` or a wake word settles it.
+- Without a print, other voices go through: only noise and music are removed.
+- A learned print comes from the first voice heard, unless a voice at least 6 dB louder takes it over in the first 20 s: a TV or a loudspeaker that talks before the user, as loud as them, can become it. A stored `voiceprint` or a wake word settles it.
 - With a print, a voice in the same register as the user's, speaking while the user is silent, is turned down rather than removed.
 - From far, without a wake word, Focus hands the raw microphone over once it has heard the user for a few seconds: before that, and once the raw microphone passes, it does not clean the far voice.
 - Built for speech; it is not meant to process music.
@@ -129,8 +142,8 @@ The model is an `.alk` file for the [Alkove engine](https://github.com/alkove-ai
 
 | Plan | In | Out |
 |---|---|---|
-| `main` | `audio` float32 `[1, 256]`, 16 kHz mono, -1 to 1; `print` float32 `[1, 192]`, Timbre's `embedding`, or zeros to keep the closest voice | `audio_out` float32 `[1, 256]`: the isolated voice, 256 samples late |
+| `main` | `audio` float32 `[1, 256]`, 16 kHz mono, -1 to 1; `print` float32 `[1, 192]`, Timbre's `embedding`, or zeros for no print: noise and music removed, every voice kept | `audio_out` float32 `[1, 256]`: the isolated voice, 256 samples late |
 | `sample` | `audio` float32 `[1, 256]`: one frame of the sample | `key` and `value`, float32 `[4, 33, 16]` |
 | `split` | `audio` and `print`, as for `main`; `keys` float32 `[4, 33, 16, 47]` and `values` float32 `[4, 33, 47, 16]`, read from the sample | `user_out` float32 `[1, 256]`: the voice of the sample, 256 samples late (it also gives `audio_out`; the SDK reads `user_out`) |
 
-One call of `main` per 256 samples keeps the closest voice, or the voice of the print. To keep the voice of a sample, run `sample` on each 256-sample frame of it (3 s of the user's speech brought to one level, 188 frames), keep the `key` and `value` of one frame in four, 47 in all, as `keys` and `values`, then call `split` per 256 samples in place of `main`. The engine keeps each plan's state from one call to the next; a new print needs no fresh state. The core's [`focus.rs`](https://github.com/alkove-ai/alkove/blob/main/crates/core/src/focus.rs) gives the exact preparation of the sample and the handover between the two plans. The SDK does all of this for you, plus resampling, the audio queue, sleep between sentences and the fallback to the raw microphone.
+One call of `main` per 256 samples keeps the voice of the print, or every voice with zeros. To keep the voice of a sample, run `sample` on each 256-sample frame of it (3 s of the user's speech brought to one level, 188 frames), keep the `key` and `value` of one frame in four, 47 in all, as `keys` and `values`, then call `split` per 256 samples in place of `main`. The engine keeps each plan's state from one call to the next; a new print needs no fresh state. The core's [`focus.rs`](https://github.com/alkove-ai/alkove/blob/main/crates/core/src/focus.rs) gives the exact preparation of the sample and the handover between the two plans. The SDK does all of this for you, plus resampling, the audio queue, sleep between sentences and the fallback to the raw microphone.

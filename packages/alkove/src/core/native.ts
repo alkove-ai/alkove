@@ -233,6 +233,13 @@ export function compileCommandsNative(alk: Alk, lex: NativeLex, spec: unknown, l
 }
 
 // the core's processor: { start, speech, wakes, diag, trace? } per part, the audio beside
+// the print Focus learns from a whole recording before running over it, as process() takes it in the core; null without enough speech
+export function recordingPrint(alk: Alk, focus: Model, cue: Model, timbre: Model, pcm: Float32Array, options: Value): number[] | null {
+  send(alk, options)
+  const p = receive<Float32Array | null>(alk, floats(alk, pcm, (x, n) => alk.x.alk_recording_print(focus.ptr, cue.ptr, timbre.ptr, x, n)))
+  return p ? Array.from(p) : null
+}
+
 export class NativeProcessor {
   private ptr: number
 
@@ -454,6 +461,11 @@ export class NativePipeline {
     const out = alk.x.alk_pipeline_step(ptr, farQuietMs)
     this.out.set(new Float32Array(alk.heap, out, 256))
     return this.out
+  }
+
+  // the milliseconds the last step took: the chain drops Focus's separator on a device too slow for it
+  spent(ms: number): void {
+    this.alk.x.alk_pipeline_spent(live(this.ptr), ms)
   }
 
   spot(s: NativeSpot): void {

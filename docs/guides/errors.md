@@ -65,7 +65,7 @@ input.on('mode', ({ mode, reason }) => log('mode', mode, reason))
 | `mode` | Meaning |
 |---|---|
 | `raw` | the raw microphone, at the same delay as processed audio |
-| `focus` / `focus+print` | Focus on the closest voice, or on the voice of a print (call and agent inputs) |
+| `focus` / `focus+print` | Focus without a print (every voice kept), or on the voice of a print (call and agent inputs) |
 | `spot` / `spot+print` | Spot on the raw microphone, every voice or only the voice of its `voiceprint` (wake listeners) |
 
 | Raw `reason` | Cause | Next |
@@ -135,7 +135,9 @@ const off = Alkove.onDiag((d) => console.warn(d.code, d))
 | `queue` | info | every 2 s, the worklet's queue | `queueMs`, `debtMs`, `droppedMs`, `latencyMs` | latency analysis |
 | `idle` | info | Focus and Cue go to sleep in a silence, or wake up | `asleep`, `at` | nothing |
 | `focus.print` | info | a print was applied | `print`, `after`, `why` | nothing |
+| `focus.mode` | info, warn | Focus adapted to the device's speed: warn when its separator or Focus whole is cut (the raw microphone then passes), info when they run again | `focus`, `separator`, `threads` | nothing, or tell the user that voice isolation is reduced; see [Focus on a slower device](/docs/models/focus/#on-a-slower-device) |
 | `print.learn` / `print.reject` / `print.restart` | info | a learning window was accepted, refused, or the print started over | `score`, `progress`, `ms` | nothing |
+| `print.closer` | info | the learned print moved to a closer voice, in its first 20 s | `db`, `ms` | nothing |
 | `voiceprint.reset` | warn | a print from another version of Timbre was ignored (`voiceprint`, `setVoiceprint`), such as one made before 0.5 | | let it learn again |
 | `engine.crash` | warn | the engine stopped: raw microphone, a new engine after the retry delay | `error` | nothing, or tell the user |
 | `wake.other-voice` | info | a wake listener's `voiceprint` refused a detection | `word`, `voice` | nothing |

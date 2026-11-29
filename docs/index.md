@@ -16,7 +16,7 @@ pc.addTrack(input.track) // only the user's voice goes out
 
 ## Read this first
 
-- **One voice: the user's.** Focus keeps the voice of the user's print (given by the app, learned while they talk, or taken from a wake word) and removes noise, music and every other voice, even one talking at the same time. Without a print, it keeps the closest voice.
+- **One voice: the user's.** Focus keeps the voice of the user's print (given by the app, learned while they talk, or taken from a wake word) and removes noise, music and every other voice, even one talking at the same time. Without a print, it removes noise and music and keeps every voice, until it has the user's print.
 - **16 kHz voice.** The models work at 16 kHz. The output track runs at the rate of your `AudioContext` (usually 48 kHz), but it carries speech up to 8 kHz: HD voice, not full band.
 - **Latency.** A call input adds about 150 ms, of which 100 ms is the gate opening ahead of each sentence. An agent input, without a gate, adds about 50 ms. `input.latency` gives the real figure, in milliseconds, updated as it moves.
 - **It never leaves you without sound.** When the models are still loading, fail to load or the device is too slow, the raw microphone goes out at the same delay and the SDK tries again. `input.mode` tells you which path is live and why.
@@ -25,7 +25,7 @@ pc.addTrack(input.track) // only the user's voice goes out
 
 | Model | What it does | Used by |
 |---|---|---|
-| [Focus](/docs/models/focus/) | Keeps its user's voice, from their print and a few seconds of their voice, or the closest voice without a print, and removes noise, music and other voices | call and agent inputs, `Alkove.process` |
+| [Focus](/docs/models/focus/) | Keeps its user's voice, from their print and a few seconds of their voice, and removes noise, music and other voices | call and agent inputs, `Alkove.process` |
 | [Cue](/docs/models/cue/) | Tells when someone speaks, every 30 ms | call and agent inputs (speech events, gate, utterances) |
 | [Spot](/docs/models/spot/) | Hears any word you type, in 11 languages, with no training | wake listener, `input.spot()` |
 | [Lex](/docs/models/lex/) | Turns a written word into its likely pronunciations | `Spot.compile` for typed words |

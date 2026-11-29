@@ -37,9 +37,11 @@ input.on('voiceprint', (print) => save(print))
 
 The SDK takes 1.5 s windows of what Focus keeps while the user speaks, one every 1.5 s, then one every 10 s once it has 40. A window only counts when the far end has been silent for 2 s, so the other person's voice (or your agent's) does not get into the print. Focus takes the user's voice from the first window, 1.5 s into their speech, and the input's mode becomes `focus+print`. The print is ready after 4 windows, about 6 s of voice. From then on, a window joins only if it matches the print, and the print keeps its last 200 windows.
 
+The print goes to the closest voice. Windows 10 dB under the loudest voice heard so far are left out. In the print's first 14 windows (about 20 s), a voice at least 6 dB louder than the print's on the microphone, which the print does not match, takes it over after 3 windows that sound alike: someone at the microphone wins over a TV or a person further away who talked first. After that, the print stays. A print the app gives (`voiceprint`) or a wake word makes never moves this way.
+
 A `voiceprint` event fires when the print is first ready, then each time it moves enough to matter. Focus switches to it at once. `input.voiceprint` is the latest learned print.
 
-`farEnd` is the remote track on a call, your TTS on an agent, as a track or an audio node; without one, `input.farEndActive(true / false)` tells the SDK. An agent input learns from the start with `farEnd`, else from the first `farEndActive()` call, and never before: its own voice would teach the print. The diags `print.learn`, `print.reject` and `print.restart` show each window's fate.
+`farEnd` is the remote track on a call, your TTS on an agent, as a track or an audio node; without one, `input.farEndActive(true / false)` tells the SDK. An agent input learns from the start with `farEnd`, else from the first `farEndActive()` call, and never before: its own voice would teach the print. The diags `print.learn`, `print.reject` and `print.restart` show each window's fate, `print.closer` a move to a closer voice.
 
 Pass a stored print as `voiceprint` and the learning goes on from it.
 
@@ -117,12 +119,12 @@ Three levels ([`Level`](/docs/reference/type-aliases/level/)), measured on publi
 ```ts
 const input = await createCallInput({ voiceprint: print })
 input.setVoiceprint(otherPrint) // switch people
-input.forgetVoiceprint() // back to the closest voice
+input.forgetVoiceprint() // learned again from the user's speech
 const r = await Alkove.process(file, { focus: { voiceprint: print } })
 const fromVoice = await createAgentInput({ voiceprint: recording }) // a few seconds of the user at 16 kHz
 ```
 
-Focus takes each new print at once, at the next 16 ms step. The `mode` event says `focus+print` while a print is in use. Without a print, Focus keeps the closest voice.
+Focus takes each new print at once, at the next 16 ms step. The `mode` event says `focus+print` while a print is in use. Without a print, Focus removes noise and music and keeps every voice.
 
 Beside the print, Focus reads a few seconds of that person's voice, its sample, which lets it keep them while someone else talks at the same time. The sample comes by itself, from the 1.5 s windows where Timbre hears the print's voice clearly, and from the wake word's audio. A print of another person drops the sample of the previous one. A recording of the user given as the `voiceprint` gives both at once: the SDK makes the print with Timbre and Focus reads the recording as its sample from the first word. It is a few seconds of the user at 16 kHz: a `Float32Array` on the web, an array in Python, `[Float]` on iOS, a `FloatArray` on Android (in `voiceprint` everywhere, and `setVoiceprint`), a number array in React Native. In Python, on Android and on iOS, a print is a `Voiceprint` and any array a recording, whatever its length. The app then holds audio of its user, not only a print: store it with the same care. See [Focus](/docs/models/focus/#where-focus-gets-its-users-voice).
 

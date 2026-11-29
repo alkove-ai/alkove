@@ -12,7 +12,7 @@ Alkove is five small models, each doing a single job, and one engine that runs t
 
 | Model | Job | Size | Languages |
 |---|---|---|---|
-| [alkove-focus-1](/docs/models/focus/) | Voice isolation: keeps its user's voice, from a print and a few seconds of that voice, or the closest voice, and removes noise, music and other voices | 2.3 MB | any (speech) |
+| [alkove-focus-1](/docs/models/focus/) | Voice isolation: keeps its user's voice, from a print and a few seconds of that voice, and removes noise, music and other voices | 2.3 MB | any (speech) |
 | [alkove-cue-1-preview](/docs/models/cue/) | Voice activity: the probability that someone is speaking, every 30 ms, and that their turn ends | 1.2 MB | any (speech) |
 | [alkove-spot-1](/docs/models/spot/) | Keyword spotting: any typed word, no training | 1.6 MB, plus 0.34 MB per language | fr, en, es, it, pt, ca, ro, de, nl, pl, sv |
 | [alkove-lex-1](/docs/models/lex/) | Pronunciation: a written word to its likely phonemes, with probabilities | 0.37 to 1.5 MB per language | fr, en, es, it, pt, ca, ro, de, nl, pl, sv |

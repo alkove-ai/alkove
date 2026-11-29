@@ -3,7 +3,7 @@ import { AlkoveError } from '../errors'
 import type { Lang, ModelName } from '../manifest'
 import { searchLangs } from './spot/spot'
 import { Chain, type ChainOptions } from './chain'
-import { compileCommandsNative, compileNative, NativeCoach, NativeEnroller, NativeLearner, NativeLex, NativeListener, NativePipeline, NativeProcessor, NativeSpot, NativeTimbre, type Value, voiceprintOp } from './native'
+import { compileCommandsNative, compileNative, NativeCoach, NativeEnroller, NativeLearner, NativeLex, NativeListener, NativePipeline, NativeProcessor, NativeSpot, NativeTimbre, recordingPrint, type Value, voiceprintOp } from './native'
 
 export type StreamModel = 'focus' | 'cue'
 
@@ -26,6 +26,7 @@ export interface Engine {
   chain(opts?: ChainOptions): Chain
   // the core's processor, on the models its options need
   processor(options: { focus: unknown; cue: boolean | null; spot: unknown }): NativeProcessor
+  recordingPrint(pcm: Float32Array, options: Value): number[] | null
   listener(words: Value[], context: string): NativeListener
   enroller(word: Value, takes: number, chain: string): NativeEnroller
   lex(langs: readonly Lang[]): NativeLex
@@ -88,6 +89,11 @@ export class WasmEngine implements Engine {
     const spot = options.spot ? this.bareSpot(searchLangs((options.spot as { words: unknown[] }).words ?? [])) : undefined
     const models = { focus: focus ? this.model('focus') : undefined, cue: focus || options.cue ? this.model('cue') : undefined, spot, timbre: focus ? this.model('timbre') : undefined }
     return new NativeProcessor(this.alk, models, options as Value)
+  }
+
+  // the print Focus learns from a whole recording at 16 kHz, before running over it; null without enough speech
+  recordingPrint(pcm: Float32Array, options: Value): number[] | null {
+    return recordingPrint(this.alk, this.model('focus'), this.model('cue'), this.model('timbre'), pcm, options)
   }
 
   listener(words: Value[], context: string): NativeListener {

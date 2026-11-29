@@ -188,7 +188,7 @@ pub unsafe extern "system" fn Java_ai_alkove_Native_liveEvents(env: *mut JNIEnv,
 pub unsafe extern "system" fn Java_ai_alkove_Native_liveSetPrint(env: *mut JNIEnv, _: jclass, h: jlong, print: jfloatArray) {
     Env::new(env).run((), |e| {
         let p = if print.is_null() { None } else { Some(e.floats(print, e.len(print))?) };
-        at::<LiveH>(h).s.live.chain_mut().set_print(p.as_deref())
+        at::<LiveH>(h).s.live.set_print(p.as_deref())
     })
 }
 

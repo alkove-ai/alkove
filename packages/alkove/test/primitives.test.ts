@@ -3,8 +3,9 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { WasmEngine } from '../src/core/engine'
 import { dot, Voiceprint, type VoiceprintJSON } from '../src/core/timbre'
 import type { WordJSON } from '../src/core/spot/spot'
+import type { Value } from '../src/core/native'
 import { SPOT } from '../src/manifest'
-import { processPcm } from '../src/process'
+import { coreOptions, processPcm } from '../src/process'
 import { f32, loadEngine, maxDiff, modelBytes, wav } from './helpers'
 
 let engine: WasmEngine
@@ -110,12 +111,13 @@ describe('what the primitives say', () => {
     expect(r.wakes[0]!.end).toBeLessThan(2.5)
   })
 
-  it('process with focus: same length as the input, aligned with it', () => {
+  it('process with focus: same length as the input, Focus on the print it learns from the recording first', () => {
     const mix = wav('mix.wav')
     const r = processPcm(engine, mix, { focus: true, cue: true })
     expect(r.audio.length).toBe(mix.length)
-    const ref = f32('mix.focus.f32')
-    expect(maxDiff(r.audio.subarray(0, ref.length - 256), ref.subarray(256))).toBe(0)
+    const learned = Float32Array.from(engine.recordingPrint(mix, coreOptions({ focus: true, cue: true }) as unknown as Value)!)
+    const given = processPcm(engine, mix, { focus: { voiceprint: new Voiceprint([{ embedding: learned, id: learned, seconds: 3 }]) }, cue: true })
+    expect(maxDiff(r.audio, given.audio)).toBe(0)
     expect(r.speech.length).toBeGreaterThan(0)
   })
 })

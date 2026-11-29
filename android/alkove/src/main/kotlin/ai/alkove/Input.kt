@@ -694,7 +694,7 @@ abstract class AlkoveInput internal constructor(context: Context, private val ec
         }
     }
 
-    /** Focus keeps this voice from the next silence on; null goes back to the closest voice. While the print learns, learning starts again from it. */
+    /** Focus keeps this voice from the next silence on; null drops it, and Focus keeps every voice until a print is learned again. While the print learns, learning starts again from it. */
     fun setVoiceprint(p: Voiceprint?) = applyPrint(p, null)
 
     /** A few seconds of the user alone at 16 kHz: its print, made by Timbre in the background, and the recording as Focus's sample. */
@@ -895,6 +895,8 @@ data class AgentOptions @JvmOverloads constructor(
     val wake: WakeWords? = null,
     /** Phrases, turns and interruptions only in the print's voice (`voiceprint`, or the one learned): Timbre hears 0.6 s of each first, another voice gives a diag `speech.other-voice`. */
     val onlyMyVoice: Boolean = false,
+    /** True: Focus without its separator; false: never cut; null: adapts to the device, more threads, then without the separator, then the raw mic (diag `focus.mode`). */
+    val lowPower: Boolean? = null,
 ) {
     init {
         checkVoice(voiceprint)
@@ -903,7 +905,7 @@ data class AgentOptions @JvmOverloads constructor(
 
 internal fun agentPipelineOptions(opts: AgentOptions, print: Voiceprint?, output: Map<String, Any?>, sample: FloatArray? = null, learn: Boolean = false) =
     mapOf(
-        "chain" to mapOf("gate" to false, "normalize" to true, "strength" to 1.0, "print" to print?.embedding, "sample" to sample, "levels" to true, "near" to opts.near),
+        "chain" to mapOf("gate" to false, "normalize" to true, "strength" to 1.0, "print" to print?.embedding, "sample" to sample, "levels" to true, "near" to opts.near, "lowPower" to opts.lowPower),
         "learn" to learn,
         "keepRecent" to opts.keepRecent,
         "trace" to opts.trace,

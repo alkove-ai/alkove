@@ -72,6 +72,12 @@ impl Learner {
         (!self.ws.is_empty() && !self.ready()).then(|| trimmed_mean(&self.ws, self.seconds()).embedding)
     }
 
+    // whether `learn` would take this window, nothing learned
+    pub fn matches(&self, w: &Center) -> bool {
+        let bar = if self.ready() { threshold(Level::Balanced, w.seconds, self.seconds()) } else { MATCH };
+        self.ws.is_empty() || dot(&w.id, &trimmed_mean(&self.ws, self.seconds()).id) >= bar
+    }
+
     // one window of the user's speech: its Timbre outputs, from a 1.5 s window the caller chose
     pub fn learn(&mut self, w: Center) -> Learned {
         let score = if self.ws.is_empty() { 1.0 } else { dot(&w.id, &trimmed_mean(&self.ws, self.seconds()).id) };

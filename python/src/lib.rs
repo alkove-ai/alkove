@@ -102,6 +102,7 @@ fn record(e: &ChainEvent) -> (u8, f64, f64, f64) {
         ChainEvent::Level { voice_db, noise_db, ref_db } => (7, voice_db, noise_db, ref_db),
         ChainEvent::Far { start, end } => (8, start, end, 0.0),
         ChainEvent::Cancel { start } => (9, start, 0.0, 0.0),
+        ChainEvent::Mode { focus, separator, threads } => (10, b(focus), b(separator), threads as f64),
     }
 }
 
@@ -194,7 +195,7 @@ struct Chain {
 #[pymethods]
 impl Chain {
     #[new]
-    #[pyo3(signature = (focus, cue, gate, normalize, strength, sleep, speech_params, print=None, levels=false, near=None, turn=None, interrupt=None, timbre=None))]
+    #[pyo3(signature = (focus, cue, gate, normalize, strength, sleep, speech_params, print=None, levels=false, near=None, turn=None, interrupt=None, timbre=None, low_power=None))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         focus: &Model,
@@ -210,8 +211,9 @@ impl Chain {
         turn: Option<&Bound<'_, PyAny>>,
         interrupt: Option<&Bound<'_, PyAny>>,
         timbre: Option<&Model>,
+        low_power: Option<bool>,
     ) -> PyResult<Self> {
-        let opts = ChainOptions { gate, normalize, strength, print: print.map(floats).transpose()?, sample: None, speech: speech(speech_params), sleep, levels, near };
+        let opts = ChainOptions { gate, normalize, strength, print: print.map(floats).transpose()?, sample: None, speech: speech(speech_params), sleep, levels, near, low_power };
         let turns = turns(turn, interrupt, &opts.speech)?;
         let mut inner = alkove_core::Chain::new(&focus.inner, &cue.inner, opts).map_err(error)?;
         if let Some(t) = timbre {
@@ -365,7 +367,7 @@ struct Live {
 #[pymethods]
 impl Live {
     #[new]
-    #[pyo3(signature = (focus, cue, rate, gate, normalize, strength, sleep, speech_params, print=None, levels=false, near=None, turn=None, interrupt=None, timbre=None))]
+    #[pyo3(signature = (focus, cue, rate, gate, normalize, strength, sleep, speech_params, print=None, levels=false, near=None, turn=None, interrupt=None, timbre=None, low_power=None))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         focus: &Model,
@@ -382,8 +384,9 @@ impl Live {
         turn: Option<&Bound<'_, PyAny>>,
         interrupt: Option<&Bound<'_, PyAny>>,
         timbre: Option<&Model>,
+        low_power: Option<bool>,
     ) -> PyResult<Self> {
-        let opts = ChainOptions { gate, normalize, strength, print: print.map(floats).transpose()?, sample: None, speech: speech(speech_params), sleep, levels, near };
+        let opts = ChainOptions { gate, normalize, strength, print: print.map(floats).transpose()?, sample: None, speech: speech(speech_params), sleep, levels, near, low_power };
         let turns = turns(turn, interrupt, &opts.speech)?;
         let mut inner = alkove_core::Live::new(&focus.inner, &cue.inner, rate, opts).map_err(error)?;
         if let Some(t) = timbre {
@@ -393,7 +396,7 @@ impl Live {
         Ok(Live { inner, events: Vec::new() })
     }
 
-    // the samples ready, the events in order, the turns' and interruptions' events
+    // the samples ready, the events in order, then the turns', interruptions' and learned print's events
     fn push<'py>(&mut self, py: Python<'py>, pcm: &[u8]) -> PyResult<(Bound<'py, PyByteArray>, Records, Bound<'py, PyAny>)> {
         let pcm = floats(pcm)?;
         let (inner, events) = (&mut self.inner, &mut self.events);
@@ -405,7 +408,9 @@ impl Live {
                 out
             })
         });
-        let turned = to_py(py, &Value::Arr(self.inner.take_turned()))?;
+        let mut turned = self.inner.take_turned();
+        turned.extend(self.inner.take_learned());
+        let turned = to_py(py, &Value::Arr(turned))?;
         Ok((bytes(py, &out), self.events.iter().map(record).collect(), turned))
     }
 
@@ -417,7 +422,7 @@ impl Live {
     #[pyo3(signature = (print=None))]
     fn set_print(&mut self, print: Option<&[u8]>) -> PyResult<()> {
         let p = print.map(floats).transpose()?;
-        self.inner.chain_mut().set_print(p.as_deref()).map_err(error)
+        self.inner.set_print(p.as_deref()).map_err(error)
     }
 
     #[pyo3(signature = (sample=None))]

@@ -29,11 +29,11 @@ Give the analyzer to your user aggregator (`LLMUserAggregatorParams(vad_analyzer
 
 ## AlkoveFilter
 
-- It keeps the closest voice; with `voiceprint=` (an `alkove.Voiceprint`, or a few seconds of the user alone at 16 kHz), the voice of that print, even while someone else talks at the same time: Focus takes a sample of that voice from the recording, or from the stream by itself. `strength=` and `normalize=` work as in the web library. It works at the transport's input rate.
+- Without `voiceprint=`, it learns the user's print from their first seconds of speech, as the web library's call inputs do, and keeps every voice until then; with `voiceprint=` (an `alkove.Voiceprint`, or a few seconds of the user alone at 16 kHz), the voice of that print, even while someone else talks at the same time: Focus takes a sample of that voice from the recording, or from the stream by itself. `strength=` and `normalize=` work as in the web library. It works at the transport's input rate.
 - `FilterEnableFrame(False)` gives the raw microphone back at the same delay; `FilterUpdateSettingsFrame(settings={"strength": 0.5})` and `{"voiceprint": ...}` change it while it runs.
 - It returns the samples that are ready: a little less than the input at the start (Focus's 16 ms), then about the input's size. The chain is the one the web library's inputs run.
 
-To keep one person's voice rather than the closest one, make their print with Timbre, from 1.5 s of their voice or more at 16 kHz:
+To keep one known person's voice from the start, make their print with Timbre, from 1.5 s of their voice or more at 16 kHz:
 
 ```python
 from alkove import Models, Timbre
