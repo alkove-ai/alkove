@@ -45,11 +45,11 @@ import Alkove
     }
   }
 
-  @objc public func preload(_ id: Double, usage: String, voiceprint: Bool, typedWords: Bool, langs: [String], done: @escaping Done) {
+  @objc public func preload(_ id: Double, usage: String, voiceprint: Bool, typedWords: Bool, langs: [String], wake: String, done: @escaping Done) {
     let sent = Sent()
     Task {
       do {
-        try await Alkove.preload(try Self.usage(usage), voiceprint: voiceprint, typedWords: typedWords, langs: langs) { [weak self] p in
+        try await Alkove.preload(try Self.usage(usage), voiceprint: voiceprint, typedWords: typedWords, langs: langs, wake: Self.wakeWords(Self.object(wake))) { [weak self] p in
           if sent.next(p) { self?.emit(id, "progress", ["loaded": p.loaded, "total": p.total]) }
         }
         done("null", nil, nil)
@@ -59,9 +59,19 @@ import Alkove
     }
   }
 
-  @objc public func cached(_ usage: String, voiceprint: Bool, typedWords: Bool, langs: [String]) -> Bool {
+  @objc public func cached(_ usage: String, voiceprint: Bool, typedWords: Bool, langs: [String], wake: String) -> Bool {
     guard let u = try? Self.usage(usage) else { return false }
-    return Alkove.cached(u, voiceprint: voiceprint, typedWords: typedWords, langs: langs)
+    return Alkove.cached(u, voiceprint: voiceprint, typedWords: typedWords, langs: langs, wake: Self.wakeWords(Self.object(wake)))
+  }
+
+  // a JSON object, nil for '' or anything else
+  private static func object(_ json: String) -> [String: Any]? {
+    json.isEmpty ? nil : (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any]
+  }
+
+  // an agent's wake words { words, lang, context? }
+  static func wakeWords(_ w: [String: Any]?) -> WakeWords? {
+    w.map { WakeWords(words: $0["words"] as? [String] ?? [], lang: $0["lang"] as? [String] ?? ($0["lang"] as? String).map { [$0] } ?? [], context: $0["context"] as? String ?? "pause") }
   }
 
   @objc public func start(_ id: Double, kind: String, options: String, done: @escaping Done) {
@@ -260,9 +270,7 @@ import Alkove
     func num(_ d: [String: Any]?, _ k: String, _ v: Double) -> Double { (d?[k] as? NSNumber)?.doubleValue ?? v }
     let out = o["output"] as? [String: Any]
     let turn = (o["turn"] as? [String: Any]).map { TurnParams(threshold: num($0, "threshold", 0.6), minPause: num($0, "minPause", 0.3), maxPause: num($0, "maxPause", 1.5)) }
-    let wake = (o["wake"] as? [String: Any]).map { w in
-      WakeWords(words: w["words"] as? [String] ?? [], lang: w["lang"] as? [String] ?? (w["lang"] as? String).map { [$0] } ?? [], context: w["context"] as? String ?? "pause")
-    }
+    let wake = wakeWords(o["wake"] as? [String: Any])
     return AgentOptions(
       voiceprint: voice(o["voiceprint"]),
       onlyMyVoice: o["onlyMyVoice"] as? Bool ?? false,

@@ -83,11 +83,11 @@ class AlkoveModule(context: ReactApplicationContext) : NativeAlkoveSpec(context)
     }
   }
 
-  override fun preload(id: Double, usage: String, voiceprint: Boolean, typedWords: Boolean, langs: ReadableArray, promise: Promise) {
+  override fun preload(id: Double, usage: String, voiceprint: Boolean, typedWords: Boolean, langs: ReadableArray, wake: String, promise: Promise) {
     scope.launch {
       try {
         var sent = -1L
-        Alkove.preload(reactApplicationContext, Usage.valueOf(usage.uppercase()), voiceprint, typedWords, strings(langs)) { p ->
+        Alkove.preload(reactApplicationContext, Usage.valueOf(usage.uppercase()), voiceprint, typedWords, strings(langs), wake = wakeWords(wake.ifEmpty { null }?.let(::JSONObject))) { p ->
           // a hundred crossings at most
           if (sent < 0 || p.loaded >= p.total || p.loaded - sent >= p.total / 100) {
             sent = p.loaded
@@ -101,10 +101,10 @@ class AlkoveModule(context: ReactApplicationContext) : NativeAlkoveSpec(context)
     }
   }
 
-  override fun cached(usage: String, voiceprint: Boolean, typedWords: Boolean, langs: ReadableArray, promise: Promise) {
+  override fun cached(usage: String, voiceprint: Boolean, typedWords: Boolean, langs: ReadableArray, wake: String, promise: Promise) {
     scope.launch {
       try {
-        promise.resolve(Alkove.cached(reactApplicationContext, Usage.valueOf(usage.uppercase()), voiceprint, typedWords, strings(langs)))
+        promise.resolve(Alkove.cached(reactApplicationContext, Usage.valueOf(usage.uppercase()), voiceprint, typedWords, strings(langs), wakeWords(wake.ifEmpty { null }?.let(::JSONObject))))
       } catch (e: Throwable) {
         reject(promise, e)
       }
@@ -252,6 +252,9 @@ class AlkoveModule(context: ReactApplicationContext) : NativeAlkoveSpec(context)
 
     private fun strings(a: JSONArray) = (0 until a.length()).map { a.getString(it) }
 
+    // an agent's wake words { words, lang, context? }
+    private fun wakeWords(w: JSONObject?) = w?.let { WakeWords(strings(it.getJSONArray("words")), it.optJSONArray("lang")?.let(::strings) ?: listOfNotNull(it.optString("lang").ifEmpty { null }), it.optString("context", "pause")) }
+
     private fun floats(a: JSONArray) = FloatArray(a.length()) { a.getDouble(it).toFloat() }
 
     private fun base64(b: ByteArray) = Base64.encodeToString(b, Base64.NO_WRAP)
@@ -301,7 +304,7 @@ class AlkoveModule(context: ReactApplicationContext) : NativeAlkoveSpec(context)
         trace = o.optBoolean("trace"),
         near = o.optBoolean("near"),
         turn = turn?.let { TurnParams(it.num("threshold", 0.6), it.num("minPause", 0.3), it.num("maxPause", 1.5)) } ?: TurnParams(),
-        wake = o.optJSONObject("wake")?.let { w -> WakeWords(strings(w.getJSONArray("words")), w.optJSONArray("lang")?.let(::strings) ?: listOfNotNull(w.optString("lang").ifEmpty { null }), w.optString("context", "pause")) },
+        wake = wakeWords(o.optJSONObject("wake")),
         onlyMyVoice = o.optBoolean("onlyMyVoice"),
         lowPower = if (o.has("lowPower") && !o.isNull("lowPower")) o.getBoolean("lowPower") else null,
         langs = o.optJSONArray("langs")?.let(::strings).orEmpty(),

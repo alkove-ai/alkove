@@ -9,8 +9,9 @@ export interface Spec extends TurboModule {
   // spec: { commands, lists? } as JSON; out: the compiled commands per language as JSON
   commands(spec: string, langs: string[]): Promise<string>;
   // usage: 'call' | 'agent' | 'wake'; the download's progress comes as onEvent { id, type: 'progress' }
-  preload(id: number, usage: string, voiceprint: boolean, typedWords: boolean, langs: string[]): Promise<void>;
-  cached(usage: string, voiceprint: boolean, typedWords: boolean, langs: string[]): Promise<boolean>;
+  // wake: an agent's wake words { words, lang } as JSON, '' for none
+  preload(id: number, usage: string, voiceprint: boolean, typedWords: boolean, langs: string[], wake: string): Promise<void>;
+  cached(usage: string, voiceprint: boolean, typedWords: boolean, langs: string[], wake: string): Promise<boolean>;
   // kind: 'wake' | 'agent'; options: their JSON
   start(id: number, kind: string, options: string): Promise<string>;
   call(id: number, method: string, arg: string): void;

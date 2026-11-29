@@ -66,4 +66,12 @@ class CommandsTest {
         assertEquals(listOf("focus", "cue", "timbre", "spot", "spot-lang"), Usage.AGENT.names(false, false, listOf("fr", "en")))
         assertEquals(listOf("focus", "cue", "timbre"), Usage.AGENT.names(false, false, listOf("fr")))
     }
+
+    @Test
+    fun preloadAndCachedCountAnAgentsWakeWordsAsTheInputLoadsThem() {
+        assertEquals(listOf("focus", "cue", "timbre", "spot", "spot-fr", "lex-fr"), Usage.AGENT.names(false, false, wake = WakeWords(listOf("hey alkove"), "fr")))
+        assertEquals(listOf("focus", "cue", "timbre", "spot", "spot-fr", "spot-lang", "lex-fr"), Usage.AGENT.names(false, false, listOf("en"), WakeWords(listOf("hey alkove"), "fr")))
+        val word = lex.let { compile("hey alkove", listOf("fr", "en"), it) }
+        assertEquals(listOf("focus", "cue", "timbre", "spot", "spot-fr", "spot-en", "spot-lang"), Usage.AGENT.names(false, false, wake = WakeWords(listOf(word))))
+    }
 }

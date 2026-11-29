@@ -958,7 +958,7 @@ public struct WakeWords: Sendable {
     }
 
     // a string that is no word's JSON is typed, as on the web
-    private static func typed(_ w: WordSource) -> String? {
+    static func typed(_ w: WordSource) -> String? {
         guard let s = w as? String, !s.drop(while: \.isWhitespace).hasPrefix("{") else { return nil }
         return s
     }

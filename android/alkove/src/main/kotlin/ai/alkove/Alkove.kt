@@ -15,8 +15,17 @@ enum class Usage {
     AGENT,
     WAKE;
 
-    internal fun names(voiceprint: Boolean, typedWords: Boolean, langs: List<String> = emptyList()): List<String> =
-        (if (this == WAKE) spotNames(langs) + (if (voiceprint) listOf("timbre") else emptyList()) else listOf("focus", "cue", "timbre") + (if (langs.distinct().size > 1) listOf("spot", "spot-lang") else emptyList())) + if (typedWords) langs.map { "lex-$it" } else emptyList()
+    internal fun names(voiceprint: Boolean, typedWords: Boolean, langs: List<String> = emptyList(), wake: WakeWords? = null): List<String> {
+        val lex = if (typedWords) langs.map { "lex-$it" } else emptyList()
+        if (this == WAKE) return spotNames(langs) + (if (voiceprint) listOf("timbre") else emptyList()) + lex
+        val w = wake.takeIf { this == AGENT }
+        // the tops an agent's wake words are searched in, Lex for any typed one: as the input loads them
+        val tops = w?.words.orEmpty().flatMap { if (!typed(it)) searchLangs(listOf(Word.of(it).value)) else if ((it as String).trim().let { t -> t.length > 1 && t.startsWith("/") && t.endsWith("/") }) w!!.lang.take(1) else w!!.lang }.distinct()
+        val two = (tops + langs).distinct().size > 1
+        val spot = if (tops.isNotEmpty() || (langs.isNotEmpty() && two)) spotNames(tops) else emptyList()
+        val wakeLex = if (w != null && w.words.any(::typed)) w.lang.map { "lex-$it" } else emptyList()
+        return (listOf("focus", "cue", "timbre") + spot + (if (two) listOf("spot-lang") else emptyList()) + lex + wakeLex).distinct()
+    }
 }
 
 // where the models come from: Alkove.configure's
@@ -98,15 +107,15 @@ object Alkove {
         )
     }
 
-    /** Downloads what a usage needs ahead of time (a settings screen): `voiceprint` adds Timbre to a wake listener's, `typedWords` Lex, `langs` the words' languages (Spot's top and Lex for each); models from `dir`, `assets` or `models` are only checked. */
+    /** Downloads what a usage needs ahead of time (a settings screen): `voiceprint` adds Timbre to a wake listener's, `typedWords` Lex, `langs` the words' languages (Spot's top and Lex for each) or an agent's `langs`, `wake` an agent's wake words as [AgentOptions.wake] takes them; models from `dir`, `assets` or `models` are only checked. */
     @JvmStatic
-    suspend fun preload(context: Context, usage: Usage, voiceprint: Boolean = false, typedWords: Boolean = false, langs: List<String> = emptyList(), onProgress: ((Progress) -> Unit)? = null) {
+    suspend fun preload(context: Context, usage: Usage, voiceprint: Boolean = false, typedWords: Boolean = false, langs: List<String> = emptyList(), wake: WakeWords? = null, onProgress: ((Progress) -> Unit)? = null) {
         val app = context.applicationContext
-        withContext(Dispatchers.IO) { Models.fetchOnly(Models.remote(app, usage.names(voiceprint, typedWords, langs)), Models.cacheDir(app), true, onProgress) }
+        withContext(Dispatchers.IO) { Models.fetchOnly(Models.remote(app, usage.names(voiceprint, typedWords, langs, wake)), Models.cacheDir(app), true, onProgress) }
     }
 
     /** True when what a usage needs is on the device: an input can start without network. */
     @JvmStatic
     @JvmOverloads
-    fun cached(context: Context, usage: Usage, voiceprint: Boolean = false, typedWords: Boolean = false, langs: List<String> = emptyList()): Boolean = supported && Models.local(context.applicationContext, usage.names(voiceprint, typedWords, langs))
+    fun cached(context: Context, usage: Usage, voiceprint: Boolean = false, typedWords: Boolean = false, langs: List<String> = emptyList(), wake: WakeWords? = null): Boolean = supported && Models.local(context.applicationContext, usage.names(voiceprint, typedWords, langs, wake))
 }

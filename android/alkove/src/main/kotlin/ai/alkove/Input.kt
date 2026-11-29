@@ -884,7 +884,7 @@ data class WakeWords @JvmOverloads constructor(val words: List<Any>, val lang: L
     internal fun compiled(lex: Lex?): List<Word> = words.map { if (typed(it)) compile(it as String, lang, lex) else Word.of(it) }
 }
 
-private fun typed(w: Any) = w is String && !w.trimStart().startsWith("{")
+internal fun typed(w: Any) = w is String && !w.trimStart().startsWith("{")
 
 /** What an agent input does with the user's voice; it learns the print from the first [AlkoveInput.farEndActive] call on. */
 data class AgentOptions @JvmOverloads constructor(

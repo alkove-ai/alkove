@@ -11,8 +11,8 @@ jest.mock('../NativeAlkove', () => ({
   __esModule: true,
   default: {
     configure: jest.fn((config: string) => mockCalls.push(`configure ${config}`)),
-    preload: jest.fn(async (id: number, usage: string, voiceprint: boolean, typedWords: boolean, langs: string[]) => void mockCalls.push(`preload ${id} ${usage} ${voiceprint} ${typedWords} ${langs.join(',') || '-'}`)),
-    cached: jest.fn(async (usage: string, voiceprint: boolean, typedWords: boolean, langs: string[]) => (mockCalls.push(`cached ${usage} ${voiceprint} ${typedWords} ${langs.join(',') || '-'}`), usage === 'wake')),
+    preload: jest.fn(async (id: number, usage: string, voiceprint: boolean, typedWords: boolean, langs: string[], wake: string) => void mockCalls.push(`preload ${id} ${usage} ${voiceprint} ${typedWords} ${langs.join(',') || '-'}${wake ? ` ${wake}` : ''}`)),
+    cached: jest.fn(async (usage: string, voiceprint: boolean, typedWords: boolean, langs: string[], wake: string) => (mockCalls.push(`cached ${usage} ${voiceprint} ${typedWords} ${langs.join(',') || '-'}${wake ? ` ${wake}` : ''}`), usage === 'wake')),
     recent: jest.fn(async () => ''),
     record: jest.fn(async () => ''),
     stats: jest.fn(async () => 'null'),
@@ -219,7 +219,7 @@ test("Alkove.preload sends the usage and what it adds, gives its own download's 
   let id = 0;
   Native.preload.mockImplementationOnce(async (i: number, ...rest: unknown[]) => {
     id = i;
-    mockCalls.push(`preload ${i} ${rest.join(' ')}`);
+    mockCalls.push(`preload ${i} ${rest.filter((x) => x !== '').join(' ')}`);
     mockEmit({ id: i, type: 'progress', json: JSON.stringify({ loaded: 1, total: 4 }) });
     mockEmit({ id: i + 1000, type: 'progress', json: JSON.stringify({ loaded: 9, total: 9 }) });
     mockEmit({ id: i, type: 'progress', json: JSON.stringify({ loaded: 4, total: 4 }) });
@@ -236,6 +236,11 @@ test("Alkove.preload sends the usage and what it adds, gives its own download's 
 test("an agent's langs go to the native count of preload and cached: the bottom and the language head there", async () => {
   await Alkove.cached('agent', { langs: ['fr', 'en'] });
   expect(mockCalls).toContain('cached agent false false fr,en');
+});
+
+test("an agent's wake words go to the native count of preload and cached as the input takes them", async () => {
+  await Alkove.cached('agent', { wake: { words: ['hey alkove'], lang: 'fr' } });
+  expect(mockCalls).toContain('cached agent false false - {"words":["hey alkove"],"lang":["fr"]}');
 });
 
 test('Alkove.preload: a native rejection gives an AlkoveError, an unknown usage a TypeError', async () => {

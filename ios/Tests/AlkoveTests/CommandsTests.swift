@@ -68,4 +68,12 @@ final class CommandsTests: XCTestCase {
         XCTAssertEqual(Usage.agent.names(voiceprint: false, typedWords: false, langs: ["fr", "en"]), ["focus", "cue", "timbre", "spot", "spot-lang"])
         XCTAssertEqual(Usage.call.names(voiceprint: false, typedWords: false, langs: ["fr"]), ["focus", "cue", "timbre"])
     }
+
+    func testPreloadAndCachedCountAnAgentsWakeWordsAsTheInputLoadsThem() throws {
+        XCTAssertEqual(Usage.agent.names(voiceprint: false, typedWords: false, wake: WakeWords(words: ["hey alkove"], lang: "fr")), ["focus", "cue", "timbre", "spot", "spot-fr", "lex-fr"])
+        XCTAssertEqual(Usage.agent.names(voiceprint: false, typedWords: false, wake: WakeWords(words: ["/ɛ alkɔv/"], lang: ["fr", "en"])), ["focus", "cue", "timbre", "spot", "spot-fr"])
+        XCTAssertEqual(Usage.agent.names(voiceprint: false, typedWords: false, langs: ["en"], wake: WakeWords(words: ["hey alkove"], lang: "fr")), ["focus", "cue", "timbre", "spot", "spot-fr", "spot-lang", "lex-fr"])
+        let word = try compile("hey alkove", lang: ["fr", "en"], lex: try models().1)
+        XCTAssertEqual(Usage.agent.names(voiceprint: false, typedWords: false, wake: WakeWords(words: [word])), ["focus", "cue", "timbre", "spot", "spot-fr", "spot-en", "spot-lang"])
+    }
 }

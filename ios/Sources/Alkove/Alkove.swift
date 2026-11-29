@@ -4,8 +4,29 @@ import Foundation
 public enum Usage: Sendable {
     case call, agent, wake
 
-    func names(voiceprint: Bool, typedWords: Bool, langs: [String] = []) -> [String] {
-        (self == .wake ? spotNames(langs) + (voiceprint ? ["timbre"] : []) : ["focus", "cue", "timbre"] + (Set(langs).count > 1 ? ["spot", "spot-lang"] : [])) + (typedWords ? langs.map { "lex-\($0)" } : [])
+    func names(voiceprint: Bool, typedWords: Bool, langs: [String] = [], wake: WakeWords? = nil) -> [String] {
+        let lex = typedWords ? langs.map { "lex-\($0)" } : []
+        if self == .wake { return spotNames(langs) + (voiceprint ? ["timbre"] : []) + lex }
+        let w = self == .agent ? wake : nil
+        // the tops an agent's wake words are searched in, Lex for a typed one: as the input loads them
+        var tops: [String] = []
+        var lexed = false
+        for word in w?.words ?? [] {
+            let found: [String]
+            if let t = WakeWords.typed(word) {
+                let slashed = t.trimmingCharacters(in: .whitespaces).hasPrefix("/")
+                lexed = lexed || !slashed
+                found = slashed ? Array(w!.lang.prefix(1)) : w!.lang
+            } else {
+                found = (try? searchLangs([word.word().value])) ?? []
+            }
+            for l in found where !tops.contains(l) { tops.append(l) }
+        }
+        let two = Set(tops + langs).count > 1
+        let spot = !tops.isEmpty || (!langs.isEmpty && two) ? spotNames(tops) : []
+        var out: [String] = []
+        for n in ["focus", "cue", "timbre"] + spot + (two ? ["spot-lang"] : []) + lex + (lexed ? w!.lang.map { "lex-\($0)" } : []) where !out.contains(n) { out.append(n) }
+        return out
     }
 }
 
@@ -49,13 +70,13 @@ public enum Alkove {
     }
 
     /// Downloads what a usage needs ahead of time (a settings screen): `voiceprint` adds Timbre to a wake listener's, `typedWords` Lex; models from `directory` or `models` are only checked.
-    public static func preload(_ usage: Usage, voiceprint: Bool = false, typedWords: Bool = false, langs: [String] = [], progress: (@Sendable (DownloadProgress) -> Void)? = nil) async throws {
-        try await Models.fetchOnly(try Models.remote(usage.names(voiceprint: voiceprint, typedWords: typedWords, langs: langs)), cache: Models.cacheDirectory, download: true, progress: progress)
+    public static func preload(_ usage: Usage, voiceprint: Bool = false, typedWords: Bool = false, langs: [String] = [], wake: WakeWords? = nil, progress: (@Sendable (DownloadProgress) -> Void)? = nil) async throws {
+        try await Models.fetchOnly(try Models.remote(usage.names(voiceprint: voiceprint, typedWords: typedWords, langs: langs, wake: wake)), cache: Models.cacheDirectory, download: true, progress: progress)
     }
 
     /// True when what a usage needs is on the device: an input can start without network.
-    public static func cached(_ usage: Usage, voiceprint: Bool = false, typedWords: Bool = false, langs: [String] = []) -> Bool {
-        Models.local(usage.names(voiceprint: voiceprint, typedWords: typedWords, langs: langs))
+    public static func cached(_ usage: Usage, voiceprint: Bool = false, typedWords: Bool = false, langs: [String] = [], wake: WakeWords? = nil) -> Bool {
+        Models.local(usage.names(voiceprint: voiceprint, typedWords: typedWords, langs: langs, wake: wake))
     }
 }
 

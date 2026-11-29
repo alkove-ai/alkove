@@ -45,13 +45,40 @@ export interface UsageOptions {
   typedWords?: boolean
   // a wake listener's: the languages of its words, Spot's top for each; an agent's or a call's: its `langs`, Spot's bottom and language head for two or more; Lex for each with typedWords
   langs?: Lang[]
+  // an agent's wake words, as createAgentInput takes them: their tops, the head with two languages, Lex for a typed word
+  wake?: { words: readonly (Word | WordJSON | string)[]; lang?: Lang | Lang[] }
+}
+
+// the tops an agent's wake words are searched in, and the Lex its typed words are compiled with, as the input loads them
+function wakeLangs(wake: NonNullable<UsageOptions['wake']>): { tops: Lang[]; lex: Lang[] } {
+  const langs = wake.lang === undefined ? [] : typeof wake.lang === 'string' ? [wake.lang] : [...wake.lang]
+  const tops = new Set<Lang>()
+  let lexed = false
+  for (const w of wake.words) {
+    if (typeof w !== 'string' || w.trimStart().startsWith('{')) for (const l of searchLangs([wordOf(w).toJSON()])) tops.add(l)
+    else if (/^\s*\/.+\/\s*$/.test(w)) langs.slice(0, 1).forEach((l) => tops.add(l))
+    else {
+      lexed = true
+      langs.forEach((l) => tops.add(l))
+    }
+  }
+  return { tops: [...tops], lex: lexed ? langs : [] }
 }
 
 export function modelsFor(usage: Usage, o: UsageOptions = {}): ModelName[] {
-  const m: ModelName[] = usage === 'wake' ? spotModels(o.langs ?? []) : ['focus', 'cue', 'timbre', ...(new Set(o.langs).size > 1 ? (['spot', 'spot-lang'] as const) : [])]
-  if (o.voiceprint && !m.includes('timbre')) m.push('timbre')
-  if (o.typedWords) m.push(...lexModels(o.langs ?? []))
-  return m
+  if (usage === 'wake') {
+    const m: ModelName[] = spotModels(o.langs ?? [])
+    if (o.voiceprint) m.push('timbre')
+    if (o.typedWords) m.push(...lexModels(o.langs ?? []))
+    return m
+  }
+  const w = usage === 'agent' && o.wake ? wakeLangs(o.wake) : { tops: [], lex: [] }
+  const langs = o.langs ?? []
+  const two = new Set([...w.tops, ...langs]).size > 1
+  const m: ModelName[] = ['focus', 'cue', 'timbre', ...(w.tops.length || (langs.length && two) ? spotModels(w.tops) : []), ...(two ? (['spot-lang'] as const) : [])]
+  if (o.typedWords) m.push(...lexModels(langs))
+  m.push(...lexModels(w.lex))
+  return [...new Set(m)]
 }
 
 export type ProcessInput = Blob | ArrayBuffer | Uint8Array | AudioBuffer | { pcm: Float32Array; rate: number }

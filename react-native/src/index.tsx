@@ -141,8 +141,10 @@ let config: Config = {};
 export interface UsageOptions {
   voiceprint?: boolean;
   typedWords?: boolean;
-  // the languages of the words: Spot's top and Lex for each
+  // a wake listener's: the languages of its words, Spot's top for each; an agent's: its `langs`, Spot's bottom and language head for two or more; Lex for each with typedWords
   langs?: Lang[];
+  // an agent's wake words, as useAgentInput takes them: their tops, the head with two languages, Lex for a typed word
+  wake?: { words: readonly (Word | Record<string, unknown> | string)[]; lang?: Lang | Lang[] };
 }
 
 export interface Progress {
@@ -164,6 +166,8 @@ function listen(id: number, fn: (e: NativeEvent) => void): () => void {
 }
 
 const langsOf = (lang: Lang | readonly Lang[] | undefined): Lang[] => (lang === undefined ? [] : typeof lang === 'string' ? [lang] : [...lang]);
+
+const wakeOf = (o: UsageOptions): string => (o.wake ? JSON.stringify({ words: o.wake.words.map(wordJSON), lang: langsOf(o.wake.lang) }) : '');
 
 function usageOf(usage: Usage): Usage {
   if (usage !== 'call' && usage !== 'agent' && usage !== 'wake') throw new TypeError(`usage: 'call', 'agent' or 'wake', not ${String(usage)}`);
@@ -195,7 +199,7 @@ export const Alkove = {
     const onProgress = opts.onProgress;
     const off = onProgress ? listen(id, (e) => e.type === 'progress' && onProgress(JSON.parse(e.json))) : null;
     try {
-      await Native.preload(id, usageOf(usage), !!opts.voiceprint, !!opts.typedWords, opts.langs ?? []);
+      await Native.preload(id, usageOf(usage), !!opts.voiceprint, !!opts.typedWords, opts.langs ?? [], wakeOf(opts));
     } catch (e) {
       throw errorOf(e);
     } finally {
@@ -206,7 +210,7 @@ export const Alkove = {
   // true when everything is already on the device: an input can start without network
   async cached(usage: Usage, opts: UsageOptions = {}): Promise<boolean> {
     try {
-      return await Native.cached(usageOf(usage), !!opts.voiceprint, !!opts.typedWords, opts.langs ?? []);
+      return await Native.cached(usageOf(usage), !!opts.voiceprint, !!opts.typedWords, opts.langs ?? [], wakeOf(opts));
     } catch (e) {
       throw errorOf(e);
     }

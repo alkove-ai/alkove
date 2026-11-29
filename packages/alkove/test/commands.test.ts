@@ -144,4 +144,13 @@ describe('commands heard in the pipeline', () => {
     expect(modelsFor('call', { langs: ['fr'] })).toEqual(['focus', 'cue', 'timbre'])
     expect(modelsFor('wake', { langs: ['fr', 'en'] })).toEqual(['cue', 'spot', 'spot-fr', 'spot-en', 'spot-lang'])
   })
+
+  it("preload and cached count an agent's wake words as the input loads them: their tops, the head from two languages, Lex for a typed word", async () => {
+    expect(modelsFor('agent', { wake: { words: ['hey alkove'], lang: 'fr' } })).toEqual(['focus', 'cue', 'timbre', 'spot', 'spot-fr', 'lex-fr'])
+    expect(modelsFor('agent', { wake: { words: ['/ɛ alkɔv/'], lang: ['fr', 'en'] } })).toEqual(['focus', 'cue', 'timbre', 'spot', 'spot-fr'])
+    expect(modelsFor('agent', { wake: { words: ['hey alkove'], lang: 'fr' }, langs: ['en'] })).toEqual(['focus', 'cue', 'timbre', 'spot', 'spot-fr', 'spot-lang', 'lex-fr'])
+    const word = await Spot.compile('hey alkove', { lang: ['fr', 'en'] })
+    expect(modelsFor('agent', { wake: { words: [word.toJSON()] } })).toEqual(['focus', 'cue', 'timbre', 'spot', 'spot-fr', 'spot-en', 'spot-lang'])
+    expect(modelsFor('call', { wake: { words: ['hey alkove'], lang: 'fr' } })).toEqual(['focus', 'cue', 'timbre'])
+  })
 })
