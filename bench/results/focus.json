@@ -69,10 +69,6 @@
       "sisdr": 10.7,
       "other_db": -33.82
      },
-     "alkove-focus-1": {
-      "sisdr": 3.51,
-      "other_db": -1.44
-     },
      "alkove-focus-1-preview, print given": {
       "sisdr": 7.14,
       "other_db": -22.56
@@ -106,10 +102,6 @@
      "alkove-focus-1, print given": {
       "sisdr": 9.12,
       "other_db": -31.15
-     },
-     "alkove-focus-1": {
-      "sisdr": 3.1,
-      "other_db": -3.4
      },
      "alkove-focus-1-preview, print given": {
       "sisdr": 4.98,
@@ -202,6 +194,40 @@
     "alkove-focus-1-preview": "the previous version, as published in 0.4, without a print",
     "results_de_nl_pl_sv": "the same scenes in German, Dutch, Polish and Swedish, people neither Timbre nor Focus trained on (Common Voice 17 test and dev)",
     "results_11_languages": "the 7 and the 4 together, 30 scenes per case and language"
+   }
+  },
+  {
+   "id": "another-voice-learnt-print",
+   "data": [
+    {
+     "name": "Common Voice test sets",
+     "license": "CC0-1.0"
+    },
+    {
+     "name": "DEMAND",
+     "license": "CC-BY-SA-3.0"
+    }
+   ],
+   "protocol": "The another-voice recipe on new draws (harder than the scenes above: raw 2.79 dB against 3.1 over 11 languages), so compare these rows only with each other. 10 s scenes, 11 languages (fr, en, es, it, pt, ca, ro, de, nl, pl, sv), 30 per language: the target speaks, both speak at the same level, the other voice speaks alone. Without a print, Focus learns one from a first pass over the recording; with a print, Timbre's print and Focus's sample from 3 other clips of the target.",
+   "metrics": {
+    "sisdr": "SI-SDR of the target, dB, higher is better",
+    "other_db": "level of the other voice while it speaks alone, dB, lower is better"
+   },
+   "results": {
+    "voice": {
+     "raw": {
+      "sisdr": 2.79,
+      "other_db": 0.0
+     },
+     "alkove-focus-1": {
+      "sisdr": 8.53,
+      "other_db": -28.85
+     },
+     "alkove-focus-1, print given": {
+      "sisdr": 10.19,
+      "other_db": -30.52
+     }
+    }
    }
   },
   {

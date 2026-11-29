@@ -114,12 +114,20 @@ Measured with the published file. The model card gives the full tables, with ope
 
 | Test | alkove-focus-1 | Reference |
 |---|---|---|
-| Another voice in the room, Common Voice test sets, 11 languages: SI-SDR of the target, with a print | 10.6 dB (no print given: TODO) | raw microphone 3.1 dB |
-| Same scenes: level of the other voice speaking alone, with a print | −33.5 dB (no print given: TODO) | raw 0 dB |
+| Another voice in the room, Common Voice test sets, 11 languages: SI-SDR of the target, with a print | 10.6 dB | raw microphone 3.1 dB |
+| Same scenes: level of the other voice speaking alone, with a print | −33.5 dB | raw 0 dB |
 | Same with DEMAND noise at 10 dB: SI-SDR, with a print | 8.9 dB | raw 2.2 dB |
 | AMI meetings, headset microphone (Whisper large-v3 turbo): word error rate, with a print | 16.4 % (no print given: 17.7 %) | raw headset 20.9 % |
 | AMI: words of other voices that get through, per minute, with a print | 2.3 | raw headset 17.0 |
 | DNS Challenge 3 blind, real recordings: DNSMOS P.808, overall | 3.34, 2.71 | noisy input: 2.96, 2.33 |
+
+The print Focus learns when none is given, on new draws of the same scenes, 11 languages. These draws are harder than the ones above (raw 2.8 dB against 3.1): compare these rows only with each other.
+
+| alkove-focus-1 | SI-SDR of the target | Other voice speaking alone |
+|---|---|---|
+| Raw microphone | 2.8 dB | 0 dB |
+| No print given: the print learned from the recording | 8.5 dB | −28.9 dB |
+| With a print | 10.2 dB | −30.5 dB |
 
 ## Limitations
 
