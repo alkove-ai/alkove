@@ -66,6 +66,12 @@
    "file": "alkove-spot-1-sv.alk",
    "bytes": 339107,
    "sha256": "fdbe462b8fca971c90f727c3494286ad849a914d9271903be818a35040b72f5e"
+  },
+  {
+   "file": "alkove-spot-1-lang.alk",
+   "bytes": 264161,
+   "sha256": "69b8bbb2d788c54056eefbf534d8fc2dab1e1215684a1a8dc3a5fdbaae6f147b",
+   "use": "the language head, for the language benchmark"
   }
  ],
  "benchmarks": [
@@ -220,6 +226,158 @@
      "ms_per_second": 5.9,
      "ms_per_second_top_never_cut": 7.0
     }
+   }
+  },
+  {
+   "id": "language",
+   "data": [
+    {
+     "name": "FLEURS dev split (google/fleurs)",
+     "license": "CC-BY-4.0"
+    }
+   ],
+   "protocol": "The language head (alkove-spot-1-lang.alk) through the SDK's core (crates/core Spot with alkove-cue-1, alkove-spot-1 and the 11 tops), the 11 languages loaded. The first 400 clips of each language's dev split (3849 in all, 171 to 400 per language: the split's size), read speech, each after 1 s of silence; the language of the clip's longest utterance. Whole clips (10 to 14 s on average), then the same clips cut 1, 2 and 3 s after the speech onset the whole clip gives. Between its language and one other: the clip's probabilities restricted to the pair, mean of the 10 pairs.",
+   "metrics": {
+    "among_11": "% of clips given their own language, the 11 loaded",
+    "against_one_other": "% of clips given their own language rather than one other loaded language, mean of the 10 pairs"
+   },
+   "results": {
+    "whole": {
+     "among_11": {
+      "fr": 100.0,
+      "en": 100.0,
+      "es": 100.0,
+      "it": 100.0,
+      "pt": 100.0,
+      "ca": 99.5,
+      "ro": 95.09,
+      "de": 100.0,
+      "nl": 99.42,
+      "pl": 99.41,
+      "sv": 98.18,
+      "mean": 99.24
+     },
+     "against_one_other": {
+      "fr": 100.0,
+      "en": 100.0,
+      "es": 100.0,
+      "it": 100.0,
+      "pt": 100.0,
+      "ca": 99.95,
+      "ro": 99.12,
+      "de": 100.0,
+      "nl": 99.88,
+      "pl": 99.94,
+      "sv": 99.61,
+      "mean": 99.86
+     }
+    },
+    "speech_3s": {
+     "among_11": {
+      "fr": 89.62,
+      "en": 97.97,
+      "es": 97.25,
+      "it": 96.42,
+      "pt": 96.89,
+      "ca": 96.0,
+      "ro": 86.05,
+      "de": 72.45,
+      "nl": 84.8,
+      "pl": 92.6,
+      "sv": 93.03,
+      "mean": 91.19
+     },
+     "against_one_other": {
+      "fr": 97.82,
+      "en": 99.77,
+      "es": 99.45,
+      "it": 99.44,
+      "pt": 99.48,
+      "ca": 99.12,
+      "ro": 97.24,
+      "de": 89.15,
+      "nl": 88.65,
+      "pl": 98.79,
+      "sv": 98.61,
+      "mean": 97.05
+     }
+    },
+    "speech_2s": {
+     "among_11": {
+      "fr": 75.09,
+      "en": 93.15,
+      "es": 80.25,
+      "it": 84.65,
+      "pt": 91.97,
+      "ca": 86.25,
+      "ro": 75.97,
+      "de": 59.5,
+      "nl": 79.53,
+      "pl": 82.25,
+      "sv": 83.64,
+      "mean": 81.11
+     },
+     "against_one_other": {
+      "fr": 94.36,
+      "en": 98.48,
+      "es": 95.53,
+      "it": 94.07,
+      "pt": 98.19,
+      "ca": 93.92,
+      "ro": 94.68,
+      "de": 82.67,
+      "nl": 85.32,
+      "pl": 94.85,
+      "sv": 95.0,
+      "mean": 93.37
+     }
+    },
+    "speech_1s": {
+     "among_11": {
+      "fr": 57.44,
+      "en": 75.89,
+      "es": 51.0,
+      "it": 54.73,
+      "pt": 77.98,
+      "ca": 61.5,
+      "ro": 57.62,
+      "de": 35.26,
+      "nl": 70.76,
+      "pl": 55.62,
+      "sv": 62.73,
+      "mean": 60.05
+     },
+     "against_one_other": {
+      "fr": 90.28,
+      "en": 94.77,
+      "es": 87.58,
+      "it": 78.95,
+      "pt": 95.73,
+      "ca": 83.58,
+      "ro": 83.36,
+      "de": 74.08,
+      "nl": 82.16,
+      "pl": 82.19,
+      "sv": 87.76,
+      "mean": 85.49
+     }
+    }
+   },
+   "notes": {
+    "clips": {
+     "fr": 289,
+     "en": 394,
+     "es": 400,
+     "it": 391,
+     "pt": 386,
+     "ca": 400,
+     "ro": 387,
+     "de": 363,
+     "nl": 171,
+     "pl": 338,
+     "sv": 330
+    },
+    "lab": "lab tse/results/lang_fleurs.json, scripts tse/lang_live.rs, tse/lang_export.py, tse/scripts/lang_pod.sh, tse/lang_report.py"
    }
   }
  ]
