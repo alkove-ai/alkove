@@ -123,7 +123,7 @@ The same turns through the SDK's chain, alkove-focus-1 then Cue, as an agent inp
 | Smart Turn v3.2 as Pipecat runs it | 43.0 % | 341 ms | 2843 ms |
 <!-- TODO: the Smart Turn row re-run behind alkove-focus-1 (alkove-f0's pod) -->
 
-At the same share of turns cut off, Cue answers about 290 ms sooner than a silence alone between 24 and 37 % of turns cut off, and waits longer when it is unsure; against Smart Turn as Pipecat runs it (read once 0.2 s into each pause, else 3 s of silence), it is ahead on all three. The head hears the voice, not the words.
+Between 24 and 37 % of turns cut off, Cue answers about 290 ms sooner than a silence alone at the same share, and waits longer when it is unsure; against Smart Turn as Pipecat runs it (read once 0.2 s into each pause, else 3 s of silence), it is ahead on all three. The head hears the voice, not the words.
 
 ## Limitations
 
