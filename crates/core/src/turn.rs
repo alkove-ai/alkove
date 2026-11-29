@@ -98,6 +98,8 @@ impl FarClock {
 
 // the turns' phrase closes under this or the app's close, whichever is lower
 const TURN_CLOSE: f64 = 0.1;
+// and any frame over this or the app's opening, whichever is lower, restarts its pause
+const TURN_PAUSE: f64 = 0.6;
 
 // the user's turns on Cue's frames and phrases: a read every 0.1 s of each pause, `turnend` over the threshold past `min_pause` or at `max_pause`; speech that starts while the far end speaks may cut it
 struct Side {
@@ -106,6 +108,8 @@ struct Side {
     // whether its interruptions go to the app
     cuts: bool,
     confidence: f64,
+    // speech that opens a new turn in a phrase whose turn has ended
+    resume: f64,
     // frames of speech that confirm a phrase, as the tracker's `start_secs`
     confirm: u32,
     // the open turn's start, from its first phrase to its turnend
@@ -127,9 +131,9 @@ struct Side {
 }
 
 impl Side {
-    fn new(turn: Option<TurnParams>, interrupt: Option<InterruptParams>, speech: &SpeechParams, cuts: bool) -> Side {
+    fn new(turn: Option<TurnParams>, interrupt: Option<InterruptParams>, speech: &SpeechParams, cuts: bool, confidence: f64) -> Side {
         let confirm = js::max(1.0, (speech.start_secs / DT - 1e-9).ceil()) as u32;
-        Side { turn, interrupt, cuts, confidence: speech.confidence, confirm, start: None, open: false, resumed: None, voiced: 0.0, stopped: None, read: 1, last: (0.0, 0.0), barge: None }
+        Side { turn, interrupt, cuts, confidence, resume: speech.confidence, confirm, start: None, open: false, resumed: None, voiced: 0.0, stopped: None, read: 1, last: (0.0, 0.0), barge: None }
     }
 
     // the phrase under way was dropped (listening went off): its turn and its interruption with it
@@ -197,7 +201,9 @@ impl Side {
             self.voiced = t + DT;
             self.stopped = None;
             self.read = 1;
-            if self.start.is_none() && self.open {
+            if speech < self.resume {
+                self.resumed = None;
+            } else if self.start.is_none() && self.open {
                 let (since, n) = self.resumed.unwrap_or((t, 0));
                 self.resumed = if n + 1 >= self.confirm {
                     self.start = Some(since);
@@ -262,8 +268,8 @@ impl Turns {
     pub fn new(turn: Option<TurnParams>, interrupt: Option<InterruptParams>, speech: &SpeechParams) -> Turns {
         let stop = js::max(1.0, js::round(speech.stop_secs / DT)) as u32;
         Turns {
-            cut: Side::new(None, interrupt, speech, true),
-            eot: Side::new(turn, interrupt, speech, false),
+            cut: Side::new(None, interrupt, speech, true, speech.confidence),
+            eot: Side::new(turn, interrupt, speech, false, js::min(speech.confidence, TURN_PAUSE)),
             held: None,
             confidence: speech.confidence,
             close: js::min(speech.exit_confidence, TURN_CLOSE),
@@ -551,6 +557,22 @@ mod tests {
         run(&mut t, &mut k, 60, 0.02, 0.0, &mut out);
         assert_eq!(kinds(&out), ["interruptstart", "interruptcancel", "interruptstart", "interruptcancel", "turn", "turn", "turn", "turnend"]);
         assert_eq!(num(out.last().unwrap(), "start"), 0.0);
+    }
+
+    #[test]
+    fn speech_over_the_turns_pause_threshold_holds_the_pause_but_opens_no_turn() {
+        let mut t = turns(Some(TURN_DEFAULTS), None);
+        let (mut out, mut k) = (Vec::new(), 0);
+        run(&mut t, &mut k, 7, 0.9, QUIET, &mut out);
+        t.speech(&SpeechEvent::Start { start: 0.0 }, QUIET, &mut out);
+        run(&mut t, &mut k, 26, 0.9, QUIET, &mut out);
+        // under the app's opening, over the turns' pause threshold
+        run(&mut t, &mut k, 10, 0.65, QUIET, &mut out);
+        run(&mut t, &mut k, 20, 0.02, QUIET, &mut out);
+        run(&mut t, &mut k, 10, 0.65, QUIET, &mut out);
+        run(&mut t, &mut k, 40, 0.02, QUIET, &mut out);
+        assert_eq!(kinds(&out), ["turn", "turn", "turn", "turnend"]);
+        assert!((num(out.last().unwrap(), "end") - 43.0 * DT).abs() < 1e-9);
     }
 
     #[test]
