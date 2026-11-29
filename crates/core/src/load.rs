@@ -16,7 +16,7 @@ const STRIKES: usize = 3;
 const EASY_WINDOWS: usize = 5;
 const RETRY: u64 = 1875;
 const RETRY_MAX: u64 = 18_750;
-// a thread more that did not help: tried again soon, the output being the same bits on any count
+// a thread more that did not help: tried again soon, the output being the same bits on any count, then twice as late each time
 const THREAD_RETRY: u64 = 312;
 // a raw mic in the first 15 s, often a busy start: Focus tried again after 10 s
 const START: u64 = 937;
@@ -59,6 +59,9 @@ pub struct Load {
     trial: Option<Trial>,
     hop: u64,
     up_after: u64,
+    up_backoff: u64,
+    // the separator is off on the prediction alone, nothing heard: back as soon as the prediction says it fits
+    spared: bool,
     down_after: u64,
     retry_at: u64,
     backoff: u64,
@@ -86,6 +89,8 @@ impl Load {
             trial: None,
             hop: 0,
             up_after: 0,
+            up_backoff: THREAD_RETRY,
+            spared: false,
             down_after: 0,
             retry_at: 0,
             backoff: RETRY,
@@ -111,6 +116,7 @@ impl Load {
 
     // a cut made before anything is heard: the next wait does not grow
     fn spare(&mut self, mode: Mode) -> Option<Mode> {
+        self.spared = !mode.separator;
         self.retry_at = self.hop + self.backoff;
         self.change(mode)
     }
@@ -131,6 +137,7 @@ impl Load {
     }
 
     fn cut(&mut self, mode: Mode) -> Option<Mode> {
+        self.spared = false;
         self.retry_at = self.hop + self.backoff;
         self.backoff = (self.backoff * 2).min(RETRY_MAX);
         self.change(mode)
@@ -205,11 +212,15 @@ impl Load {
             let kept = if t.up { median <= t.median * THREAD_GAIN } else { !busy };
             if !kept {
                 if t.up {
-                    self.up_after = self.hop + THREAD_RETRY;
+                    self.up_after = self.hop + self.up_backoff;
+                    self.up_backoff = (self.up_backoff * 2).min(RETRY_MAX);
                 } else {
                     self.down_after = self.hop + RETRY;
                 }
                 return self.change(Mode { threads: t.threads, ..m });
+            }
+            if t.up {
+                self.up_backoff = THREAD_RETRY;
             }
         }
         if busy {
@@ -239,20 +250,20 @@ impl Load {
         let separator = self.auto && told;
         if separator && no_split {
             let fits = self.fits(m.threads);
-            // threads come before the separator goes, and while it waits to come back; not a count it is known not to fit on
+            // never run where it is predicted not to fit: off first, then threads tried, then back as soon as they make it fit
+            if m.separator && fits == Some(false) {
+                return self.spare(Mode { separator: false, ..m });
+            }
             let next = (m.threads * 2).min(self.max_threads);
-            if fits == Some(false) && next > m.threads && self.fits(next) != Some(false) {
+            if !m.separator && fits == Some(false) && next > m.threads && self.fits(next) != Some(false) {
                 if let Some(c) = self.up(m, median) {
                     return Some(c);
                 }
             }
-            if m.separator && fits == Some(false) {
-                return self.spare(Mode { separator: false, ..m });
+            if !m.separator && (self.spared && fits == Some(true) || self.hop >= self.retry_at && fits != Some(false)) {
+                return self.change(Mode { separator: true, ..m });
             }
             if !m.separator && self.hop >= self.retry_at {
-                if fits != Some(false) {
-                    return self.change(Mode { separator: true, ..m });
-                }
                 self.retry_at = self.hop + self.backoff;
             }
         }
@@ -398,8 +409,30 @@ mod tests {
         let mut l = Load::new(None, 4);
         let changes = run(&mut l, 3000, false, device(3.0, |t| if t > 1 { 1.4 } else { 1.0 }));
         assert_eq!(l.mode(), Mode { focus: true, separator: true, threads: 2 });
-        assert!(changes.iter().all(|m| m.separator), "{changes:?}");
         assert!(changes.len() <= 4, "{changes:?}");
+    }
+
+    #[test]
+    fn the_separator_never_runs_where_it_is_predicted_not_to_fit() {
+        // front 3 ms, no thread helps, the sample in after the first window (Galaxy A16 5G's start): the separator, 10 ms, never runs
+        let mut l = Load::new(None, 4);
+        let mut split_hops = 0;
+        for h in 0..3000 {
+            let m = l.mode();
+            let split = h > 100 && m.separator && m.focus;
+            split_hops += split as usize;
+            let ms = 3.0 * if split { 3.3 } else { 1.0 };
+            l.hop(Some(ms), split, Some(ms), true);
+        }
+        assert_eq!(split_hops, 0);
+    }
+
+    #[test]
+    fn thread_trials_that_never_help_space_out() {
+        // front 11 ms on any count (Galaxy A06): a trial at 5 s, then twice as late each time
+        let mut l = Load::new(None, 2);
+        let trials = run(&mut l, 3000, false, device(11.0, |_| 1.0)).iter().filter(|m| m.threads == 2).count();
+        assert!(trials <= 4, "{trials} trials");
     }
 
     #[test]
