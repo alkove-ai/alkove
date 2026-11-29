@@ -99,7 +99,7 @@ impl FarClock {
 // the turns' phrase closes under this or the app's close, whichever is lower
 const TURN_CLOSE: f64 = 0.1;
 // and any frame over this or the app's opening, whichever is lower, restarts its pause
-const TURN_PAUSE: f64 = 0.6;
+const TURN_PAUSE: f64 = 0.5;
 
 // the user's turns on Cue's frames and phrases: a read every 0.1 s of each pause, `turnend` over the threshold past `min_pause` or at `max_pause`; speech that starts while the far end speaks may cut it
 struct Side {
