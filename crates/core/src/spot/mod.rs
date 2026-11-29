@@ -39,6 +39,11 @@ const PAUSE_WAIT: i32 = 10;
 const PAUSE_GUARD: i64 = 7;
 const PAUSE_LEVEL: f64 = 0.7;
 const REFRACTORY_S: f64 = 1.0;
+// the tops run from 2 frames before what the speech head hears to 17 after (results/spot_gate.json)
+const GATE_LEVEL: f32 = 0.7;
+const GATE_HANG: i64 = 17;
+// the bottom's last frames, replayed through the tops turned back on: their state is then exact again
+const GATE_REPLAY: usize = 24;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Thresholds {
@@ -245,6 +250,11 @@ pub struct Spot {
     chunker: Chunker,
     chunk: Vec<f32>,
     steps: usize,
+    gate: bool,
+    on: bool,
+    last_speech: i64,
+    ring: std::collections::VecDeque<Vec<f32>>,
+    blank: Vec<f32>,
 }
 
 impl Spot {
@@ -258,29 +268,52 @@ impl Spot {
             stream_io(&top, "h", HIDDEN, "logp", CLASSES)?;
             tops.push((lang.clone(), top));
         }
-        Ok(Spot { bottom, tops, chunker: Chunker::new(CHUNK), chunk: vec![0.0; CHUNK], steps: 0 })
+        let mut blank = vec![-30.0; CLASSES];
+        blank[0] = 0.0;
+        Ok(Spot { bottom, tops, chunker: Chunker::new(CHUNK), chunk: vec![0.0; CHUNK], steps: 0, gate: true, on: false, last_speech: i64::MIN / 2, ring: Default::default(), blank })
+    }
+
+    // the tops always on, for the tests that compare the frames
+    pub fn set_gate(&mut self, on: bool) {
+        self.gate = on;
     }
 
     pub fn langs(&self) -> Vec<String> {
         self.tops.iter().map(|(l, _)| l.clone()).collect()
     }
 
-    // each frame: its step, each top's log-posteriors, the speech head once it has caught up
+    // each frame: its step, each top's log-posteriors (a certain blank while the tops sleep), the speech head once it has caught up
     pub fn push(&mut self, pcm: &[f32], mut on_frame: impl FnMut(usize, &Frames, Option<f32>)) {
         let mut at = 0;
         while let Some(c) = self.chunker.next(pcm, &mut at) {
             self.chunk.copy_from_slice(c);
             self.bottom.input_mut("audio").expect("checked").copy_from_slice(&self.chunk);
             self.bottom.run();
-            let h = self.bottom.output("h").expect("checked");
-            for (_, top) in &mut self.tops {
-                top.input_mut("h").expect("checked").copy_from_slice(h);
-                top.run();
-            }
             let s = self.steps;
             self.steps += 1;
             let speech = (s >= SPEECH_LAG_STEPS).then(|| self.bottom.output("speech").expect("checked")[0]);
-            let frames: Vec<(&str, &[f32])> = self.tops.iter().map(|(l, t)| (l.as_str(), t.output("logp").expect("checked"))).collect();
+            if speech.is_some_and(|p| p >= GATE_LEVEL) {
+                self.last_speech = (s - SPEECH_LAG_STEPS) as i64;
+            }
+            let on = !self.gate || self.last_speech >= s as i64 - LAG_STEPS - GATE_HANG;
+            let h = self.bottom.output("h").expect("checked");
+            if on {
+                for (_, top) in &mut self.tops {
+                    if !self.on {
+                        for old in &self.ring {
+                            top.input_mut("h").expect("checked").copy_from_slice(old);
+                            top.run();
+                        }
+                    }
+                    top.input_mut("h").expect("checked").copy_from_slice(h);
+                    top.run();
+                }
+            }
+            self.on = on;
+            let mut keep = if self.ring.len() == GATE_REPLAY { self.ring.pop_front().expect("full") } else { vec![0.0; HIDDEN] };
+            keep.copy_from_slice(h);
+            self.ring.push_back(keep);
+            let frames: Vec<(&str, &[f32])> = self.tops.iter().map(|(l, t)| (l.as_str(), if on { t.output("logp").expect("checked") } else { &self.blank[..] })).collect();
             on_frame(s, &frames, speech);
         }
     }
@@ -483,6 +516,32 @@ mod tests {
             ("calibrated", false.into()),
             ("chain", "raw".into()),
         ])
+    }
+
+    // ALKOVE_SPOT_DIR: alkove-spot-1.alk and alkove-spot-1-fr.alk; without it, nothing to check
+    #[test]
+    fn a_top_woken_gives_the_frames_it_would_have_given() {
+        let Ok(dir) = std::env::var("ALKOVE_SPOT_DIR") else { return };
+        let load = |f: &str| Arc::new(Model::load(&std::fs::read(format!("{dir}/{f}")).unwrap()).unwrap());
+        let mut models = SpotModels::new(&load("alkove-spot-1.alk"));
+        models.add(&load("alkove-spot-1-fr.alk")).unwrap();
+        let wav = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../packages/alkove/test/fixtures/speech.wav")).unwrap();
+        let pcm: Vec<f32> = wav[44..].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect();
+        let audio: Vec<f32> = [vec![0.0; 48000], pcm.clone(), vec![0.0; 48000], pcm].concat();
+        let run = |gate: bool| {
+            let mut spot = Spot::new(&models).unwrap();
+            spot.set_gate(gate);
+            let mut out = Vec::new();
+            spot.push(&audio, |_, f, _| out.push(f[0].1.to_vec()));
+            out
+        };
+        let (always, gated) = (run(false), run(true));
+        let blank = |x: &[f32]| x[0] == 0.0 && x[1..].iter().all(|&v| v == -30.0);
+        let on = gated.iter().filter(|x| !blank(x)).count();
+        assert!(on > 0 && on < gated.len(), "{on} of {}", gated.len());
+        for (k, (a, g)) in always.iter().zip(&gated).enumerate() {
+            assert!(blank(g) || a == g, "frame {k}");
+        }
     }
 
     #[test]
