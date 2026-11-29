@@ -11,7 +11,7 @@ pub const LAMBDA: f64 = 8.0;
 // a speech frame spent off the phrase's sounds, in the filler or a blank of the phrase, costs μ more: a short phrase no longer wins by leaving the speech it does not explain to cheap blanks
 pub const MU: f64 = 3.0;
 // the best phrase is taken when it leads the best phrase of another command by this much per frame
-pub const GAP: f64 = 0.2;
+pub const GAP: f64 = 0.25;
 const READINGS: usize = 8;
 const MAX_PHRASES: usize = 20_000;
 const NUMBERS: std::ops::RangeInclusive<u32> = 1..=99;
