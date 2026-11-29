@@ -32,7 +32,7 @@ pub const BOUNDS_MIN: f64 = -2.2;
 // a threshold after a pause often sits under −2.2: it has its own floor
 pub const BOUNDS_PAUSE_MIN: f64 = -2.9;
 // a Lex variant under this probability is not searched: on common words variants only add false alarms
-pub const VARIANT: f64 = 0.25;
+pub const VARIANT: f64 = 0.15;
 const PAUSE_WAIT: i32 = 10;
 const PAUSE_GUARD: i64 = 7;
 const PAUSE_LEVEL: f64 = 0.5;
