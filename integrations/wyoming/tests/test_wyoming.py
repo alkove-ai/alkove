@@ -20,9 +20,9 @@ from wyoming_alkove.words import Words
 MODELS = alkove.Models.load(["spot", "lex"], langs=["en", "fr"])
 
 
-async def session(words, names, pcm, port):
+async def session(words, names, pcm, port, context="pause"):
     server = AsyncTcpServer("127.0.0.1", port)
-    task = asyncio.create_task(server.run(partial(SpotHandler, MODELS, words, "pause")))
+    task = asyncio.create_task(server.run(partial(SpotHandler, MODELS, words, context)))
     await asyncio.sleep(0.2)
     events = []
     async with AsyncTcpClient("127.0.0.1", port) as c:
@@ -56,12 +56,13 @@ def test_silence_is_not_detected():
 
 
 @pytest.mark.skipif("ALKOVE_SCENE" not in os.environ, reason="ALKOVE_SCENE: a 16 kHz mono WAV saying the word")
+# anywhere, as the chip runs it: the scene's words come too soon after speech for the pause rule
 def test_scene():
     with wave.open(os.environ["ALKOVE_SCENE"]) as w:
         pcm = np.frombuffer(w.readframes(w.getnframes()), np.int16)
     words = Words(MODELS)
     words.add(os.environ.get("ALKOVE_WORD", "ok Claude"), "en")
-    _, events = asyncio.run(session(words, [words.by_name and next(iter(words.by_name))], pcm, 10432))
+    _, events = asyncio.run(session(words, [words.by_name and next(iter(words.by_name))], pcm, 10432, "anywhere"))
     found = [Detection.from_event(e) for e in events if Detection.is_type(e.type)]
     print([(d.name, d.timestamp) for d in found])
     assert len(found) == int(os.environ.get("ALKOVE_EXPECT", "3"))
