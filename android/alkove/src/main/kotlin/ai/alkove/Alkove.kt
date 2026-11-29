@@ -15,8 +15,8 @@ enum class Usage {
     AGENT,
     WAKE;
 
-    internal fun names(voiceprint: Boolean, typedWords: Boolean): List<String> =
-        (if (this == WAKE) listOf("spot") + (if (voiceprint) listOf("timbre") else emptyList()) else listOf("focus", "cue", "timbre")) + if (typedWords) listOf("lex") else emptyList()
+    internal fun names(voiceprint: Boolean, typedWords: Boolean, langs: List<String> = emptyList()): List<String> =
+        (if (this == WAKE) spotNames(langs) + (if (voiceprint) listOf("timbre") else emptyList()) else listOf("focus", "cue", "timbre")) + if (typedWords) langs.map { "lex-$it" } else emptyList()
 }
 
 // where the models come from: Alkove.configure's
@@ -98,15 +98,15 @@ object Alkove {
         )
     }
 
-    /** Downloads what a usage needs ahead of time (a settings screen): `voiceprint` adds Timbre to a wake listener's, `typedWords` Lex; models from `dir`, `assets` or `models` are only checked. */
+    /** Downloads what a usage needs ahead of time (a settings screen): `voiceprint` adds Timbre to a wake listener's, `typedWords` Lex, `langs` the words' languages (Spot's top and Lex for each); models from `dir`, `assets` or `models` are only checked. */
     @JvmStatic
-    suspend fun preload(context: Context, usage: Usage, voiceprint: Boolean = false, typedWords: Boolean = false, onProgress: ((Progress) -> Unit)? = null) {
+    suspend fun preload(context: Context, usage: Usage, voiceprint: Boolean = false, typedWords: Boolean = false, langs: List<String> = emptyList(), onProgress: ((Progress) -> Unit)? = null) {
         val app = context.applicationContext
-        withContext(Dispatchers.IO) { Models.fetchOnly(Models.remote(app, usage.names(voiceprint, typedWords)), Models.cacheDir(app), true, onProgress) }
+        withContext(Dispatchers.IO) { Models.fetchOnly(Models.remote(app, usage.names(voiceprint, typedWords, langs)), Models.cacheDir(app), true, onProgress) }
     }
 
     /** True when what a usage needs is on the device: an input can start without network. */
     @JvmStatic
     @JvmOverloads
-    fun cached(context: Context, usage: Usage, voiceprint: Boolean = false, typedWords: Boolean = false): Boolean = supported && Models.local(context.applicationContext, usage.names(voiceprint, typedWords))
+    fun cached(context: Context, usage: Usage, voiceprint: Boolean = false, typedWords: Boolean = false, langs: List<String> = emptyList()): Boolean = supported && Models.local(context.applicationContext, usage.names(voiceprint, typedWords, langs))
 }

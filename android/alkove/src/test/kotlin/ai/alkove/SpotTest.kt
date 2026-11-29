@@ -11,7 +11,7 @@ import org.junit.Test
 
 // the Spot and Lex cases of packages/alkove/test/spot-core.test.ts, drawn the same way
 class SpotTest {
-    private val models by lazy { Fixtures.load("focus", "cue", "spot", "lex") }
+    private val models by lazy { Fixtures.load("focus", "cue", "spot", "lex", langs = Lex.langs) }
     private val lex by lazy { Lex(models) }
 
     @Test
@@ -72,7 +72,7 @@ class SpotTest {
 
     private fun spot(name: String, seed: Long, context: String, opts: Map<String, Any?>) {
         val o = processOptions(opts["focus"] == true, null, 1.0, opts["cue"] as Boolean?, null, opts["normalize"] == true, opts["trace"] == true, 16000, words(), context)
-        val p = Native.processorNew(models.ptr("focus"), models.ptr("cue"), models.ptr("spot"), models.ptr("timbre"), Values.encode(o))
+        val p = Native.processorNew(models.ptr("focus"), models.ptr("cue"), models.spotPtr(), models.ptr("timbre"), Values.encode(o))
         try {
             val pcm = stream(seed, 40)
             val r = rng(seed * 7)
@@ -108,7 +108,7 @@ class SpotTest {
         val ws = words()
         val pcm = stream(15, 40)
         val args = { some: List<Word>, context: String -> Values.encode(mapOf("words" to some.map { it.value }, "context" to context)) }
-        val l = Native.listenerNew(models.ptr("spot"), args(ws, "both"))
+        val l = Native.listenerNew(models.spotPtr(), args(ws, "both"))
         try {
             val r = rng(16)
             val frames = ArrayList<Any?>()
@@ -137,7 +137,7 @@ class SpotTest {
         val parts = listOf(speech, quiet, stream(17, 6), speech, quiet, speech, quiet, speech)
         val out = ArrayList<Any?>()
         for (takes in listOf(3, 2, 9)) {
-            val e = Native.enrollerNew(models.ptr("spot"), Values.encode(mapOf("word" to typed.value, "takes" to takes, "chain" to "focus")))
+            val e = Native.enrollerNew(models.spotPtr(), Values.encode(mapOf("word" to typed.value, "takes" to takes, "chain" to "focus")))
             try {
                 for (p in parts) out.add(Values.decode(Native.enrollerPush(e, p, p.size)))
                 try {
@@ -166,11 +166,11 @@ class SpotTest {
         val outdated = runCatching { Processor(models, words = listOf(Json.stringify(w.value + ("spot" to "old")))) }.exceptionOrNull()
         assertEquals("word.outdated", (outdated as AlkoveException).code)
         assertEquals("kamij", compile("/kamij/").phonemes[0].ipa)
-        assertEquals("lang.unsupported", (runCatching { lex.phonemize("x", "de") }.exceptionOrNull() as AlkoveException).code)
+        assertEquals("lang.unsupported", (runCatching { lex.phonemize("x", "ja") }.exceptionOrNull() as AlkoveException).code)
         assertEquals("amɑ̃dmɑ̃", lex.phonemize("amendement", "fr")[0].ipa)
         assertTrue(Lex.distance("/amɑ̃dmɑ̃/", "amɑ̃dəmɑ̃") > 0)
-        assertEquals(58, Lex.inventory.size)
-        assertEquals(listOf("fr", "en", "es", "pt", "it", "ca", "ro"), Lex.langs)
+        assertEquals(65, Lex.inventory.size)
+        assertEquals(listOf("fr", "en", "es", "pt", "it", "ca", "ro", "de", "nl", "pl", "sv"), Lex.langs)
         val r = process(models, wav("speech.wav"), cue = true, words = listOf(lex.compile("amendement", "fr")))
         assertEquals(listOf("amendement"), r.wakes.map { it.word })
         Listener(models, listOf(w), context = "anywhere").use { listener ->
@@ -184,7 +184,7 @@ class SpotTest {
         assertEquals("wake.words is empty", runCatching { WakeWords(emptyList()) }.exceptionOrNull()?.message)
         assertEquals("wake.lang is needed for a typed word", runCatching { WakeWords(listOf("amendement")) }.exceptionOrNull()?.message)
         val other = lex.compile("composition", "fr")
-        assertEquals("lang.unsupported", (runCatching { WakeWords(listOf("x"), "de").check() }.exceptionOrNull() as AlkoveException).code)
+        assertEquals("lang.unsupported", (runCatching { WakeWords(listOf("x"), "ja").check() }.exceptionOrNull() as AlkoveException).code)
         assertEquals("word.outdated", (runCatching { WakeWords(listOf(Json.stringify(other.value + ("spot" to "old")))).check() }.exceptionOrNull() as AlkoveException).code)
         val w = WakeWords(listOf("amendement", other.toJson()), "fr", "anywhere")
         val words = w.compiled(lex)
@@ -192,9 +192,9 @@ class SpotTest {
         val opts = agentPipelineOptions(AgentOptions(wake = w), null, mapOf("format" to "f32", "rate" to 16000, "chunkMs" to 32, "audio" to false, "utterance" to false))
         assertEquals(true, opts["wake"])
         assertEquals(false, agentPipelineOptions(AgentOptions(), null, emptyMap())["wake"])
-        val p = Native.pipelineNew(models.ptr("focus"), models.ptr("cue"), models.ptr("spot"), models.ptr("timbre"), Values.encode(opts))
+        val p = Native.pipelineNew(models.ptr("focus"), models.ptr("cue"), models.spotPtr(), models.ptr("timbre"), Values.encode(opts))
         try {
-            Native.pipelineSpot(p, models.ptr("spot"))
+            Native.pipelineSpot(p, models.spotPtr())
             Native.pipelineSet(p, Values.encode(mapOf("words" to words.map { it.value }, "context" to w.context)))
             val pcm = FloatArray(16000) + wav("speech.wav") + wav("enroll.wav")
             val hop = FloatArray(256)

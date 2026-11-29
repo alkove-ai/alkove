@@ -158,7 +158,8 @@ class Processor @JvmOverloads constructor(
         val opts = processOptions(focus, print, strength, cue, speech, normalize, trace, rate, words, context, sample)
         check(models, opts)
         val o = Values.encode(opts)
-        handle = models.pinned { Handle(Native.processorNew(models.ptr("focus"), models.ptr("cue"), models.ptr("spot"), models.ptr("timbre"), o), Native::processorFree) }
+        val spot = models.spotPtr()
+        handle = models.pinned { Handle(Native.processorNew(models.ptr("focus"), models.ptr("cue"), spot, models.ptr("timbre"), o), Native::processorFree) }
     }
 
     /** Float samples at the rate given, any length. */
@@ -204,7 +205,8 @@ internal fun processWith(models: Models, pcm: FloatArray, rate: Int, opts: Map<S
     check(models, opts)
     val x = if (rate != Alkove.RATE) resample(pcm, rate, Alkove.RATE) else pcm
     val o = Values.encode(opts)
-    return partOf(models.pinned { Native.process(models.ptr("focus"), models.ptr("cue"), models.ptr("spot"), models.ptr("timbre"), x, x.size, o) })
+    val spot = models.spotPtr()
+    return partOf(models.pinned { Native.process(models.ptr("focus"), models.ptr("cue"), spot, models.ptr("timbre"), x, x.size, o) })
 }
 
 private fun chainOptions(gate: Boolean, normalize: Boolean, strength: Double, print: Voiceprint?, sample: FloatArray?, speech: SpeechParams?, sleep: Boolean, near: Boolean) =

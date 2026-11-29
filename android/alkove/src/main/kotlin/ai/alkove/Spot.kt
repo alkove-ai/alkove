@@ -63,13 +63,14 @@ internal fun checkLangs(langs: List<String>) {
     for (l in langs) if (l !in Lex.langs) throw AlkoveException("lang.unsupported", "No $l: ${Lex.langs.joinToString()} only.")
 }
 
-/** Text to phonemes in fr, en, es, pt, it, ca, ro: Lex's beam search, word by word. */
+/** Text to phonemes in fr, en, es, pt, it, ca, ro, de, nl, pl, sv: Lex's beam search, word by word, in the languages loaded. */
 class Lex(models: Models) : AutoCloseable {
     private val handle: Handle
 
     init {
-        models.need("lex")
-        handle = models.pinned { Handle(Native.lexNew(models.ptr("lex")), Native::lexFree) }
+        val names = models.lexNames
+        require(names.isNotEmpty()) { "lex not loaded: Models.load(listOf(\"lex\"), langs = listOf(...))" }
+        handle = models.pinned { Handle(Native.lexNew(models.ptr(names[0])), Native::lexFree).also { h -> names.drop(1).forEach { Native.lexAdd(h.value, models.ptr(it)) } } }
     }
 
     internal val ptr: Long
@@ -113,6 +114,13 @@ class Lex(models: Models) : AutoCloseable {
 
 /** A typed word in one or more languages (needs `lex`), or phonemes between slashes like "/kamij/" (does not). */
 @JvmOverloads
+// the languages whose Spot tops search these words, as the core picks them: each variant's language, else its word's first
+internal fun searchLangs(words: List<Map<String, Any?>>): List<String> =
+    words.flatMap { w -> (w["phonemes"] as? List<*>).orEmpty().mapNotNull { v -> ((v as? Map<*, *>)?.get("lang") as? String)?.ifEmpty { null } ?: ((w["lang"] as? List<*>)?.firstOrNull() as? String) } }.distinct()
+
+// Spot's bottom and these languages' tops; the bottom alone when no language is known (the core then says which top is missing)
+internal fun spotNames(langs: List<String>): List<String> = listOf("spot") + langs.map { "spot-$it" }
+
 fun compile(text: String, lang: List<String> = emptyList(), lex: Lex? = null): Word {
     checkLangs(lang)
     val args = Values.encode(mapOf("text" to text, "lang" to lang))
@@ -157,7 +165,8 @@ class Listener @JvmOverloads constructor(models: Models, words: List<Any>, conte
     init {
         models.need("spot")
         val a = args(words, context)
-        handle = models.pinned { Handle(Native.listenerNew(models.ptr("spot"), a), Native::listenerFree) }
+        val spot = models.spotPtr()
+        handle = models.pinned { Handle(Native.listenerNew(spot, a), Native::listenerFree) }
     }
 
     private fun args(words: List<Any>, context: String): ByteArray {
@@ -207,7 +216,8 @@ class Enroller @JvmOverloads constructor(models: Models, word: Any, takes: Int =
     init {
         models.need("spot")
         val a = Values.encode(mapOf("word" to Word.of(word).value, "takes" to takes, "chain" to chain))
-        handle = models.pinned { Handle(Native.enrollerNew(models.ptr("spot"), a), Native::enrollerFree) }
+        val spot = models.spotPtr()
+        handle = models.pinned { Handle(Native.enrollerNew(spot, a), Native::enrollerFree) }
     }
 
     /** True once `takes` takes with the word were heard. */

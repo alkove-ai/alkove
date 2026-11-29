@@ -35,6 +35,21 @@ class Models internal constructor(private val loaded: Map<String, Model>, privat
 
     internal fun ptr(name: String): Long = loaded[name]?.ptr ?: 0L
 
+    private var spotHandle: Handle? = null
+
+    // Spot's bottom with every top loaded, built once: the core runs only the tops its words use; 0 without the bottom
+    @Synchronized
+    internal fun spotPtr(): Long {
+        val bottom = loaded["spot"] ?: return 0L
+        val h = spotHandle ?: pinned { Handle(Native.spotNew(bottom.ptr), Native::spotFree).also { s -> loaded.filterKeys { it.startsWith("spot-") }.values.forEach { Native.spotAdd(s.value, it.ptr) } } }
+        spotHandle = h
+        return h.value
+    }
+
+    // a Lex per language loaded, `lex-<lang>`
+    internal val lexNames: List<String>
+        get() = loaded.keys.filter { it.startsWith("lex-") }
+
     internal fun model(name: String): Model = loaded.getValue(name)
 
     // the models held, by name for one order everywhere, while a native object takes its own reference: neither close() nor the collector frees them meanwhile
@@ -49,6 +64,7 @@ class Models internal constructor(private val loaded: Map<String, Model>, privat
 
     /** Frees the models; streams already built on them keep theirs. A shared set (`Alkove.models`) stays loaded. */
     override fun close() {
+        synchronized(this) { spotHandle?.close() }
         if (owned) loaded.values.forEach(Model::close)
     }
 
@@ -65,6 +81,14 @@ class Models internal constructor(private val loaded: Map<String, Model>, privat
 
         // Focus takes its user's voice through Timbre: loaded with it
         internal fun withTimbre(names: Collection<String>): List<String> = names.distinct().let { if ("focus" in it && "timbre" !in it) it + "timbre" else it }
+
+        /** `spot` as Spot's bottom and a top per language, `lex` as a Lex per language; other names as they are. */
+        @JvmStatic
+        fun expand(names: Collection<String>, langs: Collection<String>): List<String> {
+            for (n in names) require(n !in listOf("spot", "lex") || langs.isNotEmpty()) { "$n needs langs: the languages of the words, among ${Lex.langs.joinToString()}" }
+            checkLangs(langs.toList())
+            return names.flatMap { n -> if (n == "spot" || n == "lex") (if (n == "spot") listOf("spot") else emptyList()) + langs.map { "$n-$it" } else listOf(n) }.distinct()
+        }
 
         private fun spec(name: String): Map<String, Any?> =
             MANIFEST["models"].obj()[name]?.obj() ?: throw IllegalArgumentException("no model named \"$name\": ${NAMES.joinToString()}")
@@ -160,12 +184,13 @@ class Models internal constructor(private val loaded: Map<String, Model>, privat
         @JvmOverloads
         fun load(
             names: Collection<String>,
+            langs: Collection<String> = emptyList(),
             cache: File? = null,
             dir: File? = null,
             files: Map<String, Any> = emptyMap(),
             download: Boolean = true,
             onProgress: ((Progress) -> Unit)? = null,
-        ): Models = loadOnly(withTimbre(names), cache, dir, files, download, onProgress)
+        ): Models = loadOnly(withTimbre(expand(names, langs)), cache, dir, files, download, onProgress)
 
         // these models and no other: Alkove.models loads and shares each one apart
         internal fun loadOnly(names: Collection<String>, cache: File?, dir: File?, files: Map<String, Any>, download: Boolean, onProgress: ((Progress) -> Unit)?): Models {
