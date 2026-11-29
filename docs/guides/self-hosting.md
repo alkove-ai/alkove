@@ -59,7 +59,7 @@ Focus loads Timbre with it: a folder for a call or an agent holds both, `alkove-
 Each model prints its name, size and `sha256 ok`. Any error (network, hash, unknown model name) exits with code 1.
 
 :::caution
-The worker and the worklet talk to the main bundle of the same version. Run the CLI again every time you upgrade `alkove`, and deploy the new folder with the new bundle. A good habit is one folder per version, for example `public/alkove/0.5.0/`: you can then cache the files forever.
+The worker and the worklet talk to the main bundle of the same version. Run the CLI again every time you upgrade `alkove`, and deploy the new folder with the new bundle. A good habit is one folder per version, for example `public/alkove/0.6.0/`: you can then cache the files forever.
 :::
 
 ## Configuration

@@ -7,7 +7,7 @@ sidebar:
 
 ```swift
 // Package.swift, or File > Add Package Dependencies in Xcode
-.package(url: "https://github.com/alkove-ai/alkove.git", from: "0.5.0")
+.package(url: "https://github.com/alkove-ai/alkove.git", from: "0.6.0")
 // the target
 .product(name: "Alkove", package: "alkove")
 ```
@@ -135,7 +135,7 @@ let s = try Processor(models: models, voiceprint: userAlone)   // or a few secon
 ## In a LiveKit room
 
 ```swift
-.package(url: "https://github.com/alkove-ai/alkove-livekit-swift.git", from: "0.5.0")
+.package(url: "https://github.com/alkove-ai/alkove-livekit-swift.git", from: "0.6.0")
 .product(name: "AlkoveLiveKit", package: "alkove-livekit-swift")
 ```
 
