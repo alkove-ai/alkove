@@ -211,6 +211,128 @@
    }
   },
   {
+   "id": "typed-words-esp32",
+   "data": [
+    {
+     "name": "MOCKS",
+     "license": "CC-BY-4.0 / MPL-2.0"
+    },
+    {
+     "name": "Common Voice test sets",
+     "license": "CC0-1.0"
+    }
+   ],
+   "protocol": "The typed-words bench, same words, pronunciations, clips and thresholds rule, on the ESP32-S3 build of each language's Spot (alkove-esphome 0.2.0's bundle: alkove-spot-1's weights in one file per language, int8 and 4 bits as the chip computes them), its posteriors from alkove-spot-mcu's reference, which gives the board's outputs to the bit. recall_sdk: the typed-words rows. Romanian and Swedish left out, as there.",
+   "metrics": {
+    "recall": "recall of the word, %, keyed by false alarms per hour",
+    "recall_sdk": "the same in the SDK (typed-words)"
+   },
+   "files": {
+    "spot-fr.mcu": {
+     "bytes": 2050920,
+     "sha256": "30bd629d6591a38154b0e87bfcc3235db11320bcb4f311279a4f782f431f5b9a"
+    },
+    "spot-en.mcu": {
+     "bytes": 2050920,
+     "sha256": "b96fed1b1b801dc042ded9c62e243ec660eb6f28e2e9b5c98b4c140871008f2a"
+    },
+    "spot-es.mcu": {
+     "bytes": 2050920,
+     "sha256": "4eb1b52ed4cbef44a511be06b002034cd56a9a93c69fa7bbff87872f36c6bf9c"
+    },
+    "spot-pt.mcu": {
+     "bytes": 2050920,
+     "sha256": "87854dc804f0adaeac517c18de2eb30fcdb5e1ce07a6e44283d18bf2264ad17c"
+    },
+    "spot-it.mcu": {
+     "bytes": 2050920,
+     "sha256": "e430da5d8b58697203d9bb76c35f55c1b3ca38f19afaeface64ef8e162d591e6"
+    },
+    "spot-ca.mcu": {
+     "bytes": 2050920,
+     "sha256": "a8dee8ab18cf01a5aa9cd8a0f96cfa672277c95b4f4f5ac0a170e3640bcf6dd7"
+    },
+    "spot-ro.mcu": {
+     "bytes": 2050920,
+     "sha256": "643f6bc2c09b4cb3213d79dbeee536d45e4c47488c375ff725c7cc366e2e153e"
+    },
+    "spot-de.mcu": {
+     "bytes": 2050920,
+     "sha256": "584288a8f528253e85a42b1532f10030950f7e9d67aee702babe2858017a6523"
+    },
+    "spot-nl.mcu": {
+     "bytes": 2050920,
+     "sha256": "fe6cf0833099375a67deda78e8404935c2c7ffd17856ed7194d3c961400f50a4"
+    },
+    "spot-pl.mcu": {
+     "bytes": 2050920,
+     "sha256": "beecaad23667bb95dbee419d9176b6679b936159262eddceda04b1c341c722e4"
+    },
+    "spot-sv.mcu": {
+     "bytes": 2050920,
+     "sha256": "8d0cb276dc24c4ae16a3f77582fb07787d1d3e4265bc127ef0dac999af45dee7"
+    },
+    "libalkove_spot_esp.a": {
+     "bytes": 15539906,
+     "sha256": "a33815ecc67e54ebfb05f9a417d3341ae7660151d153351d0ac8ac22dc895113"
+    }
+   },
+   "results": {
+    "recall": {
+     "1.0": {
+      "fr": 90.1,
+      "en": 74.7,
+      "es": 72.8,
+      "it": 85.7,
+      "ca": 95.0,
+      "pt": 86.1,
+      "de": 79.5,
+      "nl": 81.9,
+      "pl": 93.1,
+      "mean": 84.3
+     },
+     "0.5": {
+      "fr": 87.0,
+      "en": 71.1,
+      "es": 65.0,
+      "it": 81.9,
+      "ca": 91.5,
+      "pt": 76.5,
+      "de": 75.1,
+      "nl": 71.1,
+      "pl": 90.0,
+      "mean": 78.8
+     }
+    },
+    "recall_sdk": {
+     "1.0": {
+      "fr": 91.1,
+      "en": 75.7,
+      "es": 73.7,
+      "it": 87.6,
+      "ca": 93.8,
+      "pt": 86.6,
+      "de": 79.3,
+      "nl": 81.6,
+      "pl": 92.9,
+      "mean": 84.7
+     },
+     "0.5": {
+      "fr": 88.2,
+      "en": 70.8,
+      "es": 66.3,
+      "it": 84.8,
+      "ca": 91.2,
+      "pt": 75.3,
+      "de": 74.5,
+      "nl": 70.3,
+      "pl": 90.1,
+      "mean": 79.0
+     }
+    }
+   }
+  },
+  {
    "id": "speed-native",
    "data": [],
    "protocol": "crates/core/examples/spot_speed.rs: the SDK's Spot (Cue's speech plan, the bottom and the French top, the top cut while the speech head hears nobody) on packages/alkove/test/fixtures/speech.wav between 3 s silences, one thread pinned to the fastest core on the phone, release build of alkove-next 2441ea5, median. On the Mac (Apple M1 Max), one thread unpinned, counted only when alkove-cue-1-preview gave back its published 90 \u00b5s before and after (90.9 / 90.1). Measured 2026-11-29.",

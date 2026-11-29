@@ -96,7 +96,7 @@ The same frames decode [voice commands](/docs/guides/commands/): the phrases an 
 
 In the SDK, the tops only run while the speech head hears someone, and for half a second after: in silence and in noise without speech, only the bottom runs.
 
-On the ESP32-S3, the [ESPHome component](https://github.com/alkove-ai/alkove/tree/main/integrations/esphome) runs one language per device, in any of the 11: the language's Spot in one file, the same weights as the files above, its outputs the same as the reference's to the bit.
+On the ESP32-S3, the [ESPHome component](https://github.com/alkove-ai/alkove/tree/main/integrations/esphome) runs one language per device, in any of the 11: the language's Spot in one file, the same weights as the files above, its outputs the same as the reference's to the bit. Recall on the chip: 84.3 % at 1 false alarm per hour on average over 9 languages, against 84.7 % in the SDK (from 1.9 points under to 1.1 above depending on the language; [`bench/results/spot.json`](https://github.com/alkove-ai/alkove/blob/main/bench/results/spot.json), `typed-words-esp32`).
 
 ## Benchmarks
 
