@@ -12,7 +12,7 @@ fn main() {
     unsafe {
         let s = alk_spot_new(model.as_ptr(), model.len(), 8);
         assert!(!s.is_null());
-        alk_spot_set_speech(s, 0.5, 0.1, 0.2, stop);
+        alk_spot_set_speech(s, 0.7, 0.4, 0.2, stop);
         let mut wake = [AlkWake::default(); 4];
         let mut out = [AlkSpeech::default(); 8];
         for block in pcm.chunks(512) {
