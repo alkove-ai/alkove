@@ -213,24 +213,24 @@
      "cite": "Carletta et al., 2005"
     }
    ],
-   "protocol": "VoxLock's protocol, same draws: 134 windows of the wearer's headset while others talk. Transcribed with Whisper large-v3 turbo. Print given: another turn of the wearer, up to 8 s.",
+   "protocol": "VoxLock's protocol, same draws: 134 windows of the wearer's headset while others talk. Transcribed with Whisper large-v3 turbo. Print given: another turn of the wearer, up to 8 s. The raw and alkove-focus-1 rows: the same Whisper weights on CUDA (openai-whisper, 2026-11-29); the other rows: MLX Whisper, which gives the raw headset 20.8 %.",
    "metrics": {
     "wer": "word error rate on the wearer's words, %",
     "leak_wpm": "words of the other voices that get through, per minute"
    },
    "results": {
     "raw": {
-     "wer": 20.8,
+     "wer": 20.91,
      "leak_wpm": 16.98,
      "windows": 134
     },
     "alkove-focus-1": {
-     "wer": 16.17,
-     "leak_wpm": 2.39,
+     "wer": 17.73,
+     "leak_wpm": 3.58,
      "windows": 134
     },
     "alkove-focus-1, print given": {
-     "wer": 16.83,
+     "wer": 16.38,
      "leak_wpm": 2.26,
      "windows": 134
     },
@@ -295,7 +295,7 @@
      "cite": "Valentini-Botinhao, C. (2017). Noisy speech database for training speech enhancement algorithms and TTS models. University of Edinburgh, CSTR. https://doi.org/10.7488/ds/2117"
     }
    ],
-   "protocol": "824 test clips, no print given, VoxLock enrolled on the noisy clip. DNSMOS (Reddy et al., ICASSP 2021 and 2022); WER: Whisper large-v3 turbo.",
+   "protocol": "824 test clips, no print given, VoxLock enrolled on the noisy clip. DNSMOS (Reddy et al., ICASSP 2021 and 2022); WER: Whisper large-v3 turbo. The raw and alkove-focus-1 rows: the same Whisper weights on CUDA (openai-whisper, 2026-11-29); the other rows: MLX Whisper, which gives the raw clips 2.72 %.",
    "metrics": {
     "stoi": "STOI",
     "sisdr": "SI-SDR, dB",
@@ -311,16 +311,16 @@
      "ovr": 2.697,
      "p808": 3.054,
      "bak": 3.126,
-     "wer": 2.72,
+     "wer": 2.75,
      "n": 824
     },
     "alkove-focus-1": {
-     "stoi": 0.892,
-     "sisdr": 13.258,
-     "ovr": 3.07,
-     "p808": 3.423,
-     "bak": 4.108,
-     "wer": 5.62,
+     "stoi": 0.893,
+     "sisdr": 13.448,
+     "ovr": 3.073,
+     "p808": 3.427,
+     "bak": 4.11,
+     "wer": 5.0,
      "n": 824
     },
     "GTCRN": {
@@ -409,10 +409,10 @@
      "n": 600
     },
     "alkove-focus-1": {
-     "p808": 3.312,
-     "bak": 3.92,
-     "sig": 2.98,
-     "ovr": 2.695,
+     "p808": 3.342,
+     "bak": 3.966,
+     "sig": 2.976,
+     "ovr": 2.706,
      "n": 600
     },
     "GTCRN": {

@@ -114,17 +114,17 @@ Measured with the published file. The model card gives the full tables, with ope
 
 | Test | alkove-focus-1 | Reference |
 |---|---|---|
-| Another voice in the room, Common Voice test sets, 11 languages: SI-SDR of the target, with a print | 10.6 dB (no print: 3.2) | raw microphone 3.1 dB |
-| Same scenes: level of the other voice speaking alone, with a print | −33.5 dB (no print: −1.2) | raw 0 dB |
+| Another voice in the room, Common Voice test sets, 11 languages: SI-SDR of the target, with a print | 10.6 dB (no print given: TODO) | raw microphone 3.1 dB |
+| Same scenes: level of the other voice speaking alone, with a print | −33.5 dB (no print given: TODO) | raw 0 dB |
 | Same with DEMAND noise at 10 dB: SI-SDR, with a print | 8.9 dB | raw 2.2 dB |
-| AMI meetings, headset microphone (Whisper large-v3 turbo): word error rate, with a print | 16.8 % (no print: 16.2 %) | raw headset 20.8 % |
+| AMI meetings, headset microphone (Whisper large-v3 turbo): word error rate, with a print | 16.4 % (no print given: 17.7 %) | raw headset 20.9 % |
 | AMI: words of other voices that get through, per minute, with a print | 2.3 | raw headset 17.0 |
-| DNS Challenge 3 blind, real recordings: DNSMOS P.808, overall | 3.31, 2.70 | noisy input: 2.96, 2.33 |
+| DNS Challenge 3 blind, real recordings: DNSMOS P.808, overall | 3.34, 2.71 | noisy input: 2.96, 2.33 |
 
 ## Limitations
 
 - 16 kHz only, one target voice: on a microphone shared by several people, such as a meeting table, Focus keeps one of them.
-- Without a print, other voices go through: only noise and music are removed.
+- Until a print is given or learned, other voices go through: only noise and music are removed. On a short recording, about 10 s, the print `process()` learns from it can be too weak and cut some of the user's words.
 - A learned print comes from the first voice heard, unless a voice at least 6 dB louder takes it over in the first 20 s: a TV or a loudspeaker that talks before the user, as loud as them, can become it. A stored `voiceprint` or a wake word settles it.
 - With a print, a voice in the same register as the user's, speaking while the user is silent, is turned down rather than removed.
 - From far, without a wake word, Focus hands the raw microphone over once it has heard the user for a few seconds: before that, and once the raw microphone passes, it does not clean the far voice.
