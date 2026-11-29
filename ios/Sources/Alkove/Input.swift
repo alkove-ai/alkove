@@ -176,9 +176,18 @@ public class AlkoveInput: @unchecked Sendable {
     // the words asked for and the models Spot's handle comes from, applied once both and the pipeline are there
     private var spotWords: Value?
     private var spotSet: Models?
+    // the app's commands, compiled per language
+    private var spotCommands: [Value] = []
 
     // the languages of the words Spot searches, whose tops it loads
-    func spotLangs() -> [String] { searchLangs(lock { spotWords }?["words"]?.arr ?? []) }
+    func spotLangs() -> [String] { unique(searchLangs(lock { spotWords }?["words"]?.arr ?? []) + commandLangs()) }
+
+    func commandLangs() -> [String] { lock { spotCommands }.compactMap { $0["lang"]?.str } }
+
+    private func unique(_ xs: [String]) -> [String] {
+        var seen = Set<String>()
+        return xs.filter { seen.insert($0).inserted }
+    }
 
     private func withSpot(_ names: [String]) -> [String] { names.flatMap { $0 == "spot" ? spotNames(spotLangs()) : [$0] } }
 
@@ -282,7 +291,7 @@ public class AlkoveInput: @unchecked Sendable {
                 voiced(try Timbre(models: try await Alkove.models(["timbre"])).embed(r), r)
                 lock { recording = nil }
             }
-            let wantSpot = lock { spotWords } != nil
+            let wantSpot = lock { spotWords != nil || !spotCommands.isEmpty }
             let m = try await Alkove.models(withSpot(models() + (wantSpot ? ["spot"] : [])))
             if m.contains("spot") { lock { spotSet = m } }
             await startLearning()
@@ -820,11 +829,13 @@ public class AlkoveInput: @unchecked Sendable {
 
     // on the capture thread
     private func applyWords() {
-        guard let words = lock({ spotWords }), let p = pipe, let s = lock({ spotSet }) else { return }
+        let (words, cmds) = lock { (spotWords, spotCommands) }
+        guard words != nil || !cmds.isEmpty, let p = pipe, let s = lock({ spotSet }) else { return }
         do {
             let spot = try s.spotPtr()
             try Native.call { alk_pipeline_spot(p, spot, $0) }
-            set(words)
+            if let words { set(words) }
+            set(.obj([("commands", .arr(cmds))]))
         } catch {
             failed("words", error)
         }
@@ -837,14 +848,24 @@ public class AlkoveInput: @unchecked Sendable {
 
     func listenFor(_ words: [Word], _ context: String) {
         startWords(words, context)
+        loadSpot(unique(searchLangs(words.map(\.value)) + commandLangs()))
+    }
+
+    /// Commands compiled by `commands(_:langs:lex:)`: each utterance that says one gives a `.command`, and with two languages loaded each utterance gives its `.language`; nil for none.
+    public func setCommands(_ commands: [Value]?) {
+        lock { spotCommands = commands ?? [] }
+        loadSpot(spotLangs())
+    }
+
+    private func loadSpot(_ langs: [String]) {
         Task { [weak self] in
             guard let self else { return }
             do {
-                let m = try await Alkove.models(spotNames(searchLangs(words.map(\.value))))
+                let m = try await Alkove.models(spotNames(langs))
                 self.lock { self.spotSet = m }
                 self.command { [self] in self.applyWords() }
             } catch {
-                self.diag("models.failed", "warn", [("message", "Spot not loaded: no words."), ("error", .str("\(error)"))])
+                self.diag("models.failed", "warn", [("message", "Spot not loaded: no words or commands."), ("error", .str("\(error)"))])
             }
         }
     }
@@ -1056,7 +1077,7 @@ public final class WakeListener: AlkoveInput, @unchecked Sendable {
 
     override func models() -> [String] { ["spot"] }
 
-    override func spotLangs() -> [String] { searchLangs(words.map(\.value)) }
+    override func spotLangs() -> [String] { searchLangs(words.map(\.value)) + commandLangs().filter { !searchLangs(words.map(\.value)).contains($0) } }
     override func spots() -> Bool { true }
     override func wantsBackground() -> Bool { opts.voiceprint != nil }
     override func reference() -> Voiceprint? { mine { voice } }

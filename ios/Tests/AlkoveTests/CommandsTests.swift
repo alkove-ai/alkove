@@ -34,6 +34,18 @@ final class CommandsTests: XCTestCase {
         XCTAssertEqual(timer[5]["slots"]?.arr[0]["number"]?.num, 6)
     }
 
+    func testTheInputsEventsOfCommandsAndLanguages() throws {
+        let v = Value.obj([("type", .str("command")), ("id", .str("timer")), ("phrase", .str("mets un minuteur de 6 minutes")), ("slots", .obj([("number", .num(6))])), ("score", .num(-1.1)), ("gap", .num(0.4)), ("lang", .str("fr")), ("start", .num(1)), ("end", .num(3.5))])
+        guard case let .command(c)? = eventOf(v) else { return XCTFail("a command") }
+        XCTAssertEqual([c.id, c.phrase, c.lang], ["timer", "mets un minuteur de 6 minutes", "fr"])
+        XCTAssertEqual(c.slots["number"]?.num, 6)
+        XCTAssertEqual([c.gap, c.start, c.end], [0.4, 1, 3.5])
+        guard case let .language(l)? = eventOf(.obj([("type", .str("language")), ("lang", .str("fr")), ("p", .num(0.98)), ("start", .num(1)), ("end", .num(3.5))])) else { return XCTFail("a language") }
+        XCTAssertEqual(l, LanguageEvent(lang: "fr", p: 0.98, start: 1, end: 3.5))
+        XCTAssertEqual(spotNames(["fr"]), ["spot", "spot-fr"])
+        XCTAssertEqual(spotNames(["fr", "en"]), ["spot", "spot-fr", "spot-en", "spot-lang"])
+    }
+
     func testAnUtteranceGivesItsLanguageAndItsCommand() throws {
         let (m, lex) = try models()
         let l = try Listener(models: m, words: [], commands: try lex.commands(spec, langs: ["fr"]))
