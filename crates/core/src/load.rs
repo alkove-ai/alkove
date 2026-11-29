@@ -18,6 +18,13 @@ const RETRY: u64 = 1875;
 const RETRY_MAX: u64 = 18_750;
 // a thread more that did not help: tried again soon, the output being the same bits on any count
 const THREAD_RETRY: u64 = 312;
+// a raw mic in the first 15 s, often a busy start: Focus tried again after 10 s
+const START: u64 = 937;
+const FIRST_RETRY: u64 = 625;
+// the raw step this much faster than when Focus was cut: the device sped up (app in front, screen on), Focus tried again at once
+const FASTER: f64 = 0.5;
+// Focus alone over the whole step this many cuts in a row: no more timed tries, only when the device speeds up
+const HOPELESS: usize = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Mode {
@@ -55,6 +62,9 @@ pub struct Load {
     down_after: u64,
     retry_at: u64,
     backoff: u64,
+    // the raw step's median when Focus was cut, and the cuts in a row where Focus alone took more than the step
+    raw_base: Option<f64>,
+    hopeless: usize,
 }
 
 impl Load {
@@ -79,6 +89,8 @@ impl Load {
             down_after: 0,
             retry_at: 0,
             backoff: RETRY,
+            raw_base: None,
+            hopeless: 0,
         }
     }
 
@@ -124,12 +136,48 @@ impl Load {
         self.change(mode)
     }
 
-    // `told`: this Focus has a separator; `focus`: Focus's own ms in the hop, None where nothing times it (wasm), and then no prediction
+    // Focus whole cut: the raw mic, tried again after the wait or as soon as the device speeds up
+    fn raw(&mut self, m: Mode, median: f64) -> Option<Mode> {
+        self.hopeless = if median > HOP_MS { self.hopeless + 1 } else { 0 };
+        self.raw_base = None;
+        let first = self.backoff == RETRY && self.hop < START;
+        let c = if first { self.spare(Mode { focus: false, separator: false, ..m }) } else { self.cut(Mode { focus: false, separator: false, ..m }) };
+        if first {
+            self.retry_at = self.hop + FIRST_RETRY;
+        }
+        if self.hopeless >= HOPELESS {
+            self.retry_at = u64::MAX;
+        }
+        c
+    }
+
+    // `ms`: the step's milliseconds, None asleep or where nothing times it; `told`: this Focus has a separator; `focus`: Focus's own ms in the hop, None where nothing times it (wasm), and then no prediction
     pub fn hop(&mut self, ms: Option<f64>, split: bool, focus: Option<f64>, told: bool) -> Option<Mode> {
         self.hop += 1;
         let m = self.mode;
         if !m.focus {
-            return if self.hop >= self.retry_at { self.change(Mode { focus: true, ..m }) } else { None };
+            if self.hop >= self.retry_at {
+                return self.change(Mode { focus: true, ..m });
+            }
+            let ms = ms?;
+            if self.skip > 0 {
+                self.skip -= 1;
+                return None;
+            }
+            self.window.push(ms);
+            if self.window.len() < WINDOW {
+                return None;
+            }
+            let median = middle(&mut self.window);
+            match self.raw_base {
+                Some(b) if median < FASTER * b => {
+                    self.retry_at = self.hop;
+                    return self.change(Mode { focus: true, ..m });
+                }
+                Some(_) => {}
+                None => self.raw_base = Some(median),
+            }
+            return None;
         }
         let ms = ms?;
         if self.skip > 0 {
@@ -182,11 +230,12 @@ impl Load {
                 return self.cut(Mode { separator: false, ..m });
             }
             if no_split && median > RAW * HOP_MS && self.cut_focus {
-                return self.cut(Mode { focus: false, separator: false, ..m });
+                return self.raw(m, median);
             }
             return None;
         }
         self.strikes = 0;
+        self.hopeless = 0;
         let separator = self.auto && told;
         if separator && no_split {
             let fits = self.fits(m.threads);
@@ -335,10 +384,11 @@ mod tests {
 
     #[test]
     fn the_raw_mic_takes_the_separator_with_it_and_focus_comes_back_alone() {
+        // Focus alone 14 ms a step: over its share, not over the whole step, so it is tried again
         let mut l = Load::new(None, 1);
-        run(&mut l, 1000, false, device(18.0, |_| 1.0));
+        run(&mut l, 400, false, device(14.0, |_| 1.0));
         assert_eq!(l.mode(), Mode { focus: false, separator: false, threads: 1 });
-        let back = run(&mut l, RETRY as usize + 10, true, device(18.0, |_| 1.0));
+        let back = run(&mut l, RETRY as usize + 10, true, device(14.0, |_| 1.0));
         assert_eq!(back[0], Mode { focus: true, separator: false, threads: 1 });
     }
 
@@ -366,6 +416,45 @@ mod tests {
             }
         });
         assert_eq!(l.mode().threads, 2);
+    }
+
+    // hops with Focus at `focus` ms a step, or the raw step at `raw` ms while Focus is cut; the modes it went through
+    fn timed(l: &mut Load, hops: usize, focus: f64, raw: f64) -> Vec<Mode> {
+        (0..hops).filter_map(|_| {
+            let m = l.mode();
+            let ms = if m.focus { focus } else { raw };
+            l.hop(Some(ms), false, m.focus.then_some(ms), true)
+        }).collect()
+    }
+
+    #[test]
+    fn a_busy_start_gets_focus_back_after_10_s() {
+        let mut l = Load::new(None, 1);
+        let cut = timed(&mut l, 400, 18.0, 8.0);
+        assert!(!l.mode().focus, "{cut:?}");
+        let back = timed(&mut l, 700, 5.0, 8.0);
+        assert!(back.iter().any(|m| m.focus), "Focus back within 10 s and a bit: {back:?}");
+    }
+
+    #[test]
+    fn a_device_that_speeds_up_on_the_raw_mic_gets_focus_back_at_once() {
+        // cut at the second window, the raw step measured at 8 ms, then 3: back well before any timed try
+        let mut l = Load::new(None, 1);
+        timed(&mut l, 300, 18.0, 8.0);
+        assert!(!l.mode().focus);
+        let back = timed(&mut l, 200, 5.0, 3.0);
+        assert!(back.iter().any(|m| m.focus), "{back:?}");
+    }
+
+    #[test]
+    fn a_hopeless_device_stops_trying_on_a_timer() {
+        // Focus alone 20 ms a step: two cuts, then no timed try in ten minutes
+        let mut l = Load::new(None, 1);
+        timed(&mut l, 4000, 20.0, 8.0);
+        let later = timed(&mut l, 37_500, 20.0, 8.0);
+        assert!(later.is_empty(), "{later:?}");
+        // the device speeds up: Focus tried again at once
+        assert!(timed(&mut l, 200, 20.0, 3.0).iter().any(|m| m.focus));
     }
 
     #[test]

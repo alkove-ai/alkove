@@ -97,7 +97,7 @@ impl Default for ChainOptions {
 pub struct Chain {
     focus: Focus,
     load: Load,
-    // the last step's milliseconds, given by the host; whether that hop ran Focus awake and its separator, and Focus's own ms
+    // the last step's milliseconds, given by the host; whether that hop was awake and ran the separator, and Focus's own ms
     last_ms: Option<f64>,
     ran: (bool, bool),
     focus_ms: Option<f64>,
@@ -558,7 +558,7 @@ impl Chain {
                 self.focus_ms = Some(t0.elapsed().as_secs_f64() * 1e3);
             }
         }
-        self.ran = (focus && !self.asleep, self.focus.splitting());
+        self.ran = (!self.asleep, self.focus.splitting());
         events.push(ChainEvent::Focus { t: self.t as f64 });
         // asleep, Focus's output is silence, not a removed voice
         let first = self.t as i64 - self.focus.lag() as i64;
