@@ -50,9 +50,9 @@ What each use downloads (brotli):
 
 | Use | Download |
 |---|---|
-| call or agent | Focus 1.8 MB + Cue 1.0 MB + Timbre 0.8 MB |
-| wake word | Spot 1.4 MB + 0.31 MB per language, + Lex 0.28 to 1.1 MB per language for a typed word, + Timbre 0.8 MB with a `voiceprint` |
-| engine, for every use | 141 KB |
+| call or agent | Focus 1.8 MB + Cue 1.2 MB + Timbre 0.8 MB |
+| wake word | Cue 1.2 MB + Spot 0.50 MB + 0.31 MB per language (+ 0.24 MB with two languages or more), + Lex 0.28 to 1.1 MB per language for a typed word, + Timbre 0.8 MB with a `voiceprint` |
+| engine, for every use | 223 KB |
 
 ## Configure before the first input
 
