@@ -27,7 +27,7 @@ pc.addTrack(input.track) // only the user's voice goes out
 |---|---|---|
 | [Focus](/docs/models/focus/) | Keeps its user's voice, from their print and a few seconds of their voice, or the closest voice without a print, and removes noise, music and other voices | call and agent inputs, `Alkove.process` |
 | [Cue](/docs/models/cue/) | Tells when someone speaks, every 30 ms | call and agent inputs (speech events, gate, utterances) |
-| [Spot](/docs/models/spot/) | Hears any word you type, in 7 languages, with no training | wake listener, `input.spot()` |
+| [Spot](/docs/models/spot/) | Hears any word you type, in 11 languages, with no training | wake listener, `input.spot()` |
 | [Lex](/docs/models/lex/) | Turns a written word into its likely pronunciations | `Spot.compile` for typed words |
 | [Timbre](/docs/models/timbre/) | Makes voiceprints and compares them; tells Focus where its user's voice is | with Focus, learning, `onlyMyVoice`, `wake`, `Timbre` |
 

@@ -54,7 +54,7 @@ const wake = await createWakeListener({ words: [word] })
 wake.on('wake', ({ word, start, audio }) => …)
 ```
 
-Any word, typed in one of 7 languages (fr, en, es, it, pt, ca, ro). By default it counts only after a pause (far fewer false alarms; "Bon, Camille, on y va ?" does not wake it, use `context: 'both'` for that). Enrolling the word (the user says it 3 times) sets its thresholds on their voice. `voiceprint: print` ignores other voices.
+Any word, typed in one of 11 languages (fr, en, es, it, pt, ca, ro, de, nl, pl, sv). By default it counts only after a pause (far fewer false alarms; "Bon, Camille, on y va ?" does not wake it, use `context: 'both'` for that). Enrolling the word (the user says it 3 times) sets its thresholds on their voice. `voiceprint: print` ignores other voices.
 
 ## React
 

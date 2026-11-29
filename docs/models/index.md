@@ -14,11 +14,11 @@ Alkove is five small models, each doing a single job, and one engine that runs t
 |---|---|---|---|
 | [alkove-focus-1](/docs/models/focus/) | Voice isolation: keeps its user's voice, from a print and a few seconds of that voice, or the closest voice, and removes noise, music and other voices | 2.3 MB | any (speech) |
 | [alkove-cue-1-preview](/docs/models/cue/) | Voice activity: the probability that someone is speaking, every 30 ms, and that their turn ends | 1.2 MB | any (speech) |
-| [alkove-spot-1-preview](/docs/models/spot/) | Keyword spotting: any typed word, no training | 2.8 MB | fr, en, es, it, pt, ca, ro |
-| [alkove-lex-1-preview](/docs/models/lex/) | Pronunciation: a written word to its likely phonemes, with probabilities | 1.8 MB | fr, en, es, it, pt, ca, ro |
+| [alkove-spot-1](/docs/models/spot/) | Keyword spotting: any typed word, no training | 1.6 MB, plus 0.34 MB per language | fr, en, es, it, pt, ca, ro, de, nl, pl, sv |
+| [alkove-lex-1](/docs/models/lex/) | Pronunciation: a written word to its likely phonemes, with probabilities | 0.37 to 1.5 MB per language | fr, en, es, it, pt, ca, ro, de, nl, pl, sv |
 | [alkove-timbre-1](/docs/models/timbre/) | Voiceprints: who is speaking, and the voice Focus keeps | 0.97 MB | any (speech) |
 
-All five together weigh 9.1 MB (9,082,388 bytes). All take 16 kHz mono audio (Lex takes text). The SDK resamples the microphone or your file for you.
+With one language (French), all five together weigh 7.7 MB (7,701,263 bytes); each other language adds its Spot top and its Lex. The SDK only downloads the languages of your words. All take 16 kHz mono audio (Lex takes text). The SDK resamples the microphone or your file for you.
 
 The engine, `alkove-engine.wasm` (484 KB, 141 KB brotli), is Alkove's own: it runs these five models, with [the core](https://github.com/alkove-ai/alkove/tree/main/crates/core) that turns their outputs into features, and gives the same result to the bit on every target. It ships inside the npm package, runs on one thread, and needs WebAssembly SIMD. The engine and the `.alk` format are open: [the engine](https://github.com/alkove-ai/alkove/tree/main/crates/engine), [the format](https://github.com/alkove-ai/alkove/blob/main/crates/engine/FORMAT.md).
 
@@ -72,7 +72,7 @@ When a model changes, the SDK version changes with it, and the [changelog](https
 - **Timbre changes**: voiceprints made by the previous Timbre no longer mean anything. `Voiceprint.fromJSON()` returns `null` for them: learn the print again (about 6 s of the user's voice on an input that learns). 0.5 is such a version: prints made by alkove-timbre-1-preview must be learned again (see [moving to 0.5](/docs/guides/migration/)).
 - **Spot changes**: compiled words carry the Spot they were compiled for. A word from another Spot (another name or other weights) is refused with an `AlkoveError` `word.outdated`: compile its text again, or enroll it again.
 
-Focus and Timbre are generation 1: `alkove-focus-1` and `alkove-timbre-1` each name one set of weights. Spot, Cue and Lex still end in `-preview`: their weights and interface may change under the same name. See [stability and versions](/docs/guides/stability/).
+Focus, Timbre, Spot and Lex are generation 1: `alkove-focus-1`, `alkove-timbre-1`, `alkove-spot-1` and `alkove-lex-1` each name one set of weights. Cue still ends in `-preview`: its weights and interface may change under the same name. See [stability and versions](/docs/guides/stability/).
 
 ## License
 

@@ -1,6 +1,6 @@
 ---
 title: "Quick start: a wake word"
-description: Listen for any word you type, in 7 languages, with no training, and optionally only in the user's voice.
+description: Listen for any word you type, in 11 languages, with no training, and optionally only in the user's voice.
 sidebar:
   order: 4
 ---
@@ -15,9 +15,9 @@ wake.on('wake', ({ word, score, start, end }) => console.log(word, score, start,
 
 `Spot.compile` turns the text into its likely pronunciations (with Lex), and `createWakeListener` opens the microphone and runs Spot on it. Each `wake` event says which word was heard, its score against the threshold, and when (in seconds from the start of the listener). On the raw microphone, the event also carries the `audio` of the word, at 16 kHz.
 
-## Any word, 7 languages
+## Any word, 11 languages
 
-Type the word as people say it, in one of `fr`, `en`, `es`, `it`, `pt`, `ca` or `ro`. `lang` is required. Give several languages when people may say it either way:
+Type the word as people say it, in one of `fr`, `en`, `es`, `it`, `pt`, `ca`, `ro`, `de`, `nl`, `pl` or `sv`. `lang` is required. Give several languages when people may say it either way:
 
 ```ts
 const word = await Spot.compile('Camille', { lang: ['fr', 'es'] })

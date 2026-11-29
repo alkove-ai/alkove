@@ -1,6 +1,6 @@
 # alkove
 
-On-device voice input for Python: keep the user's voice and drop the rest (Focus), find where they speak (Cue), hear a wake word typed in 7 languages (Spot, Lex), know who is speaking (Timbre). It runs natively on the CPU, one thread per stream. No server, no key, no telemetry.
+On-device voice input for Python: keep the user's voice and drop the rest (Focus), find where they speak (Cue), hear a wake word typed in 11 languages (Spot, Lex), know who is speaking (Timbre). It runs natively on the CPU, one thread per stream. No server, no key, no telemetry.
 
 The core is the one the web SDK runs in WebAssembly: for the same 16 kHz audio, the output is the same to the bit.
 
@@ -58,9 +58,9 @@ Options, the same as the web SDK's `Alkove.process`:
 ## A wake word
 
 ```python
-models = alkove.Models.load(["spot", "lex"])
+models = alkove.Models.load(["spot", "lex"], langs=["fr"])   # Spot's top and Lex for each language of the words
 lex = alkove.Lex(models)
-word = lex.compile("Camille", "fr")          # any word in fr, en, es, it, pt, ca, ro; or alkove.compile("/kamij/") without Lex
+word = lex.compile("Camille", "fr")          # any word in fr, en, es, it, pt, ca, ro, de, nl, pl, sv; or alkove.compile("/kamij/") without Lex
 store(word.to_json())                        # bound to this version's Spot: alkove.Word.from_json gives None for another one
 
 listener = alkove.Listener(models, [word])   # after a pause, by default; context="anywhere" or "both"
