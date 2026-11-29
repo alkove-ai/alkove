@@ -215,6 +215,10 @@
     "Galaxy Z Fold8 (SM-F971B, Snapdragon SM8850), Android 17, native arm64, one thread on cpu7 (4.74 GHz)": {
      "ms_per_second": 4.1,
      "ms_per_second_top_never_cut": 4.6
+    },
+    "Apple M1 Max, macOS, native arm64, one thread": {
+     "ms_per_second": 5.9,
+     "ms_per_second_top_never_cut": 7.0
     }
    }
   }

@@ -161,6 +161,15 @@
       "vad": 6.6,
       "turn": 6.8
      }
+    },
+    "Apple M1 Max, macOS, native arm64, one thread": {
+     "us_per_run": 99.5,
+     "ms_per_second": 3.3,
+     "plans_us": {
+      "speech": 80.7,
+      "vad": 9.2,
+      "turn": 9.6
+     }
     }
    }
   },
