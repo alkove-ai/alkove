@@ -88,20 +88,20 @@ With `focus`, Cue runs on the cleaned audio, as in a live input. With `cue` alon
 
 192 streams of one minute: in each one, a voice from the Common Voice French or English test sets, between -45 and -25 dBFS, speaks over noise or music, and another voice speaks alone in 40 % of the gaps. Measured on the 96 streams not used to tune the decisions. Cue uses the default decision above; Silero VAD v6 (MIT) uses 0.65 / 0.5, on the same streams.
 
-| | Cue | Silero VAD v6 | alkove-cue-1-preview |
-|---|---|---|---|
-| Behind alkove-focus-1 with a print: missed speech | 7.75 % | 8.0 % | 7.7 % |
-| false starts (96 min) | 10 | 5 | 14 |
-| open during the speaker's silences | 4.5 % | 4.1 % | 4.9 % |
-| Behind alkove-focus-1 without a print: missed speech | 8.24 % | 8.82 % | 8.55 % |
-| false starts (96 min) | 7 | 5 | 9 |
-| Raw microphone: missed speech | 6.95 % | 7.21 % | 3.8 % |
-| false starts (96 min) | 15 | 17 | 51 |
-| open during the speaker's silences | 7.4 % | 7.3 % | 27.2 % |
+| | Cue | Silero VAD v6 |
+|---|---|---|
+| Behind alkove-focus-1 with a print: missed speech | 7.75 % | 8.0 % |
+| false starts (96 min) | 10 | 5 |
+| open during the speaker's silences | 4.5 % | 4.1 % |
+| Behind alkove-focus-1 without a print: missed speech | 8.24 % | 8.82 % |
+| false starts (96 min) | 7 | 5 |
+| Raw microphone: missed speech | 6.95 % | 7.21 % |
+| false starts (96 min) | 15 | 17 |
+| open during the speaker's silences | 7.4 % | 7.3 % |
 
-Speech onset: 10 ms after Silero behind Focus with a print, the same without. The preview at its own decision (0.5 / 0.1).
+Speech onset: 10 ms after Silero behind Focus with a print, the same without.
 
-Noise, music or TV voices alone behind alkove-focus-1 with a print (80 clips of 30 s each): no false start on noise for any. On music, Cue makes 0.4 false starts per minute, the same as Silero, where the preview made 0.2. On TV voices, Cue 2.0 per minute and open 12 % of the time, Silero 2.3 and 15 %, the preview 1.8 and 11 %.
+Noise, music or TV voices alone behind alkove-focus-1 with a print (80 clips of 30 s each): no false start on noise for any. On music alone behind Focus, Cue makes 0.4 false starts a minute, as Silero does. On TV voices, Cue 2.0 per minute and open 12 % of the time, Silero 2.3 and 15 %.
 
 Speech from the Common Voice test sets (CC0); noise, music and TV voices from MUSAN (CC BY 4.0).
 
