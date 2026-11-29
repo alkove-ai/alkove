@@ -147,7 +147,7 @@
   {
    "id": "speed-native",
    "data": [],
-   "protocol": "crates/engine/examples/bench.rs on the published file, release build of alkove-next 2441ea5: one thread pinned to the fastest core, 3000 runs of each plan back to back on fixed random inputs, the median of 5 passes. Cue runs its three plans (speech, vad, turn) once per 480 samples (30 ms). Measured 2026-11-29.",
+   "protocol": "crates/engine/examples/bench.rs on the published file, release build of alkove-next 2441ea5: one thread pinned to the fastest core on the phone, 3000 runs of each plan back to back on fixed random inputs, the median of 5 passes. Cue runs its three plans (speech, vad, turn) once per 480 samples (30 ms). On the Mac (Apple M1 Max), one thread unpinned, counted only when alkove-cue-1-preview gave back its published 90 \u00b5s before and after (90.9 / 90.1). Measured 2026-11-29.",
    "metrics": {
     "us_per_run": "\u00b5s per 30 ms step, the three plans",
     "ms_per_second": "ms per second of audio"
