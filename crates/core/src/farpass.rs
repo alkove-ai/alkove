@@ -1,4 +1,5 @@
 // the user's voice Focus keeps removing: Timbre hears the print's voice on the mic where the output sits 10 dB under it; past BOUND of such windows the mic passes for the session
+use std::collections::VecDeque;
 use std::sync::Arc;
 
 use alkove_engine::Model;
@@ -81,13 +82,90 @@ impl Pool {
     }
 }
 
+// Timbre's score of a window against the print: on a thread of its own natively, so the step never runs it; in place in wasm. Either way the score is used HOP samples after its window, the same everywhere
+#[cfg(not(target_arch = "wasm32"))]
+struct Scorer {
+    todo: std::sync::mpsc::Sender<(Vec<f32>, Vec<f32>)>,
+    // only to make the chain Sync for its hosts: reached through get_mut, never locked
+    back: std::sync::Mutex<std::sync::mpsc::Receiver<f64>>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Scorer {
+    fn new(timbre: &Arc<Model>) -> Result<Scorer, Error> {
+        let mut timbre = Timbre::new(timbre)?;
+        let (todo, windows) = std::sync::mpsc::channel::<(Vec<f32>, Vec<f32>)>();
+        let (done, back) = std::sync::mpsc::channel();
+        std::thread::Builder::new()
+            .name("alkove-farpass".into())
+            .spawn(move || {
+                for (w, p) in windows {
+                    if done.send(score(&mut timbre, &w, &p)).is_err() {
+                        return;
+                    }
+                }
+            })
+            .expect("a Timbre thread");
+        Ok(Scorer { todo, back: std::sync::Mutex::new(back) })
+    }
+
+    fn send(&mut self, w: Vec<f32>, print: Vec<f32>) {
+        let _ = self.todo.send((w, print));
+    }
+
+    // the oldest window's score, waited for if Timbre is not done with it
+    fn take(&mut self) -> f64 {
+        self.back.get_mut().ok().and_then(|b| b.recv().ok()).unwrap_or(-1.0)
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+struct Scorer {
+    timbre: Timbre,
+    back: VecDeque<f64>,
+}
+
+#[cfg(target_arch = "wasm32")]
+impl Scorer {
+    fn new(timbre: &Arc<Model>) -> Result<Scorer, Error> {
+        Ok(Scorer { timbre: Timbre::new(timbre)?, back: VecDeque::new() })
+    }
+
+    fn send(&mut self, w: Vec<f32>, print: Vec<f32>) {
+        let s = score(&mut self.timbre, &w, &print);
+        self.back.push_back(s);
+    }
+
+    fn take(&mut self) -> f64 {
+        self.back.pop_front().unwrap_or(-1.0)
+    }
+}
+
+// Timbre fails only on a window of the wrong length: never here
+fn score(timbre: &mut Timbre, w: &[f32], print: &[f32]) -> f64 {
+    timbre.window(w).map_or(-1.0, |c| dot(print, &c.id))
+}
+
+// a window sent to Timbre, its levels taken when it was cut
+struct Pending {
+    due: usize,
+    seen: usize,
+    w: Vec<f32>,
+    lm: f64,
+    lo: f64,
+    restarts: u32,
+}
+
 pub struct FarPass {
     timbre: Timbre,
+    scorer: Scorer,
+    pending: VecDeque<Pending>,
     mic: Vec<f32>,
     out: Vec<f32>,
     at: usize,
     seen: usize,
     tally: Tally,
+    restarts: u32,
     // the mic's windows where the print's voice was heard, none over another, until Focus has its sample
     pool: Pool,
     pooled: usize,
@@ -104,7 +182,19 @@ fn db(x: impl Iterator<Item = f32>) -> f64 {
 
 impl FarPass {
     pub fn new(timbre: &Arc<Model>) -> Result<FarPass, Error> {
-        Ok(FarPass { timbre: Timbre::new(timbre)?, mic: vec![0.0; WIN], out: vec![0.0; WIN], at: 0, seen: 0, tally: Tally::default(), pool: Pool::default(), pooled: 0 })
+        Ok(FarPass {
+            timbre: Timbre::new(timbre)?,
+            scorer: Scorer::new(timbre)?,
+            pending: VecDeque::new(),
+            mic: vec![0.0; WIN],
+            out: vec![0.0; WIN],
+            at: 0,
+            seen: 0,
+            tally: Tally::default(),
+            restarts: 0,
+            pool: Pool::default(),
+            pooled: 0,
+        })
     }
 
     // keeps the mic's windows where the print's voice is heard (a Focus that reads a sample of it); false stops and forgets them
@@ -135,38 +225,51 @@ impl FarPass {
     // a new command: the count starts over
     pub fn restart(&mut self) {
         self.tally = Tally::default();
+        self.restarts += 1;
     }
 
-    // the mic as it came in and the output, aligned; one window every HOP once WIN were seen
-    pub fn push(&mut self, mic: &[f32], out: &[f32], print: Option<&[f32]>) -> Result<(), Error> {
+    // the mic as it came in and the output, aligned; one window every HOP once WIN were seen, none while `scoring` is off (Focus does not run)
+    pub fn push(&mut self, mic: &[f32], out: &[f32], print: Option<&[f32]>, scoring: bool) {
         for (&m, &o) in mic.iter().zip(out) {
             self.mic[self.at] = m;
             self.out[self.at] = o;
             self.at = (self.at + 1) % WIN;
             self.seen += 1;
-            if self.seen < WIN || !(self.seen - WIN).is_multiple_of(HOP) || (self.tally.far() && !self.pool.on) {
+            while self.pending.front().is_some_and(|p| p.due <= self.seen) {
+                let p = self.pending.pop_front().expect("a window waits");
+                let score = self.scorer.take();
+                self.heard(p, score);
+            }
+            if !scoring || self.seen < WIN || !(self.seen - WIN).is_multiple_of(HOP) || (self.tally.far() && !self.pool.on) {
                 continue;
             }
             let Some(p) = print else { continue };
             let w: Vec<f32> = (0..WIN).map(|i| self.mic[(self.at + i) % WIN]).collect();
             let lm = db(w.iter().copied());
-            let score = if lm < FLOOR_DB { -1.0 } else { dot(p, &self.timbre.window(&w)?.id) };
-            if score < HEARD {
+            if lm < FLOOR_DB {
                 continue;
             }
             let lo = db((0..WIN).map(|i| self.out[(self.at + i) % WIN]));
-            let removed = lo - lm <= CUT_DB;
-            // for the sample, a window Timbre verifies at its strict level against a long print and that Focus did not cut: another voice it took for the user's would end up kept
-            if self.pool.on && !removed && self.seen - self.pooled >= WIN && score >= threshold(Level::Strict, WIN as f64 / 16000.0, 24.0) {
-                self.pool.add(w.clone());
-                self.pooled = self.seen;
-            }
-            if self.tally.far() {
-                continue;
-            }
-            self.tally.add(removed);
+            self.scorer.send(w.clone(), p.to_vec());
+            self.pending.push_back(Pending { due: self.seen + HOP, seen: self.seen, w, lm, lo, restarts: self.restarts });
         }
-        Ok(())
+    }
+
+    // a window's score, HOP samples after it was cut
+    fn heard(&mut self, p: Pending, score: f64) {
+        if score < HEARD {
+            return;
+        }
+        let removed = p.lo - p.lm <= CUT_DB;
+        // for the sample, a window Timbre verifies at its strict level against a long print and that Focus did not cut: another voice it took for the user's would end up kept
+        if self.pool.on && !removed && p.seen.saturating_sub(self.pooled) >= WIN && score >= threshold(Level::Strict, WIN as f64 / 16000.0, 24.0) {
+            self.pool.add(p.w);
+            self.pooled = p.seen;
+        }
+        if self.tally.far() || p.restarts != self.restarts {
+            return;
+        }
+        self.tally.add(removed);
     }
 }
 
@@ -217,6 +320,32 @@ impl Kept {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Timbre and the enrollment fixture of the SDK (packages/alkove): None where they are not fetched
+    fn timbre_and_voice() -> Option<(Arc<Model>, Vec<f32>)> {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/alkove");
+        let model = Arc::new(Model::load(&std::fs::read(root.join(".cache/models/alkove-timbre-1.alk")).ok()?).unwrap());
+        let b = std::fs::read(root.join("test/fixtures/enroll.wav")).unwrap();
+        let at = b.windows(4).position(|w| w == b"data").unwrap() + 8;
+        Some((model, b[at..].as_chunks::<2>().0.iter().map(|s| i16::from_le_bytes(*s) as f32 / 32768.0).collect()))
+    }
+
+    #[test]
+    fn a_windows_score_lands_one_hop_after_it_and_none_without_focus() {
+        let Some((t, voice)) = timbre_and_voice() else { return };
+        let print = Timbre::new(&t).unwrap().embed(&voice, "app").unwrap().embedding().to_vec();
+        let mut fp = FarPass::new(&t).unwrap();
+        fp.pool(true);
+        let cut = WIN + HOP - 1;
+        fp.push(&voice[..cut], &voice[..cut], Some(&print), true);
+        assert!(fp.sample().is_none(), "the first window, cut at WIN, is not used before WIN + HOP");
+        fp.push(&voice[cut..cut + 1], &voice[cut..cut + 1], Some(&print), true);
+        assert_eq!(fp.sample().map(|s| s.len()), Some(WIN));
+        let mut fp = FarPass::new(&t).unwrap();
+        fp.pool(true);
+        fp.push(&voice[..cut + 1], &voice[..cut + 1], Some(&print), false);
+        assert!(fp.sample().is_none());
+    }
 
     #[test]
     fn sample_grows_from_the_seed() {

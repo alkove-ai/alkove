@@ -613,8 +613,8 @@ impl Chain {
         if let Some(fp) = &mut self.farpass {
             self.far_in.copy_from_slice(hop);
             self.far_delay.apply(&mut self.far_in);
-            // Timbre fails only on a window of the wrong length: never here
-            let _ = fp.push(&self.far_in, &self.mix, self.print.as_deref());
+            // without Focus the mic passes as it is: nothing for Timbre to judge
+            fp.push(&self.far_in, &self.mix, self.print.as_deref(), self.load.mode().focus);
             // the stream's own sample: the mic where Timbre heard the print's voice best, read a little at every hop
             if let Some(pcm) = fp.sample() {
                 self.focus.read_sample(&pcm, self.band.narrow());
