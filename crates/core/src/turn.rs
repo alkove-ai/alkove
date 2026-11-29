@@ -96,10 +96,15 @@ impl FarClock {
     }
 }
 
+// the turns' phrase closes under this or the app's close, whichever is lower
+const TURN_CLOSE: f64 = 0.1;
+
 // the user's turns on Cue's frames and phrases: a read every 0.1 s of each pause, `turnend` over the threshold past `min_pause` or at `max_pause`; speech that starts while the far end speaks may cut it
-pub struct Turns {
+struct Side {
     turn: Option<TurnParams>,
     interrupt: Option<InterruptParams>,
+    // whether its interruptions go to the app
+    cuts: bool,
     confidence: f64,
     // frames of speech that confirm a phrase, as the tracker's `start_secs`
     confirm: u32,
@@ -121,39 +126,27 @@ pub struct Turns {
     barge: Option<(f64, bool)>,
 }
 
-impl Turns {
-    pub fn new(turn: Option<TurnParams>, interrupt: Option<InterruptParams>, speech: &SpeechParams) -> Turns {
+impl Side {
+    fn new(turn: Option<TurnParams>, interrupt: Option<InterruptParams>, speech: &SpeechParams, cuts: bool) -> Side {
         let confirm = js::max(1.0, (speech.start_secs / DT - 1e-9).ceil()) as u32;
-        Turns { turn, interrupt, confidence: speech.confidence, confirm, start: None, open: false, resumed: None, voiced: 0.0, stopped: None, read: 1, last: (0.0, 0.0), barge: None }
-    }
-
-    // a hop's chain events in order, Cue's frames and the phrases the app sees; true when the head must start over
-    pub fn hop(&mut self, events: &[ChainEvent], far_quiet_ms: f64, out: &mut Vec<Value>) -> bool {
-        let mut restart = false;
-        for e in events {
-            match e {
-                ChainEvent::Cue { speech, turn, hesitation, t } => restart |= self.frame(*t, *speech, *turn, *hesitation, far_quiet_ms, out),
-                ChainEvent::Speech(s) => restart |= self.speech(s, far_quiet_ms, out),
-                ChainEvent::Cancel { .. } => restart |= self.cancel(out),
-                _ => {}
-            }
-        }
-        restart
+        Side { turn, interrupt, cuts, confidence: speech.confidence, confirm, start: None, open: false, resumed: None, voiced: 0.0, stopped: None, read: 1, last: (0.0, 0.0), barge: None }
     }
 
     // the phrase under way was dropped (listening went off): its turn and its interruption with it
-    pub fn cancel(&mut self, out: &mut Vec<Value>) -> bool {
+    fn cancel(&mut self, out: &mut Vec<Value>) -> bool {
         self.open = false;
         self.resumed = None;
         if let Some((start, false)) = self.barge.take() {
-            out.push(obj([("type", "interruptcancel".into()), ("start", start.into()), ("end", js::max(self.voiced, start).into())]));
+            if self.cuts {
+                out.push(obj([("type", "interruptcancel".into()), ("start", start.into()), ("end", js::max(self.voiced, start).into())]));
+            }
         }
         self.stopped = None;
         self.start.take().is_some()
     }
 
     // a phrase's start or end as the app sees it; true when the head must start over
-    pub fn speech(&mut self, e: &SpeechEvent, far_quiet_ms: f64, out: &mut Vec<Value>) -> bool {
+    fn speech(&mut self, e: &SpeechEvent, far_quiet_ms: f64, out: &mut Vec<Value>) -> bool {
         match *e {
             SpeechEvent::Start { start } => {
                 self.open = true;
@@ -167,7 +160,9 @@ impl Turns {
                 }
                 if self.interrupt.is_some() && self.barge.is_none() && far_quiet_ms < FAR_GAP_MS {
                     self.barge = Some((start, false));
-                    out.push(obj([("type", "interruptstart".into()), ("start", start.into())]));
+                    if self.cuts {
+                        out.push(obj([("type", "interruptstart".into()), ("start", start.into())]));
+                    }
                 }
                 false
             }
@@ -175,7 +170,9 @@ impl Turns {
                 self.open = false;
                 self.resumed = None;
                 let Some((start, false)) = self.barge.take() else { return false };
-                out.push(obj([("type", "interruptcancel".into()), ("start", start.into()), ("end", end.into())]));
+                if self.cuts {
+                    out.push(obj([("type", "interruptcancel".into()), ("start", start.into()), ("end", end.into())]));
+                }
                 // over the far end to its end: a backchannel, no turn of its own
                 self.start = None;
                 self.stopped = None;
@@ -185,13 +182,15 @@ impl Turns {
     }
 
     // a Cue frame from `t` s, its probabilities (`turn` and `hesitation` NaN without the head or asleep); true when the head must start over
-    pub fn frame(&mut self, t: f64, speech: f64, turn: f64, hesitation: f64, far_quiet_ms: f64, out: &mut Vec<Value>) -> bool {
+    fn frame(&mut self, t: f64, speech: f64, turn: f64, hesitation: f64, far_quiet_ms: f64, out: &mut Vec<Value>) -> bool {
         let at = t + KNOWN;
         if let Some((start, false)) = self.barge {
             if far_quiet_ms >= FAR_GAP_MS {
                 // the far end stopped first: the phrase is the user's own turn
                 self.barge = None;
-                out.push(obj([("type", "interruptcancel".into()), ("start", start.into()), ("end", t.into())]));
+                if self.cuts {
+                    out.push(obj([("type", "interruptcancel".into()), ("start", start.into()), ("end", t.into())]));
+                }
             }
         }
         if speech >= self.confidence {
@@ -210,7 +209,9 @@ impl Turns {
             if let (Some(i), Some(b)) = (self.interrupt, self.barge.as_mut()) {
                 if !b.1 && self.voiced - b.0 >= i.min_duration - 1e-9 {
                     b.1 = true;
-                    out.push(obj([("type", "interrupt".into()), ("start", b.0.into()), ("at", at.into())]));
+                    if self.cuts {
+                        out.push(obj([("type", "interrupt".into()), ("start", b.0.into()), ("at", at.into())]));
+                    }
                 }
             }
             return false;
@@ -243,6 +244,86 @@ impl Turns {
         self.start = None;
         self.stopped = None;
         true
+    }
+}
+
+// the user's turns and the interruptions of the far end: the interruptions on the phrases the app sees, the turns on the same phrases held open until Cue's speech falls under TURN_CLOSE
+pub struct Turns {
+    cut: Side,
+    eot: Side,
+    // the turns' phrase: its start, the end of its last frame of speech, its frames under the close since
+    held: Option<(f64, f64, u32)>,
+    confidence: f64,
+    close: f64,
+    stop: u32,
+}
+
+impl Turns {
+    pub fn new(turn: Option<TurnParams>, interrupt: Option<InterruptParams>, speech: &SpeechParams) -> Turns {
+        let stop = js::max(1.0, js::round(speech.stop_secs / DT)) as u32;
+        Turns {
+            cut: Side::new(None, interrupt, speech, true),
+            eot: Side::new(turn, interrupt, speech, false),
+            held: None,
+            confidence: speech.confidence,
+            close: js::min(speech.exit_confidence, TURN_CLOSE),
+            stop,
+        }
+    }
+
+    // a hop's chain events in order, Cue's frames and the phrases the app sees; true when the head must start over
+    pub fn hop(&mut self, events: &[ChainEvent], far_quiet_ms: f64, out: &mut Vec<Value>) -> bool {
+        let mut restart = false;
+        for e in events {
+            match e {
+                ChainEvent::Cue { speech, turn, hesitation, t } => restart |= self.frame(*t, *speech, *turn, *hesitation, far_quiet_ms, out),
+                ChainEvent::Speech(s) => restart |= self.speech(s, far_quiet_ms, out),
+                ChainEvent::Cancel { .. } => restart |= self.cancel(out),
+                _ => {}
+            }
+        }
+        restart
+    }
+
+    // the phrase under way was dropped (listening went off): its turn and its interruption with it
+    pub fn cancel(&mut self, out: &mut Vec<Value>) -> bool {
+        self.held = None;
+        self.cut.cancel(out);
+        self.eot.cancel(out)
+    }
+
+    // a phrase's start or end as the app sees it; true when the head must start over
+    pub fn speech(&mut self, e: &SpeechEvent, far_quiet_ms: f64, out: &mut Vec<Value>) -> bool {
+        self.cut.speech(e, far_quiet_ms, out);
+        match *e {
+            SpeechEvent::Start { start } if self.held.is_none() => {
+                self.held = Some((start, start, 0));
+                self.eot.speech(e, far_quiet_ms, out)
+            }
+            _ => false,
+        }
+    }
+
+    // a Cue frame from `t` s, its probabilities (`turn` and `hesitation` NaN without the head or asleep); true when the head must start over
+    pub fn frame(&mut self, t: f64, speech: f64, turn: f64, hesitation: f64, far_quiet_ms: f64, out: &mut Vec<Value>) -> bool {
+        self.cut.frame(t, speech, turn, hesitation, far_quiet_ms, out);
+        let mut restart = self.eot.frame(t, speech, turn, hesitation, far_quiet_ms, out);
+        let mut closed = None;
+        if let Some((start, end, quiet)) = &mut self.held {
+            if speech >= self.confidence {
+                (*end, *quiet) = (t + DT, 0);
+            } else if speech < self.close {
+                *quiet += 1;
+                if *quiet >= self.stop {
+                    closed = Some(SpeechEvent::End { start: *start, end: *end });
+                }
+            }
+        }
+        if let Some(e) = closed {
+            self.held = None;
+            restart |= self.eot.speech(&e, far_quiet_ms, out);
+        }
+        restart
     }
 }
 
@@ -437,13 +518,39 @@ mod tests {
     fn a_short_phrase_over_the_far_end_is_a_backchannel_and_no_turn() {
         let mut t = turns(Some(TURN_DEFAULTS), Some(INTERRUPT_DEFAULTS));
         let mut out = Vec::new();
-        let (end, _) = frames(&mut t, 0.0, 0.4, 0.6, 0.9, 0.0, true, &mut out);
+        let (end, restart) = frames(&mut t, 0.0, 0.4, 0.6, 0.9, 0.0, true, &mut out);
+        assert!(restart);
         assert_eq!(kinds(&out), ["interruptstart"]);
-        assert!(t.speech(&SpeechEvent::End { start: 0.0, end }, 0.0, &mut out));
+        assert!(!t.speech(&SpeechEvent::End { start: 0.0, end }, 0.0, &mut out));
         assert_eq!(kinds(&out), ["interruptstart", "interruptcancel"]);
         out.clear();
         frames(&mut t, 1.0, 0.0, 1.2, 0.9, 0.0, false, &mut out);
         assert!(out.is_empty());
+    }
+
+    fn run(t: &mut Turns, k: &mut i64, n: usize, p: f64, far_quiet_ms: f64, out: &mut Vec<Value>) {
+        for _ in 0..n {
+            t.frame(*k as f64 * DT, p, 0.9, 0.0, far_quiet_ms, out);
+            *k += 1;
+        }
+    }
+
+    #[test]
+    fn a_phrase_the_app_closed_stays_the_turns_while_cue_is_over_their_close() {
+        let mut t = turns(Some(TURN_DEFAULTS), Some(INTERRUPT_DEFAULTS));
+        let (mut out, mut k) = (Vec::new(), 0);
+        run(&mut t, &mut k, 7, 0.9, 0.0, &mut out);
+        t.speech(&SpeechEvent::Start { start: 0.0 }, 0.0, &mut out);
+        run(&mut t, &mut k, 7, 0.9, 0.0, &mut out);
+        // under the app's close, over the turns'
+        run(&mut t, &mut k, 20, 0.25, 0.0, &mut out);
+        t.speech(&SpeechEvent::End { start: 0.0, end: 14.0 * DT }, 0.0, &mut out);
+        t.speech(&SpeechEvent::Start { start: k as f64 * DT }, 0.0, &mut out);
+        run(&mut t, &mut k, 10, 0.9, 0.0, &mut out);
+        t.speech(&SpeechEvent::End { start: 34.0 * DT, end: k as f64 * DT }, 0.0, &mut out);
+        run(&mut t, &mut k, 60, 0.02, 0.0, &mut out);
+        assert_eq!(kinds(&out), ["interruptstart", "interruptcancel", "interruptstart", "interruptcancel", "turn", "turn", "turn", "turnend"]);
+        assert_eq!(num(out.last().unwrap(), "start"), 0.0);
     }
 
     #[test]
