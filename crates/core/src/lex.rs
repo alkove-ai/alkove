@@ -1,20 +1,26 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use alkove_engine::{Model, Session};
 
 use crate::math::exp;
 use crate::spot::phones::{distance, to_ids, to_ipa};
-use crate::text;
+use crate::text::{self, Nouns};
 use crate::value::Value;
 use crate::{js, Error};
 
-pub const LANGS: [&str; 7] = ["fr", "en", "es", "pt", "it", "ca", "ro"];
+pub const LANGS: [&str; 11] = ["fr", "en", "es", "pt", "it", "ca", "ro", "de", "nl", "pl", "sv"];
 pub const BEAMS: usize = 3;
-const BOS: u32 = 59;
-const EOS: u32 = 60;
-const VOCAB: usize = 61;
+const PHONEMES: u32 = 65;
+const BOS: u32 = PHONEMES + 1;
+const EOS: u32 = PHONEMES + 2;
+const VOCAB: usize = PHONEMES as usize + 3;
 const WORD: usize = 33;
 const STEPS: usize = 39;
+// the 27 vowels of the first inventory, then ʏ and ʉ
+fn vowel(id: u32) -> bool {
+    (1..=27).contains(&id) || id == 60 || id == 65
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Pronunciation {
@@ -28,11 +34,20 @@ pub fn clean(t: &str) -> String {
     text::lower(&text::nfc(t)).replace('\u{2019}', "'")
 }
 
-pub fn split_words(t: &str) -> Vec<String> {
-    // .replace(/l·l|ŀl/g, 'l'), in one pass as the regex does
+// what the model reads: German writes every ß as ss
+fn clean_in(t: &str, lang: &str) -> String {
     let c = clean(t);
+    if lang == "de" {
+        c.replace('ß', "ss")
+    } else {
+        c
+    }
+}
+
+// l·l and ŀl read as one l, in one pass
+fn geminate(c: &str) -> String {
     let mut s = String::with_capacity(c.len());
-    let mut rest = c.as_str();
+    let mut rest = c;
     while let Some(ch) = rest.chars().next() {
         if let Some(r) = rest.strip_prefix("l\u{b7}l").or_else(|| rest.strip_prefix("\u{140}l")) {
             s.push('l');
@@ -42,7 +57,52 @@ pub fn split_words(t: &str) -> Vec<String> {
             rest = &rest[ch.len_utf8()..];
         }
     }
-    text::words(&s)
+    s
+}
+
+pub fn split_words(t: &str) -> Vec<String> {
+    text::words(&geminate(&clean(t)))
+}
+
+// the words as typed, capitals kept: a word typed in capitals may have its own reading
+fn typed_words(t: &str) -> Vec<String> {
+    text::words(&geminate(&text::nfc(t).replace('\u{2019}', "'")))
+}
+
+// typed in capitals: two letters at least, a lone capital starts a sentence (« O resultado », « A vell »)
+fn is_caps(w: &str) -> bool {
+    w.chars().filter(|&c| text::is_letter(c)).count() >= 2 && w.to_uppercase() == w && w.to_lowercase() != w
+}
+
+// [^'-]+'? : the pieces a hyphen or an apostrophe cuts a word into
+fn pieces(w: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut start = None;
+    for (i, c) in w.char_indices() {
+        match (c, start) {
+            ('\'', Some(s)) => {
+                out.push(&w[s..i + 1]);
+                start = None;
+            }
+            ('-', Some(s)) => {
+                out.push(&w[s..i]);
+                start = None;
+            }
+            ('\'' | '-', None) => {}
+            (_, None) => start = Some(i),
+            _ => {}
+        }
+    }
+    if let Some(s) = start {
+        out.push(&w[s..]);
+    }
+    out
+}
+
+fn merged(ids: &[u32]) -> Vec<u32> {
+    let mut v = ids.to_vec();
+    v.dedup();
+    v
 }
 
 fn warning(code: &str, message: &str, words: Option<Vec<String>>) -> Value {
@@ -91,12 +151,6 @@ struct Beam {
     row: usize,
 }
 
-// text -> phonemes: Lex's beam search, word by word (what happens between words is left out)
-pub struct Lex {
-    encoder: Session,
-    decoder: Session,
-}
-
 fn plan(model: &Arc<Model>, name: &str) -> Result<Session, Error> {
     let i = model.plans().iter().position(|p| p.name == name).ok_or(Error::Model("lex: an encoder and a decoder plan"))?;
     Ok(Session::of(model.clone(), i)?)
@@ -111,23 +165,60 @@ fn set(s: &mut Session, name: &str, x: &[f32]) -> Result<(), Error> {
     Ok(())
 }
 
-impl Lex {
-    pub fn new(model: &Arc<Model>) -> Result<Lex, Error> {
+fn text_of<'a>(model: &'a Model, name: &str) -> Result<&'a str, Error> {
+    std::str::from_utf8(model.data(name).ok_or(Error::Model("lex: a language's data"))?).map_err(|_| Error::Model("lex: data not UTF-8"))
+}
+
+// one character per sound id, from '0' up
+fn sounds(code: &str) -> Vec<u32> {
+    code.chars().map(|c| c as u32 - 48).collect()
+}
+
+// one language's Lex: its model and the data its file carries
+struct Tongue {
+    lang: String,
+    regions: Vec<String>,
+    region: usize,
+    // region code -> word as looked up -> its reading
+    exceptions: HashMap<String, HashMap<String, Vec<u32>>>,
+    compounds: HashMap<String, Vec<u32>>,
+    nouns: Nouns,
+    encoder: Session,
+    decoder: Session,
+}
+
+impl Tongue {
+    fn new(model: &Arc<Model>) -> Result<Tongue, Error> {
         let decoder = plan(model, "decoder")?;
         if decoder.plan().outputs().iter().find(|io| io.name == "logp").map(|io| io.shape.iter().product::<usize>()) != Some(BEAMS * VOCAB) {
             return Err(Error::Model("lex: logp of another size"));
         }
-        Ok(Lex { encoder: plan(model, "encoder")?, decoder })
+        let mut head = text_of(model, "lang")?.lines();
+        let lang = head.next().unwrap_or("").to_string();
+        let default = head.next().unwrap_or(&lang).to_string();
+        let regions: Vec<String> = text_of(model, "regions")?.lines().map(String::from).collect();
+        let region = regions.iter().position(|r| *r == default).ok_or(Error::Model("lex: its default region"))?;
+        let mut exceptions: HashMap<String, HashMap<String, Vec<u32>>> = HashMap::new();
+        for line in text_of(model, "exceptions")?.lines() {
+            let mut f = line.splitn(3, '\t');
+            if let (Some(code), Some(w), Some(ph)) = (f.next(), f.next(), f.next()) {
+                exceptions.entry(code.to_string()).or_default().insert(w.to_string(), sounds(ph));
+            }
+        }
+        let compounds = text_of(model, "compounds")?.lines().filter_map(|l| l.split_once('\t')).map(|(w, ph)| (w.to_string(), sounds(ph))).collect();
+        let nouns = Nouns::parse(text_of(model, "genders")?);
+        Ok(Tongue { lang, regions, region, exceptions, compounds, nouns, encoder: plan(model, "encoder")?, decoder })
     }
 
-    pub fn word(&mut self, word: &str, lang: &str) -> Result<Vec<Pronunciation>, Error> {
-        let li = LANGS.iter().position(|&l| l == lang).ok_or_else(|| Error::Range(format!("lang.unsupported: {lang}")))?;
+    // the engine's beam search: the encoder once, then the decoder once per sound, always 3 beams
+    fn nbest(&mut self, word: &str, caps: bool, region: usize) -> Result<Vec<(Vec<u32>, f64)>, Error> {
         let mut letters = [0f32; WORD];
-        for (i, c) in clean(word).chars().take(WORD).enumerate() {
+        for (i, c) in clean_in(word, &self.lang).chars().take(WORD).enumerate() {
             letters[i] = c as u32 as f32;
         }
         set(&mut self.encoder, "word", &letters)?;
-        set(&mut self.encoder, "lang", &[li as f32])?;
+        set(&mut self.encoder, "token", &[region as f32])?;
+        set(&mut self.encoder, "caps", &[caps as u8 as f32])?;
         self.encoder.run();
         let cross = self.encoder.output("cross").ok_or(Error::Model("lex: no cross"))?.to_vec();
         let pad = self.encoder.output("pad").ok_or(Error::Model("lex: no pad"))?.to_vec();
@@ -169,40 +260,256 @@ impl Lex {
                 break;
             }
         }
-        Ok(done
-            .into_iter()
-            .take(BEAMS)
-            .map(|b| {
-                let ids = b.ids[1..b.ids.len() - 1].to_vec();
-                Pronunciation { ipa: to_ipa(&ids), ids, p: exp(b.score) }
-            })
-            .collect())
+        Ok(done.into_iter().take(BEAMS).map(|b| (b.ids[1..b.ids.len() - 1].to_vec(), exp(b.score))).collect())
     }
 
-    // a phrase: each word's pronunciations multiplied, the `max` likeliest kept; `keep` filters each word's variants
+    fn own(&self, region: usize, key: &str) -> Option<&Vec<u32>> {
+        self.exceptions.get(&self.regions[region]).and_then(|m| m.get(key))
+    }
+
+    // the exception first, then Lex; a word longer than the model takes is cut where both halves are likeliest
+    fn pronounce(&mut self, word: &str, region: usize, k: usize) -> Result<Vec<(Vec<u32>, f64)>, Error> {
+        let caps = is_caps(word);
+        let w = clean_in(word, &self.lang);
+        let key = if caps && self.own(region, word).is_some() { word.to_string() } else { w.clone() };
+        if let Some(own) = self.own(region, &key).cloned() {
+            let rest = if key.chars().count() <= WORD { self.nbest(word, caps, region)?.into_iter().filter(|(ids, _)| *ids != own).collect() } else { Vec::new() };
+            return Ok(std::iter::once((own, 1.0)).chain(rest.into_iter().take(k - 1)).collect());
+        }
+        let n = w.chars().count();
+        if n <= WORD {
+            return Ok(self.nbest(word, caps, region)?.into_iter().take(k).collect());
+        }
+        let cs: Vec<char> = w.chars().collect();
+        let mut best: Option<(f64, Vec<u32>)> = None;
+        for cut in (n - WORD).max(4)..=(n - 3).min(WORD) {
+            let (a, b) = (cs[..cut].iter().collect::<String>(), cs[cut..].iter().collect::<String>());
+            let (a, b) = (self.nbest(&a, false, region)?, self.nbest(&b, false, region)?);
+            if let (Some(a), Some(b)) = (a.first(), b.first()) {
+                let s = a.1.ln() + b.1.ln();
+                if best.as_ref().map_or(true, |(bs, _)| s > *bs) {
+                    best = Some((s, [a.0.as_slice(), &b.0].concat()));
+                }
+            }
+        }
+        Ok(best.map(|(s, ids)| vec![(ids, exp(s))]).unwrap_or_default())
+    }
+
+    // a typed word: whole when the dictionary has it with its hyphen or apostrophe, else piece by piece; repeats merged
+    fn typed(&mut self, word: &str, region: usize, k: usize) -> Result<Vec<(Vec<u32>, f64)>, Error> {
+        let ps = pieces(word);
+        if ps.len() > 1 {
+            if let Some(ids) = self.compounds.get(&clean_in(word, &self.lang)) {
+                return Ok(vec![(merged(ids), 1.0)]);
+            }
+            let (mut ids, mut p) = (Vec::new(), 1.0);
+            for piece in ps {
+                match self.pronounce(piece, region, 1)?.into_iter().next() {
+                    Some((i, q)) => {
+                        ids.extend(i);
+                        p *= q;
+                    }
+                    None => return Ok(Vec::new()),
+                }
+            }
+            return Ok(vec![(merged(&ids), p)]);
+        }
+        let got = self.pronounce(word, region, k)?;
+        let key = if is_caps(word) && self.own(region, word).is_some() { word.to_string() } else { clean_in(word, &self.lang) };
+        let keep = if self.own(region, &key).is_some() { 1 } else { got.len() };
+        Ok(got.into_iter().take(keep).map(|(ids, p)| (merged(&ids), p)).collect())
+    }
+}
+
+// the sounds that change across a word boundary, as the labels have them: French liaison, Spanish and Catalan softening and n before a labial, Catalan voiced s, Polish and Dutch voicing, Swedish r before a dental
+fn between(ws: &[String], toks: &mut [Vec<u32>], lang: &str) {
+    let id = |s: &str| to_ids(s, "").and_then(|v| v.first().copied()).unwrap_or(0);
+    let set = |ss: &[&str]| ss.iter().map(|s| id(s)).collect::<Vec<u32>>();
+    let liaison = |w: &str| match w {
+        "les" | "des" | "ces" | "mes" | "tes" | "ses" | "nos" | "vos" | "leurs" | "aux" | "nous" | "vous" | "ils" | "elles" | "deux" | "trois" | "six" | "dix" | "très" | "plusieurs" | "quelques" | "chez" | "dans" | "sans" | "sous" => Some("z"),
+        "un" | "aucun" | "mon" | "ton" | "son" | "on" | "en" | "rien" | "bien" => Some("n"),
+        "est" | "c'est" | "dont" | "quand" | "tout" | "petit" | "grand" => Some("t"),
+        _ => None,
+    };
+    let (s, z, n, m, t, d, r) = (id("s"), id("z"), id("n"), id("m"), id("t"), id("d"), id("r"));
+    let ca_voicing = set(&["b", "d", "ɡ", "l", "m", "n", "v", "ʒ", "r", "j", "w"]);
+    let labial = set(&["b", "p", "m", "f"]);
+    let nasal = set(&["m", "n", "ɲ", "ŋ"]);
+    let lenite = [(id("b"), id("β")), (id("d"), id("ð")), (id("ɡ"), id("ɣ"))];
+    let voice = [("p", "b"), ("t", "d"), ("k", "ɡ"), ("f", "v"), ("s", "z"), ("ʃ", "ʒ"), ("ɕ", "ʑ"), ("x", "ɣ")].map(|(a, b)| (id(a), id(b)));
+    let devoice = [("v", "f"), ("z", "s"), ("ɣ", "x")].map(|(a, b)| (id(a), id(b)));
+    let voiced_next = if lang == "pl" { set(&["b", "d", "ɡ", "z", "ʒ", "ʑ"]) } else { set(&["b", "d"]) };
+    let sibilant = set(&["s", "ʃ", "ɕ"]);
+    let dental = set(&["t", "d", "n", "s", "l"]);
+    let find = |pairs: &[(u32, u32)], x: u32| pairs.iter().find(|p| p.0 == x).map(|p| p.1);
+    for i in 1..ws.len().min(toks.len()) {
+        let (before, after) = toks.split_at_mut(i);
+        let (prev, cur) = (&mut before[i - 1], &mut after[0]);
+        if prev.is_empty() || cur.is_empty() {
+            continue;
+        }
+        let pw = text::lower(&ws[i - 1]);
+        if lang == "fr" && !text::lower(&ws[i]).starts_with('h') && vowel(cur[0]) {
+            if let Some(l) = liaison(&pw) {
+                prev.push(id(l));
+            }
+        }
+        let last = *prev.last().expect("not empty");
+        if lang == "ca" && last == s && (vowel(cur[0]) || ca_voicing.contains(&cur[0])) {
+            *prev.last_mut().expect("not empty") = z;
+        }
+        if (lang == "es" || lang == "ca") && *prev.last().expect("not empty") == n && labial.contains(&cur[0]) {
+            *prev.last_mut().expect("not empty") = m;
+        }
+        let last = *prev.last().expect("not empty");
+        if (lang == "es" || lang == "ca") && !nasal.contains(&last) && !(cur[0] == d && last == id("l")) {
+            if let Some(soft) = find(&lenite, cur[0]) {
+                cur[0] = soft;
+            }
+        }
+        if lang == "pl" || lang == "nl" {
+            let last = *prev.last().expect("not empty");
+            if let Some(v) = find(&voice, last) {
+                if voiced_next.contains(&cur[0]) {
+                    let len = prev.len();
+                    if len > 1 && prev[len - 2] == t && sibilant.contains(&last) {
+                        prev[len - 2] = d;
+                    }
+                    prev[len - 1] = v;
+                }
+            }
+        }
+        if lang == "nl" && find(&voice, *prev.last().expect("not empty")).is_some() {
+            if let Some(v) = find(&devoice, cur[0]) {
+                cur[0] = v;
+            }
+        }
+        if lang == "sv" && *prev.last().expect("not empty") == r && dental.contains(&cur[0]) {
+            prev.pop();
+        }
+    }
+}
+
+// text -> sounds: each word's readings from its language's Lex, the sounds across words, repeats merged
+pub struct Lex {
+    tongues: Vec<Tongue>,
+}
+
+impl Lex {
+    // a language's file; more with add()
+    pub fn new(model: &Arc<Model>) -> Result<Lex, Error> {
+        Ok(Lex { tongues: vec![Tongue::new(model)?] })
+    }
+
+    pub fn add(&mut self, model: &Arc<Model>) -> Result<(), Error> {
+        let t = Tongue::new(model)?;
+        self.tongues.retain(|o| o.lang != t.lang);
+        self.tongues.push(t);
+        Ok(())
+    }
+
+    pub fn langs(&self) -> Vec<&str> {
+        self.tongues.iter().map(|t| t.lang.as_str()).collect()
+    }
+
+    // "en", or a region the file knows: "en-GB"
+    fn pick(&mut self, lang: &str) -> Result<(&mut Tongue, usize), Error> {
+        let base = lang.split_once('-').map_or(lang, |(b, _)| b);
+        let t = self.tongues.iter_mut().find(|t| t.lang == base).ok_or_else(|| Error::Range(format!("lang.unsupported: {lang}")))?;
+        let region = t.regions.iter().position(|r| r == lang).unwrap_or(t.region);
+        Ok((t, region))
+    }
+
+    pub fn word(&mut self, word: &str, lang: &str) -> Result<Vec<Pronunciation>, Error> {
+        let (t, region) = self.pick(lang)?;
+        Ok(t.typed(word, region, BEAMS)?.into_iter().map(|(ids, p)| Pronunciation { ipa: to_ipa(&ids), ids, p }).collect())
+    }
+
+    // a phrase: each word's readings (`keep` filters them), combined the `max` likeliest first, the sounds across words, repeats merged
     pub fn phonemize(&mut self, t: &str, lang: &str, max: usize, keep: impl Fn(&Pronunciation, usize) -> bool) -> Result<Vec<Pronunciation>, Error> {
-        let mut out = vec![Pronunciation { ids: Vec::new(), ipa: String::new(), p: 1.0 }];
-        for w in split_words(&text::spoken(t, lang)) {
-            let vs: Vec<Pronunciation> = self.word(&w, lang)?.into_iter().enumerate().filter(|(i, v)| keep(v, *i)).map(|(_, v)| v).collect();
-            let mut next: Vec<Pronunciation> = out.iter().flat_map(|a| vs.iter().map(move |v| Pronunciation { ids: [a.ids.as_slice(), &v.ids].concat(), ipa: String::new(), p: a.p * v.p })).collect();
-            js::sort(&mut next, |a, b| a.p > b.p);
+        let (tongue, region) = self.pick(lang)?;
+        let spoken = text::spoken_with(t, lang, Some(&tongue.nouns));
+        let ws = typed_words(&spoken);
+        let mut out: Vec<(Vec<Vec<u32>>, f64)> = vec![(Vec::new(), 1.0)];
+        for w in &ws {
+            let vs: Vec<Pronunciation> = tongue
+                .typed(w, region, BEAMS)?
+                .into_iter()
+                .map(|(ids, p)| Pronunciation { ipa: String::new(), ids, p })
+                .enumerate()
+                .filter(|(i, v)| keep(v, *i))
+                .map(|(_, v)| v)
+                .collect();
+            let mut next: Vec<(Vec<Vec<u32>>, f64)> = out
+                .iter()
+                .flat_map(|(a, p)| {
+                    vs.iter().map(move |v| {
+                        let mut words = a.clone();
+                        words.push(v.ids.clone());
+                        (words, p * v.p)
+                    })
+                })
+                .collect();
+            js::sort(&mut next, |a, b| a.1 > b.1);
             next.truncate(max);
             out = next;
         }
-        // two beams can differ only by a repeated phoneme: once folded they are the same pronunciation
-        let mut merged: Vec<Pronunciation> = Vec::new();
-        for v in out {
-            let mut ids = v.ids;
+        let mut found: Vec<Pronunciation> = Vec::new();
+        for (mut words, p) in out {
+            between(&ws, &mut words, &tongue.lang);
+            let mut ids: Vec<u32> = words.concat();
             ids.dedup();
             if ids.is_empty() {
                 continue;
             }
-            match merged.iter_mut().find(|m| m.ids == ids) {
-                Some(m) => m.p += v.p,
-                None => merged.push(Pronunciation { ipa: to_ipa(&ids), ids, p: v.p }),
+            match found.iter_mut().find(|f| f.ids == ids) {
+                Some(f) => f.p += p,
+                None => found.push(Pronunciation { ipa: to_ipa(&ids), ids, p }),
             }
         }
-        js::sort(&mut merged, |a, b| a.p > b.p);
-        Ok(merged)
+        js::sort(&mut found, |a, b| a.p > b.p);
+        Ok(found)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ids(s: &str) -> Vec<u32> {
+        s.split_whitespace().map(|x| x.parse().unwrap()).collect()
+    }
+
+    // ALKOVE_LEX_DIR: the Lex files with their data and sdk_vectors.tsv (lab/tse/lex/sdk_vectors.py); without it, nothing to check
+    #[test]
+    fn reads_as_the_labels() {
+        let Ok(dir) = std::env::var("ALKOVE_LEX_DIR") else { return };
+        let dir = std::path::PathBuf::from(dir);
+        let text = std::fs::read_to_string(dir.join("sdk_vectors.tsv")).unwrap();
+        let mut lexes: HashMap<String, Lex> = HashMap::new();
+        let (mut words, mut phrases, mut wrong) = (0, 0, Vec::new());
+        for line in text.lines() {
+            let f: Vec<&str> = line.split('\t').collect();
+            let (kind, lang, what) = (f[0], f[1], f[2]);
+            let lex = lexes.entry(lang.to_string()).or_insert_with(|| Lex::new(&Arc::new(Model::load(&std::fs::read(dir.join(format!("alkove-lex-{lang}.alk"))).unwrap()).unwrap())).unwrap());
+            if kind == "W" {
+                words += 1;
+                let want: Vec<(Vec<u32>, f64)> = f.get(3).filter(|s| !s.is_empty()).map_or(Vec::new(), |s| s.split('|').map(|r| r.rsplit_once(':').map(|(i, p)| (ids(i), p.parse().unwrap())).unwrap()).collect());
+                let got = lex.word(what, lang).unwrap();
+                let same = got.len() == want.len() && got.iter().zip(&want).all(|(g, (i, p))| g.ids == *i && (g.p - p).abs() <= 1e-4 * p.max(1e-9) + 1e-12);
+                if !same {
+                    wrong.push(format!("{lang} word {what}: {:?} vs {want:?}", got.iter().map(|g| (&g.ids, g.p)).collect::<Vec<_>>()));
+                }
+            } else {
+                phrases += 1;
+                let mut want = ids(f.get(3).copied().unwrap_or(""));
+                want.dedup();
+                let got = lex.phonemize(what, lang, 1, |_, i| i == 0).unwrap();
+                if got.first().map(|g| &g.ids) != Some(&want) {
+                    wrong.push(format!("{lang} phrase {what}: {:?} vs {want:?}", got.first().map(|g| &g.ids)));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{} of {words} words and {phrases} phrases differ:\n{}", wrong.len(), wrong.join("\n"));
     }
 }
