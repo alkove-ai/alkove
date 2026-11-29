@@ -114,7 +114,7 @@ When the phone cannot keep up, the input does not stutter: it sends the raw micr
 ## A wake word
 
 ```kotlin
-val word = Lex(Models.load(context, listOf("lex"))).use { it.compile("Camille", "fr") }
+val word = Lex(Models.load(context, listOf("lex"), langs = listOf("fr"))).use { it.compile("Camille", "fr") }
 prefs.edit().putString("word", word.toJson()).apply()
 
 val listener = WakeListener.start(context, WakeOptions(listOf(word)))   // after a pause by default

@@ -1,6 +1,6 @@
 ---
 title: Wake words
-description: Type any word in one of seven languages, enroll it on the user's voice, and decide where it counts.
+description: Type any word in one of eleven languages, enroll it on the user's voice, and decide where it counts.
 sidebar:
   order: 5
 ---
@@ -17,14 +17,14 @@ wake.on('wake', ({ word, score, start, end }) => console.log(word, score, start,
 
 ## Typing a word
 
-Spot knows seven languages: `fr`, `en`, `es`, `it`, `pt`, `ca`, `ro`. A typed word needs its language; give several when the word could be said either way:
+Spot knows eleven languages: `fr`, `en`, `es`, `it`, `pt`, `ca`, `ro`, `de`, `nl`, `pl`, `sv`. A typed word needs its language; give several when the word could be said either way. Each language is a small file of its own (Spot's top and Lex for that language), loaded with the first word in it:
 
 ```ts
 const word = await Spot.compile('Nova', { lang: ['en', 'fr'] })
 console.log(word.phonemes.map((p) => `/${p.ipa}/ ${p.lang} ${p.p.toFixed(2)}`))
 ```
 
-Lex gives up to three pronunciations per language. The likeliest one is always kept; the others only when their probability is at least 0.25. To check what Lex hears before you compile, call `Lex.phonemize` (see [the primitives](/docs/guides/primitives/)).
+Lex gives up to three pronunciations per language. The likeliest one is always kept; the others only when their probability is at least 0.15. Each one is searched in its own language's top. To check what Lex hears before you compile, call `Lex.phonemize` (see [the primitives](/docs/guides/primitives/)).
 
 You can also write the phonemes yourself, between slashes. No Lex model is loaded then:
 
@@ -180,7 +180,7 @@ A wake word needs Spot; typed words need Lex too; a `voiceprint` and enrollment 
 ```ts
 import { Alkove } from 'alkove'
 
-await Alkove.preload('wake', { typedWords: true, voiceprint: true, onProgress: (p) => bar.set(p.loaded / p.total) })
+await Alkove.preload('wake', { typedWords: true, voiceprint: true, langs: ['fr'], onProgress: (p) => bar.set(p.loaded / p.total) })
 ```
 
 The full options are in [`WakeOptions`](/docs/reference/interfaces/wakeoptions/).

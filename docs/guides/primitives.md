@@ -146,7 +146,7 @@ Each primitive downloads its model the first time. To do it on a settings screen
 
 ```ts
 await Alkove.preload('call') // Focus, Cue and Timbre
-await Alkove.preload('wake', { typedWords: true, voiceprint: true }) // Spot, Lex, Timbre
+await Alkove.preload('wake', { typedWords: true, voiceprint: true, langs: ['fr'] }) // Spot and its French top, Lex in French, Timbre
 await Alkove.cached('call') // true when everything is here: works offline
 ```
 

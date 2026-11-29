@@ -70,8 +70,8 @@ r.speech   # [Speech(start, end)]
 ## A wake word
 
 ```python
-models = alkove.Models.load(["spot", "lex"])
-word = alkove.Lex(models).compile("Camille", "fr")   # or alkove.compile("/kamij/") without Lex
+models = alkove.Models.load(["spot", "lex"], langs=["fr"])   # Spot's top and Lex for each language of the words
+word = alkove.Lex(models).compile("Camille", "fr")             # or alkove.compile("/kamij/", "fr") without Lex
 store(word.to_json())
 
 listener = alkove.Listener(models, [word])          # after a pause by default; context="anywhere" or "both"

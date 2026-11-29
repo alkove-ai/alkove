@@ -104,7 +104,7 @@ When the device cannot keep up, the input does not stutter: it sends the raw mic
 ## A wake word
 
 ```swift
-let word = try Lex(models: try await Alkove.models(["lex"])).compile("Camille", lang: "fr")
+let word = try Lex(models: try await Models.load(["lex"], langs: ["fr"])).compile("Camille", lang: "fr")
 UserDefaults.standard.set(try word.toJson(), forKey: "word")
 
 let listener = try await WakeListener.start(WakeOptions(words: [word]))   // after a pause by default

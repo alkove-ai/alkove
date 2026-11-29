@@ -82,7 +82,7 @@ The usage is `'call'`, `'agent'` or `'wake'`. A call or an agent brings Focus, C
 `Alkove.cached()` takes the same arguments and resolves to `true` when every file is already in the cache, so the app can start offline:
 
 ```ts
-if (!(await Alkove.cached('wake', { typedWords: true }))) showDownloadNotice()
+if (!(await Alkove.cached('wake', { typedWords: true, langs: ['fr'] }))) showDownloadNotice()
 ```
 
 ## Diagnostics

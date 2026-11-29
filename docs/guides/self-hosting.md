@@ -122,7 +122,7 @@ Two helpers work with the cache, by usage (`'call'`, `'agent'` or `'wake'`):
 await Alkove.preload('call', { onProgress: ({ loaded, total }) => bar(loaded / total) })
 
 // true when everything this usage needs is already here: it works offline
-if (await Alkove.cached('wake', { typedWords: true })) showOfflineBadge()
+if (await Alkove.cached('wake', { typedWords: true, langs: ['fr'] })) showOfflineBadge()
 ```
 
 A call or an agent needs Focus, Cue and Timbre, a wake listener needs Spot. `voiceprint: true` adds Timbre to a wake listener (its `voiceprint`), `typedWords: true` adds Lex. The engine (`alkove-engine.wasm`) is always included. See the [models overview](/docs/models/) for which model does what.
