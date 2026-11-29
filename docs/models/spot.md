@@ -84,7 +84,7 @@ On a call or agent input, `input.spot()` reads the cleaned audio: no second micr
 
 ## Commands and languages
 
-The same frames decode [voice commands](/docs/guides/commands/): the phrases an app lists, read by Lex, against a whole utterance once it ends. With two languages or more loaded, a language head on the shared bottom (`alkove-spot-1-lang.alk`, 264 KB) tells each utterance's language among them; it reads the bottom's frame and speech head only, so no other top runs for it.
+The same frames decode [voice commands](/docs/guides/commands/): the phrases an app lists, read by Lex, against a whole utterance once it ends. With two languages or more loaded, a language head on the shared bottom (`alkove-spot-1-lang.alk`, 264 KB) tells each utterance's language among them; it reads the bottom's frame and the speech head only, so no other top runs for it.
 
 ## Performance
 
