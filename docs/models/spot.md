@@ -91,7 +91,7 @@ The same frames decode [voice commands](/docs/guides/commands/): the phrases an 
 | | |
 |---|---|
 | Native, 1 thread, Galaxy Z Fold8 (Android 17), Cue's `speech` plan, the bottom and one top | 4.1 ms per second of audio (4.6 ms with the top never cut) |
-<!-- TODO: the Mac row (Apple M1 Max) on an idle machine -->
+| Native, 1 thread, Apple M1 Max (macOS), Cue's `speech` plan, the bottom and one top | 5.9 ms per second of audio (7.0 ms with the top never cut) |
 | ESP32-S3 (240 MHz, octal PSRAM), one language | 16.3 ms per 30 ms step: 0.54x real time (`alkove-spot-mcu`'s own single-file build) |
 
 In the SDK, the tops only run while the speech head hears someone, and for half a second after: in silence and in noise without speech, only the bottom runs.

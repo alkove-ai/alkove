@@ -207,7 +207,7 @@
   {
    "id": "speed-native",
    "data": [],
-   "protocol": "crates/core/examples/spot_speed.rs: the SDK's Spot (Cue's speech plan, the bottom and the French top, the top cut while the speech head hears nobody) on packages/alkove/test/fixtures/speech.wav between 3 s silences, one thread pinned to the fastest core, release build of alkove-next 2441ea5, median. Measured 2026-11-29.",
+   "protocol": "crates/core/examples/spot_speed.rs: the SDK's Spot (Cue's speech plan, the bottom and the French top, the top cut while the speech head hears nobody) on packages/alkove/test/fixtures/speech.wav between 3 s silences, one thread pinned to the fastest core on the phone, release build of alkove-next 2441ea5, median. On the Mac (Apple M1 Max), one thread unpinned, counted only when alkove-cue-1-preview gave back its published 90 \u00b5s before and after (90.9 / 90.1). Measured 2026-11-29.",
    "metrics": {
     "ms_per_second": "ms per second of audio"
    },
@@ -215,6 +215,10 @@
     "Galaxy Z Fold8 (SM-F971B, Snapdragon SM8850), Android 17, native arm64, one thread on cpu7 (4.74 GHz)": {
      "ms_per_second": 4.1,
      "ms_per_second_top_never_cut": 4.6
+    },
+    "Apple M1 Max, macOS, native arm64, one thread": {
+     "ms_per_second": 5.9,
+     "ms_per_second_top_never_cut": 7.0
     }
    }
   }
