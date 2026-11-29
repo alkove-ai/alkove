@@ -38,7 +38,7 @@ Alkove.onDiag((d) => {
 ## The CLI
 
 ```sh
-npx alkove models <dir> [focus cue spot timbre lex spot-<lang> lex-<lang>]
+npx alkove models <dir> [focus cue spot timbre lex | spot-<lang> lex-<lang>]
 ```
 
 It copies what the installed version of `alkove` loads into `<dir>`:
