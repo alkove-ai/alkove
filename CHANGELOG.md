@@ -2,7 +2,7 @@
 
 The `alkove` npm package. Before 1.0, a minor version (0.2, 0.3) may break; a patch version never does. See [stability and versions](https://alkove.ai/docs/guides/stability/).
 
-## Unreleased
+## 0.6.0 (2026-11-30)
 
 Cue, Spot and Lex leave the preview, Spot and Lex in 11 languages. A minor version before 1.0, so it breaks: words compiled for the previous Spot must be compiled again, and a wake word now loads Cue; voiceprints stay. The [migration guide](https://alkove.ai/docs/guides/migration/) lists what to change.
 
