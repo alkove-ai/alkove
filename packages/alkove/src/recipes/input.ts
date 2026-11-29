@@ -1,12 +1,12 @@
 import type { TurnOptions } from '../core/cue'
 import type { Take } from '../core/spot/spot'
-import { type Context, type WakeEvent, type Word, type WordJSON, wordOf } from '../core/spot/spot'
+import { type Context, searchLangs, type WakeEvent, type Word, type WordJSON, wordOf } from '../core/spot/spot'
 import type { Warning } from '../core/lex'
 import { Voiceprint, type VoiceprintJSON } from '../core/timbre'
 import { AlkoveError, type Diag } from '../errors'
 import { Emitter } from '../events'
 import { onDiag } from '../loader'
-import { FOCUS, type Lang, RATE } from '../manifest'
+import { FOCUS, type Lang, RATE, spotModels } from '../manifest'
 import { printOf, voiceOf, type VoiceprintInput } from '../process'
 import { type OutputOptions, Packer } from '../realtime/packer'
 import type { RealtimeOptions } from '../realtime/worker'
@@ -188,6 +188,14 @@ export abstract class AlkoveInput extends Emitter<InputEvents> {
 
   protected abstract realtimeOptions(): RealtimeOptions
   protected abstract models(): ('focus' | 'cue' | 'spot')[]
+  // the languages of the words Spot searches, whose tops it loads
+  protected spotLangs(): Lang[] {
+    return searchLangs(this.spotWords?.words ?? [])
+  }
+  // `spot` as Spot's bottom and the words' tops
+  private realtimeModels() {
+    return this.models().flatMap((n) => (n === 'spot' ? spotModels(this.spotLangs()) : [n]))
+  }
   protected get delay16(): number {
     return 0
   }
@@ -394,7 +402,7 @@ export abstract class AlkoveInput extends Emitter<InputEvents> {
       await this.resolveVoice()
       this.learning = this.learns()
       const host = Host.get()
-      const rt = await host.models('realtime', [...this.models(), ...(this.models().includes('focus') ? (['timbre'] as const) : []), ...(this.spotWords?.words.length ? (['spot'] as const) : [])])
+      const rt = await host.models('realtime', [...this.realtimeModels(), ...(this.models().includes('focus') ? (['timbre'] as const) : []), ...(this.spotWords?.words.length && !this.models().includes('spot') ? spotModels(this.spotLangs()) : [])])
       let bgPort: MessagePort | undefined
       if (this.wantsBackground()) {
         const bg = await host.models('background', ['timbre'])
@@ -410,7 +418,7 @@ export abstract class AlkoveInput extends Emitter<InputEvents> {
       await rt.request({ type: 'realtime', input: this.id, opts: this.realtimeOptions(), bg: bgPort, out }, transfer)
       if (!this.listening || this.holding) rt.post({ type: 'set', input: this.id, ...(!this.listening && { listen: false }), ...(this.holding && { hold: true }) })
       if (this.spotWords?.words.length) {
-        await host.models('realtime', ['spot'])
+        await host.models('realtime', spotModels(this.spotLangs()))
         rt.post({ type: 'set', input: this.id, ...this.spotWords })
       }
       this.markRunning()
@@ -822,7 +830,7 @@ export abstract class AlkoveInput extends Emitter<InputEvents> {
       compile: async () => (await import('../api')).compileWord(text, opts.lang, 'focus'),
       open: async (word) => {
         await this.running
-        const rt = await Host.get().models('realtime', ['spot'])
+        const rt = await Host.get().models('realtime', spotModels(searchLangs([word])))
         rt.post({ type: 'set', input: this.id, enroll: { word } })
         return { on: this.on.bind(this) as EnrollTarget['on'], stop: () => rt.post({ type: 'set', input: this.id, enroll: null }), source: 'focus' }
       },
@@ -835,7 +843,7 @@ export abstract class AlkoveInput extends Emitter<InputEvents> {
     this.spotWords = { words, context }
     if (!this.rt) return
     void Host.get()
-      .models('realtime', ['spot'])
+      .models('realtime', spotModels(searchLangs(words)))
       .then((rt) => rt.post({ type: 'set', input: this.id, words, context }))
   }
 
@@ -1145,6 +1153,10 @@ class EnrollInput extends AlkoveInput {
 
   protected realtimeOptions(): RealtimeOptions {
     return { pipeline: 'enroll', enroll: { word: this.word } }
+  }
+
+  protected spotLangs(): Lang[] {
+    return searchLangs([this.word])
   }
 
   async start(): Promise<this> {

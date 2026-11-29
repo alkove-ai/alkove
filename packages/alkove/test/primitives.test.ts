@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { WasmEngine } from '../src/core/engine'
 import { dot, Voiceprint, type VoiceprintJSON } from '../src/core/timbre'
 import type { WordJSON } from '../src/core/spot/spot'
+import { SPOT } from '../src/manifest'
 import { processPcm } from '../src/process'
 import { f32, loadEngine, maxDiff, modelBytes, wav } from './helpers'
 
@@ -41,20 +42,25 @@ describe('primitives against the engine natively', () => {
     expect(maxDiff(got, ref)).toBe(0)
   })
 
-  it('spot', () => {
+  it('spot: the bottom, then the French top on its frame', () => {
     const logp = f32('speech.spot.logp.f32')
     const speech = f32('speech.spot.speech.f32')
-    const net = engine.stream('spot')
+    const bottom = engine.model('spot').session()
+    const top = engine.model('spot-fr').session()
     const pcm = wav('speech.wav')
     let worst = 0
     for (let s = 0; 480 * (s + 1) <= pcm.length; s++) {
-      net.f32('audio').set(pcm.subarray(480 * s, 480 * (s + 1)))
-      net.run()
-      const out = net.f32('logp')
-      for (let k = 0; k < 59; k++) worst = Math.max(worst, Math.abs(out[k]! - logp[59 * s + k]!))
-      worst = Math.max(worst, Math.abs(net.f32('speech')[0]! - speech[s]!))
+      bottom.f32('audio').set(pcm.subarray(480 * s, 480 * (s + 1)))
+      bottom.run()
+      top.f32('h').set(bottom.f32('h'))
+      top.run()
+      const out = top.f32('logp')
+      for (let k = 0; k < SPOT.classes; k++) worst = Math.max(worst, Math.abs(out[k]! - logp[SPOT.classes * s + k]!))
+      worst = Math.max(worst, Math.abs(bottom.f32('speech')[0]! - speech[s]!))
     }
     expect(worst).toBe(0)
+    bottom.release()
+    top.release()
   })
 
   it('timbre', () => {
@@ -67,7 +73,7 @@ describe('primitives against the engine natively', () => {
 
 describe('what the primitives say', () => {
   it('lex writes « amendement » as French does', () => {
-    const [p] = engine.lex().phonemize(['amendement'], 'fr')
+    const [p] = engine.lex(['fr']).phonemize(['amendement'], 'fr')
     expect(p![0]!.ipa).toBe('amɑ̃dmɑ̃')
     expect(p![0]!.p).toBeGreaterThan(0.5)
   })

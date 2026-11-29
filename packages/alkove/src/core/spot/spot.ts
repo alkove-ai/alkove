@@ -67,6 +67,18 @@ export const wordOf = (w: Word | WordJSON | string): Word => {
   return word
 }
 
+// the languages whose Spot tops search these words, as the core picks them: each variant's language, else its word's first
+export function searchLangs(words: readonly unknown[]): Lang[] {
+  const out: Lang[] = []
+  for (const w of words as { lang?: string[]; phonemes?: { lang?: string }[] }[]) {
+    for (const v of w?.phonemes ?? []) {
+      const l = (v.lang || w.lang?.[0]) as Lang | undefined
+      if (l && !out.includes(l)) out.push(l)
+    }
+  }
+  return out
+}
+
 export interface CompileOptions {
   lang?: Lang | Lang[]
 }

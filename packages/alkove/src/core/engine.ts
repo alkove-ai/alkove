@@ -1,9 +1,11 @@
 import type { Alk, Model, Session, Tensor } from '../engine/alk'
-import type { ModelName } from '../manifest'
+import { AlkoveError } from '../errors'
+import type { Lang, ModelName } from '../manifest'
+import { searchLangs } from './spot/spot'
 import { Chain, type ChainOptions } from './chain'
-import { compileNative, NativeCoach, NativeEnroller, NativeLearner, NativeLex, NativeListener, NativePipeline, NativeProcessor, NativeTimbre, type Value, voiceprintOp } from './native'
+import { compileNative, NativeCoach, NativeEnroller, NativeLearner, NativeLex, NativeListener, NativePipeline, NativeProcessor, NativeSpot, NativeTimbre, type Value, voiceprintOp } from './native'
 
-export type StreamModel = 'focus' | 'cue' | 'spot'
+export type StreamModel = 'focus' | 'cue'
 
 export interface StreamNet {
   f32(name: string): Float32Array
@@ -20,13 +22,15 @@ export interface Net {
 // what the primitives run on: the wasm engine by default, a native bridge later
 export interface Engine {
   stream(model: StreamModel): StreamNet
-  net(model: 'timbre' | 'lex', plan?: string): Net
+  net(model: 'timbre', plan?: string): Net
   chain(opts?: ChainOptions): Chain
   // the core's processor, on the models its options need
   processor(options: { focus: unknown; cue: boolean | null; spot: unknown }): NativeProcessor
   listener(words: Value[], context: string): NativeListener
   enroller(word: Value, takes: number, chain: string): NativeEnroller
-  lex(): NativeLex
+  lex(langs: readonly Lang[]): NativeLex
+  // Spot's bottom with these languages' tops
+  spot(langs: readonly Lang[]): NativeSpot
   // a typed word with Lex, phonemes between slashes without
   compile(text: string, lang: string[], chain?: string): { word: Value; warnings: Value[] }
   timbre(): NativeTimbre
@@ -41,6 +45,7 @@ export class WasmEngine implements Engine {
   private models = new Map<ModelName, Model>()
   private calls = new Map<string, Session>()
   private lexer: NativeLex | null = null
+  private spotter: NativeSpot | null = null
   private voices: NativeTimbre | null = null
 
   constructor(
@@ -58,6 +63,15 @@ export class WasmEngine implements Engine {
     return m
   }
 
+  // a language's file, or models.missing: the caller loads the languages its words use
+  private langModel(name: ModelName): Model {
+    try {
+      return this.model(name)
+    } catch (e) {
+      throw new AlkoveError('models.missing', `${name} was not loaded: load the languages the words use.`, e)
+    }
+  }
+
   stream(model: StreamModel): StreamNet {
     return this.model(model).session()
   }
@@ -68,21 +82,34 @@ export class WasmEngine implements Engine {
 
   processor(options: { focus: unknown; cue: boolean | null; spot: unknown }): NativeProcessor {
     const focus = !!options.focus
-    const models = { focus: focus ? this.model('focus') : undefined, cue: focus || options.cue ? this.model('cue') : undefined, spot: options.spot ? this.model('spot') : undefined, timbre: focus ? this.model('timbre') : undefined }
+    const spot = options.spot ? this.spot(searchLangs((options.spot as { words: unknown[] }).words ?? [])) : undefined
+    const models = { focus: focus ? this.model('focus') : undefined, cue: focus || options.cue ? this.model('cue') : undefined, spot, timbre: focus ? this.model('timbre') : undefined }
     return new NativeProcessor(this.alk, models, options as Value)
   }
 
   listener(words: Value[], context: string): NativeListener {
-    return new NativeListener(this.alk, this.model('spot'), words, context)
+    return new NativeListener(this.alk, this.spot(searchLangs(words)), words, context)
   }
 
   enroller(word: Value, takes: number, chain: string): NativeEnroller {
-    return new NativeEnroller(this.alk, this.model('spot'), word, takes, chain)
+    return new NativeEnroller(this.alk, this.spot(searchLangs([word])), word, takes, chain)
   }
 
-  // one per engine: its sessions are reused from word to word
-  lex(): NativeLex {
-    return (this.lexer ??= new NativeLex(this.alk, this.model('lex')))
+  // one per engine, its languages added as they are asked for: its sessions are reused from word to word
+  lex(langs: readonly Lang[]): NativeLex {
+    for (const l of langs) {
+      if (!this.lexer) this.lexer = new NativeLex(this.alk, this.langModel(`lex-${l}`))
+      else this.lexer.add(this.langModel(`lex-${l}`))
+    }
+    if (!this.lexer) throw new AlkoveError('models.missing', 'Lex needs a language.')
+    return this.lexer
+  }
+
+  // one per engine, as Lex: the core runs only the tops the words use
+  spot(langs: readonly Lang[]): NativeSpot {
+    const s = (this.spotter ??= new NativeSpot(this.alk, this.model('spot')))
+    for (const l of langs) if (!s.langs.includes(l)) s.add(this.langModel(`spot-${l}`))
+    return s
   }
 
   // one per engine, as Lex
@@ -97,8 +124,9 @@ export class WasmEngine implements Engine {
   // Spot comes with the options when they need it, else later through `pipeline.spot()`
   pipeline(options: { chain: unknown; words?: unknown[]; enroll?: unknown; [k: string]: unknown }): NativePipeline {
     const chain = !!options.chain
-    const spot = !!options.words?.length || !!options.enroll
-    const p = new NativePipeline(this.alk, { focus: chain ? this.model('focus') : undefined, cue: chain ? this.model('cue') : undefined, spot: spot ? this.model('spot') : undefined }, options as Value)
+    const words = [...(options.words ?? []), ...(options.enroll ? [(options.enroll as { word: unknown }).word] : [])]
+    const spot = words.length ? this.spot(searchLangs(words)) : undefined
+    const p = new NativePipeline(this.alk, { focus: chain ? this.model('focus') : undefined, cue: chain ? this.model('cue') : undefined, spot }, options as Value)
     if (chain) p.timbre(this.model('timbre'))
     return p
   }
@@ -112,10 +140,10 @@ export class WasmEngine implements Engine {
   }
 
   compile(text: string, lang: string[], chain?: string): { word: Value; warnings: Value[] } {
-    return compileNative(this.alk, /^\s*\/.+\/\s*$/.test(text) ? null : this.lex(), text, lang, chain)
+    return compileNative(this.alk, /^\s*\/.+\/\s*$/.test(text) ? null : this.lex(lang as Lang[]), text, lang, chain)
   }
 
-  net(model: 'timbre' | 'lex', plan?: string): Net {
+  net(model: 'timbre', plan?: string): Net {
     const key = `${model} ${plan ?? ''}`
     let s = this.calls.get(key)
     if (!s) this.calls.set(key, (s = this.model(model).session(plan)))
@@ -125,8 +153,10 @@ export class WasmEngine implements Engine {
 
   release(): void {
     this.lexer?.release()
+    this.spotter?.release()
     this.voices?.release()
     this.lexer = null
+    this.spotter = null
     this.voices = null
     for (const s of this.calls.values()) s.release()
     for (const m of this.models.values()) m.release()

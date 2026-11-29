@@ -35,7 +35,7 @@ export function makeCalls(engine: () => Engine) {
       learners.delete(id)
       return null
     },
-    phonemize: (texts: string[], lang: Lang) => engine().lex().phonemize(texts, lang),
+    phonemize: (texts: string[], lang: Lang) => engine().lex([lang]).phonemize(texts, lang),
     // the warnings stay in the worker, as they did
     compile: (text: string, opts: { lang?: Lang | Lang[]; chain?: string }) => engine().compile(text, opts.lang === undefined ? [] : [opts.lang].flat(), opts.chain).word,
     process: (pcm: Float32Array, opts: Omit<ProcessOptions, 'onProgress' | 'signal'>, onProgress?: ProcessOptions['onProgress']) => {

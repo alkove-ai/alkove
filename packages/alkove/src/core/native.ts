@@ -150,7 +150,7 @@ export interface NativePronunciation {
   p: number
 }
 
-// Lex's beam search in the core, on one model holding its encoder and decoder plans
+// Lex's beam search in the core, a model per language, each holding its encoder and decoder plans
 export class NativeLex {
   private ptr: number
 
@@ -171,8 +171,43 @@ export class NativeLex {
     return receive(this.alk, this.alk.x.alk_lex_phonemize(live(this.ptr)))
   }
 
+  // another language's model
+  add(model: Model): void {
+    receive(this.alk, this.alk.x.alk_lex_add(live(this.ptr), model.ptr))
+  }
+
   release(): void {
     if (this.ptr) this.alk.x.alk_lex_free(this.ptr)
+    this.ptr = 0
+  }
+}
+
+// Spot's shared bottom and the tops added to it, one per language
+export class NativeSpot {
+  private ptr: number
+  readonly langs: string[] = []
+
+  constructor(
+    private alk: Alk,
+    bottom: Model,
+  ) {
+    this.ptr = alk.x.alk_spot(bottom.ptr)
+    if (!this.ptr) alk.fail('spot')
+  }
+
+  get handle(): number {
+    return live(this.ptr)
+  }
+
+  // a language's top; its language
+  add(top: Model): string {
+    const lang = receive<string>(this.alk, this.alk.x.alk_spot_add(live(this.ptr), top.ptr))
+    if (!this.langs.includes(lang)) this.langs.push(lang)
+    return lang
+  }
+
+  release(): void {
+    if (this.ptr) this.alk.x.alk_spot_free(this.ptr)
     this.ptr = 0
   }
 }
@@ -189,11 +224,11 @@ export class NativeProcessor {
 
   constructor(
     private alk: Alk,
-    models: { focus?: Model; cue?: Model; spot?: Model; timbre?: Model },
+    models: { focus?: Model; cue?: Model; spot?: NativeSpot; timbre?: Model },
     options: Value,
   ) {
     send(alk, options)
-    this.ptr = alk.x.alk_processor(models.focus?.ptr ?? 0, models.cue?.ptr ?? 0, models.spot?.ptr ?? 0, models.timbre?.ptr ?? 0)
+    this.ptr = alk.x.alk_processor(models.focus?.ptr ?? 0, models.cue?.ptr ?? 0, models.spot?.handle ?? 0, models.timbre?.ptr ?? 0)
     if (!this.ptr) alk.fail('processor')
   }
 
@@ -228,12 +263,12 @@ export class NativeListener {
 
   constructor(
     private alk: Alk,
-    spot: Model,
+    spot: NativeSpot,
     words: Value[],
     context: string,
   ) {
     send(alk, { words, context })
-    this.ptr = alk.x.alk_listener(spot.ptr)
+    this.ptr = alk.x.alk_listener(spot.handle)
     if (!this.ptr) alk.fail('listener')
   }
 
@@ -258,13 +293,13 @@ export class NativeEnroller {
 
   constructor(
     private alk: Alk,
-    spot: Model,
+    spot: NativeSpot,
     word: Value,
     takes: number,
     chain: string,
   ) {
     send(alk, { word, takes, chain })
-    this.ptr = alk.x.alk_enroller(spot.ptr)
+    this.ptr = alk.x.alk_enroller(spot.handle)
     if (!this.ptr) alk.fail('enroller')
   }
 
@@ -389,11 +424,11 @@ export class NativePipeline {
 
   constructor(
     private alk: Alk,
-    models: { focus?: Model; cue?: Model; spot?: Model },
+    models: { focus?: Model; cue?: Model; spot?: NativeSpot },
     options: Value,
   ) {
     send(alk, options)
-    this.ptr = alk.x.alk_pipeline(models.focus?.ptr ?? 0, models.cue?.ptr ?? 0, models.spot?.ptr ?? 0)
+    this.ptr = alk.x.alk_pipeline(models.focus?.ptr ?? 0, models.cue?.ptr ?? 0, models.spot?.handle ?? 0)
     if (!this.ptr) alk.fail('pipeline')
   }
 
@@ -407,8 +442,8 @@ export class NativePipeline {
     return this.out
   }
 
-  spot(model: Model): void {
-    this.alk.x.alk_pipeline_spot(live(this.ptr), model.ptr)
+  spot(s: NativeSpot): void {
+    this.alk.x.alk_pipeline_spot(live(this.ptr), s.handle)
   }
 
   // Timbre for the chain (the far pass, the sample Focus takes from the stream), before the first hop

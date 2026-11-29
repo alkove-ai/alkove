@@ -2,7 +2,7 @@ import type { InterruptOptions, TurnOptions } from '../core/cue'
 import type { ChainOptions } from '../core/chain'
 import { WasmEngine } from '../core/engine'
 import type { NativeCoach, NativePipeline } from '../core/native'
-import { type Context, type WordJSON, wordOf } from '../core/spot/spot'
+import { type Context, searchLangs, type WordJSON, wordOf } from '../core/spot/spot'
 import { Alk } from '../engine/alk'
 import { type ModelName, RATE } from '../manifest'
 import { makeCalls } from '../runtime/calls'
@@ -345,7 +345,7 @@ self.onmessage = async (e: MessageEvent) => {
         if ('hold' in m) change.hold = m.hold
         if ('words' in m || ('enroll' in m && m.enroll))
           withSpot(r, () => {
-            r.p.spot(engine!.model('spot'))
+            r.p.spot(engine!.spot(searchLangs([...((change.words as unknown[]) ?? []), ...(m.enroll?.word ? [m.enroll.word] : [])])))
             r.p.set(change)
           })
         else r.p.set(change)

@@ -10,6 +10,7 @@ import { receive, send, type Value } from '../src/core/native'
 import { PHONES, toIds, toIpa } from '../src/core/spot/phones'
 import type { Context, WordJSON } from '../src/core/spot/spot'
 import type { Alk } from '../src/engine/alk'
+import type { Lang } from '../src/manifest'
 import { coreOptions, type ProcessOptions } from '../src/process'
 import { loadHarness, modelBytes, noise, wav } from './helpers'
 
@@ -199,10 +200,10 @@ describe('Lex and compiling, as the TypeScript did', () => {
   it('phonemize in the seven languages', () => {
     const all: unknown[] = []
     for (const [lang, words] of Object.entries(WORDS)) {
-      all.push(engine.lex().phonemize(words, lang))
+      all.push(engine.lex([lang as Lang]).phonemize(words, lang))
     }
     digest('lex: phonemize in the seven languages', all)
-    expect(() => engine.lex().phonemize(['x'], 'de')).toThrow(RangeError)
+    expect(() => engine.lex(['fr']).phonemize(['x'], 'ja')).toThrow(RangeError)
   })
 
   it('compile: typed words in one or several languages, phonemes between slashes, the errors', () => {

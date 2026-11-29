@@ -64,13 +64,13 @@ describe('engine', () => {
   })
 
   it('lex: the encoder once, then the decoder phoneme by phoneme, its keys and values following each beam', () => {
-    expect(model('lex').plans.map((p) => p.name)).toEqual(['encoder', 'decoder'])
-    expect(() => model('lex').session('nothing')).toThrow(EngineError)
-    const enc = model('lex').session('encoder')
-    const dec = model('lex').session('decoder')
+    expect(model('lex-fr').plans.map((p) => p.name)).toEqual(['encoder', 'decoder'])
+    expect(() => model('lex-fr').session('nothing')).toThrow(EngineError)
+    const enc = model('lex-fr').session('encoder')
+    const dec = model('lex-fr').session('decoder')
     const word = new Int32Array(LEX.word)
     ;[...'camille'].forEach((c, i) => (word[i] = c.codePointAt(0)!))
-    const { cross, pad } = enc.call({ word: { data: word, dims: [1, LEX.word] }, lang: { data: Int32Array.of(0), dims: [1] } })
+    const { cross, pad } = enc.call({ word: { data: word, dims: [1, LEX.word] }, token: { data: Int32Array.of(0), dims: [1] }, caps: { data: Int32Array.of(0), dims: [1] } })
     const B = LEX.beams
     const step = (s: typeof dec, tokens: number[], parents: number[], pos: number) =>
       s.call({ token: { data: Int32Array.from(tokens), dims: [B] }, parent: { data: Int32Array.from(parents), dims: [B] }, pos: { data: Int32Array.of(pos), dims: [1] }, cross: cross!, pad: pad! }).logp!

@@ -98,7 +98,7 @@ async function run(file: string, s: Scenario) {
   await rt.send({ type: 'boot', module })
   await bg.send({ type: 'boot', module })
   // as the SDK does: Focus comes with Timbre
-  await rt.send({ type: 'models', id: 1, models: bytes([...s.models, 'spot', ...(s.models.includes('focus') ? (['timbre'] as ModelName[]) : [])]) })
+  await rt.send({ type: 'models', id: 1, models: bytes([...s.models, 'spot', 'spot-fr', ...(s.models.includes('focus') ? (['timbre'] as ModelName[]) : [])]) })
   await bg.send({ type: 'models', id: 1, models: bytes(['timbre']) })
   const [rtSide, bgSide] = channel()
   const [appOut, workerOut] = channel()

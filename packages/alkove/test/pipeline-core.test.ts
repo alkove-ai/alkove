@@ -50,7 +50,7 @@ describe('Spot on the stream clock', () => {
     const p = engine.pipeline({ chain: null })
     const late = wakes(
       feed(p, audio, 300, () => {
-        p.spot(engine.model('spot'))
+        p.spot(engine.spot(['fr']))
         p.set({ words: [word], context: 'anywhere' })
       }),
     )
@@ -94,7 +94,7 @@ describe('what the pipeline refuses', () => {
     expect(() => engine.pipeline({ chain: null, output: { format: 'f32', rate: 0, chunkMs: 20, audio: true, utterance: false } })).toThrow(/audio.rate/)
     const p = engine.pipeline({ chain: null })
     expect(() => p.record(Infinity)).toThrow(RangeError)
-    p.spot(engine.model('spot'))
+    p.spot(engine.spot(['fr']))
     expect(() => p.set({ words: [{ ...word, phonemes: [] }] })).toThrow(TypeError)
     p.release()
     expect(() => p.outs()).toThrow('used after release')
