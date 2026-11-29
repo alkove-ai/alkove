@@ -16,6 +16,8 @@ const STRIKES: usize = 3;
 const EASY_WINDOWS: usize = 5;
 const RETRY: u64 = 1875;
 const RETRY_MAX: u64 = 18_750;
+// a thread more that did not help: tried again soon, the output being the same bits on any count
+const THREAD_RETRY: u64 = 312;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Mode {
@@ -43,8 +45,8 @@ pub struct Load {
     focus_ms: Vec<f64>,
     split: usize,
     skip: usize,
-    // the last hop and Focus medians without the separator; Focus's is what the separator multiplies
-    front: Option<(f64, Option<f64>)>,
+    // by thread count, the last hop and Focus medians without the separator; Focus's is what the separator multiplies
+    fronts: Vec<Option<(f64, Option<f64>)>>,
     strikes: usize,
     easy: usize,
     trial: Option<Trial>,
@@ -68,7 +70,7 @@ impl Load {
             focus_ms: Vec::with_capacity(WINDOW),
             split: 0,
             skip: SKIP,
-            front: None,
+            fronts: vec![None; max_threads.max(1) + 1],
             strikes: 0,
             easy: 0,
             trial: None,
@@ -85,9 +87,6 @@ impl Load {
     }
 
     fn change(&mut self, mode: Mode) -> Option<Mode> {
-        if mode.threads != self.mode.threads {
-            self.front = None;
-        }
         self.mode = mode;
         self.window.clear();
         self.focus_ms.clear();
@@ -102,6 +101,21 @@ impl Load {
     fn spare(&mut self, mode: Mode) -> Option<Mode> {
         self.retry_at = self.hop + self.backoff;
         self.change(mode)
+    }
+
+    // a thread more, on trial, while there is one to try
+    fn up(&mut self, m: Mode, median: f64) -> Option<Mode> {
+        if m.threads >= self.max_threads || self.hop < self.up_after {
+            return None;
+        }
+        self.trial = Some(Trial { threads: m.threads, median, up: true });
+        self.change(Mode { threads: (m.threads * 2).min(self.max_threads), ..m })
+    }
+
+    // whether the separator fits on `threads`, from the step without it measured there
+    fn fits(&self, threads: usize) -> Option<bool> {
+        let (h, f) = self.fronts[threads]?;
+        f.map(|f| h + (RATIO - 1.0) * f <= BUSY * HOP_MS)
     }
 
     fn cut(&mut self, mode: Mode) -> Option<Mode> {
@@ -136,14 +150,14 @@ impl Load {
         let (all_split, no_split) = (self.split == WINDOW, self.split == 0);
         self.split = 0;
         if no_split {
-            self.front = Some((median, focus));
+            self.fronts[m.threads] = Some((median, focus));
         }
         let busy = median > BUSY * HOP_MS;
         if let Some(t) = self.trial.take() {
             let kept = if t.up { median <= t.median * THREAD_GAIN } else { !busy };
             if !kept {
                 if t.up {
-                    self.up_after = self.hop + RETRY;
+                    self.up_after = self.hop + THREAD_RETRY;
                 } else {
                     self.down_after = self.hop + RETRY;
                 }
@@ -152,9 +166,8 @@ impl Load {
         }
         if busy {
             self.easy = 0;
-            if m.threads < self.max_threads && self.hop >= self.up_after {
-                self.trial = Some(Trial { threads: m.threads, median, up: true });
-                return self.change(Mode { threads: (m.threads * 2).min(self.max_threads), ..m });
+            if let Some(c) = self.up(m, median) {
+                return Some(c);
             }
             // the front alone is over its share, so the separator cannot fit; cut before it runs, it is not heard
             if no_split && told && m.separator && self.auto {
@@ -174,10 +187,18 @@ impl Load {
             return None;
         }
         self.strikes = 0;
-        if let (true, true, true, Some((h, f))) = (self.auto, no_split, told, self.front) {
-            let fits = f.map(|f| h + (RATIO - 1.0) * f <= BUSY * HOP_MS);
+        let separator = self.auto && told;
+        if separator && no_split {
+            let fits = self.fits(m.threads);
+            // threads come before the separator goes, and while it waits to come back; not a count it is known not to fit on
+            let next = (m.threads * 2).min(self.max_threads);
+            if fits == Some(false) && next > m.threads && self.fits(next) != Some(false) {
+                if let Some(c) = self.up(m, median) {
+                    return Some(c);
+                }
+            }
             if m.separator && fits == Some(false) {
-                return self.cut(Mode { separator: false, ..m });
+                return self.spare(Mode { separator: false, ..m });
             }
             if !m.separator && self.hop >= self.retry_at {
                 if fits != Some(false) {
@@ -186,7 +207,9 @@ impl Load {
                 self.retry_at = self.hop + self.backoff;
             }
         }
-        if median < EASY * HOP_MS && m.threads > 1 && self.hop >= self.down_after {
+        // a thread less, unless the separator it allows would no longer fit
+        let keeps = !(separator && m.separator) || self.fits(m.threads / 2) != Some(false);
+        if median < EASY * HOP_MS && m.threads > 1 && self.hop >= self.down_after && keeps {
             self.easy += 1;
             if self.easy >= EASY_WINDOWS {
                 self.trial = Some(Trial { threads: m.threads, median, up: false });
@@ -317,6 +340,32 @@ mod tests {
         assert_eq!(l.mode(), Mode { focus: false, separator: false, threads: 1 });
         let back = run(&mut l, RETRY as usize + 10, true, device(18.0, |_| 1.0));
         assert_eq!(back[0], Mode { focus: true, separator: false, threads: 1 });
+    }
+
+    #[test]
+    fn a_separator_that_fits_on_more_threads_gets_them_and_keeps_them() {
+        // front 3 ms on one thread, 2.1 on two (Galaxy A16 5G): the separator fits on two, never cut, and no thread comes and goes while it waits for its sample
+        let mut l = Load::new(None, 4);
+        let changes = run(&mut l, 3000, false, device(3.0, |t| if t > 1 { 1.4 } else { 1.0 }));
+        assert_eq!(l.mode(), Mode { focus: true, separator: true, threads: 2 });
+        assert!(changes.iter().all(|m| m.separator), "{changes:?}");
+        assert!(changes.len() <= 4, "{changes:?}");
+    }
+
+    #[test]
+    fn a_thread_trial_spoiled_by_the_start_is_tried_again_within_seconds() {
+        // the first second as slow on any thread count, then threads halve the step: two threads well before RETRY
+        let mut l = Load::new(None, 2);
+        let mut hops = 0;
+        run(&mut l, 800, true, |m, split| {
+            hops += 1;
+            if hops < 160 {
+                12.0
+            } else {
+                3.6 * if split { 3.3 } else { 1.0 } / m.threads as f64
+            }
+        });
+        assert_eq!(l.mode().threads, 2);
     }
 
     #[test]
