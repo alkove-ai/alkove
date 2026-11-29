@@ -50,6 +50,7 @@ const GATE_REPLAY: usize = 24;
 const KEEP_STEPS: usize = 400;
 // an utterance ends this many frames after the speech head last heard someone: a pause inside a command stays in it
 pub const UTTERANCE_HANG: i64 = 27;
+const ENDED_MAX: usize = 16;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Thresholds {
@@ -204,6 +205,11 @@ pub struct SpotModels {
 impl SpotModels {
     pub fn new(bottom: &Arc<Model>) -> SpotModels {
         SpotModels { bottom: bottom.clone(), tops: Vec::new(), lang: None, loaded: Vec::new() }
+    }
+
+    // the same models without the language head: for what never reads the utterances (enrolling a word, a file's words)
+    pub fn without_lang(&self) -> SpotModels {
+        SpotModels { lang: None, ..self.clone() }
     }
 
     pub fn set_lang(&mut self, head: &Arc<Model>) -> Result<(), Error> {
@@ -488,6 +494,10 @@ impl Spot {
                 self.kept.push_back(k);
                 if self.awake && !awake {
                     let u = self.utterance(s + 1);
+                    // a listener whose events nobody reads keeps the last ones only
+                    if self.ended.len() == ENDED_MAX {
+                        self.ended.remove(0);
+                    }
                     self.ended.push(u);
                 }
             }

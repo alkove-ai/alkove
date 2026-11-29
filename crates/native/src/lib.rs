@@ -304,7 +304,7 @@ impl EnrollState {
         let w = Word::of(v.get("word").unwrap_or(&Value::Null))?;
         let takes = v.get("takes").and_then(Value::num).unwrap_or(ENROLL.takes as f64) as usize;
         let chain = v.get("chain").and_then(Value::str).unwrap_or("raw");
-        let models = spot.ok_or(Error::Missing("spot"))?.only(&langs_of(std::slice::from_ref(&w)))?;
+        let models = spot.ok_or(Error::Missing("spot"))?.only(&langs_of(std::slice::from_ref(&w)))?.without_lang();
         let enroller = Enroller::new(&w.text, &w.lang, w.phonemes, chain, EnrollOptions { takes, ..ENROLL });
         Ok(EnrollState { spot: Spot::new(&models)?, enroller })
     }

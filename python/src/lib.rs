@@ -714,7 +714,7 @@ impl Enroller {
     fn new(spot: &SpotModels, word: &Bound<'_, PyAny>, takes: usize, chain: &str) -> PyResult<Self> {
         let w = Word::of(&from_py(word)?).map_err(error)?;
         let opts = EnrollOptions { takes, ..ENROLL };
-        let models = spot.get().only(&langs_of(std::slice::from_ref(&w))).map_err(error)?;
+        let models = spot.get().only(&langs_of(std::slice::from_ref(&w))).map_err(error)?.without_lang();
         Ok(Enroller { spot: Spot::new(&models).map_err(error)?, inner: CoreEnroller::new(&w.text, &w.lang, w.phonemes, chain, opts) })
     }
 

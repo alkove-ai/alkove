@@ -506,7 +506,7 @@ impl Pipeline {
     pub fn start_enroll(&mut self, spec: Option<(Word, usize)>) -> Result<(), Error> {
         self.enroll = None;
         let Some((w, takes)) = spec else { return Ok(()) };
-        let models = self.spot_model.as_ref().ok_or(Error::Missing("spot"))?.only(&langs_of(std::slice::from_ref(&w)))?;
+        let models = self.spot_model.as_ref().ok_or(Error::Missing("spot"))?.only(&langs_of(std::slice::from_ref(&w)))?.without_lang();
         let chain = if self.chain.is_some() { "focus" } else { "raw" };
         let enroller = Enroller::new(&w.text, &w.lang, w.phonemes, chain, EnrollOptions { takes, ..ENROLL });
         if self.tape.is_none() {

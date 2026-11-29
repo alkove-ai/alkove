@@ -414,7 +414,7 @@ pub unsafe extern "C" fn alk_enroller(s: *const SpotModels) -> *mut EnrollerHand
         let takes = v.get("takes").and_then(Value::num).unwrap_or(ENROLL.takes as f64) as usize;
         let chain = v.get("chain").and_then(Value::str).unwrap_or("raw");
         Ok(EnrollerHandle {
-            spot: Spot::new(&(*s).only(&langs_of(std::slice::from_ref(&w)))?)?,
+            spot: Spot::new(&(*s).only(&langs_of(std::slice::from_ref(&w)))?.without_lang())?,
             enroller: Enroller::new(&w.text, &w.lang, w.phonemes, chain, alkove_core::spot::EnrollOptions { takes, ..ENROLL }),
         })
     })())
