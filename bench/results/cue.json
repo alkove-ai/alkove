@@ -8,36 +8,81 @@
    "id": "streams-behind-focus",
    "data": [
     {
-     "name": "Common Voice French dev",
+     "name": "Common Voice test sets (fr, en)",
      "license": "CC0-1.0"
-    },
-    {
-     "name": "LibriTTS-R dev-clean",
-     "license": "CC-BY-4.0"
     },
     {
      "name": "MUSAN",
      "license": "CC-BY-4.0"
     }
    ],
-   "protocol": "24 test streams of one minute behind alkove-focus: a voice between -45 and -25 dBFS over noise or music, another voice alone in 40 % of the gaps. Cue at 0.5 / 0.1, Silero VAD v6 at 0.65 / 0.5.",
+   "protocol": "192 streams of one minute: a voice from the Common Voice French or English test sets between -45 and -25 dBFS over noise or music, another voice alone in 40 % of the gaps; Focus as the SDK runs it. Measured on the 96 streams not used to tune the decisions. Cue at 0.7 / 0.4, Silero VAD v6 at 0.65 / 0.5, alkove-cue-1-preview at 0.5 / 0.1.",
    "metrics": {
     "miss": "missed speech, %",
-    "fa": "false starts over the 24 minutes",
+    "fa": "false starts over the 96 minutes",
     "open_while_silent_pct": "open during the speaker's silences, %",
     "onset_vs_silero_ms": "speech onset, ms after Silero"
    },
    "results": {
-    "Cue": {
-     "miss": 2.93,
-     "fa": 4,
-     "open_while_silent_pct": 6.4,
-     "onset_vs_silero_ms": 10.0
+    "behind alkove-focus-1 with a print": {
+     "Cue": {
+      "miss": 7.75,
+      "fa": 10,
+      "open_while_silent_pct": 4.46,
+      "onset_vs_silero_ms": 10.0
+     },
+     "Silero VAD v6": {
+      "miss": 8.0,
+      "fa": 5,
+      "open_while_silent_pct": 4.12,
+      "onset_vs_silero_ms": 0.0
+     },
+     "alkove-cue-1-preview": {
+      "miss": 7.7,
+      "fa": 14,
+      "open_while_silent_pct": 4.93,
+      "onset_vs_silero_ms": 10.0
+     }
     },
-    "Silero VAD v6": {
-     "miss": 2.96,
-     "fa": 4,
-     "open_while_silent_pct": 5.9
+    "behind alkove-focus-1 without a print": {
+     "Cue": {
+      "miss": 8.24,
+      "fa": 7,
+      "open_while_silent_pct": 4.25,
+      "onset_vs_silero_ms": 0.0
+     },
+     "Silero VAD v6": {
+      "miss": 8.82,
+      "fa": 5,
+      "open_while_silent_pct": 3.99,
+      "onset_vs_silero_ms": 0.0
+     },
+     "alkove-cue-1-preview": {
+      "miss": 8.55,
+      "fa": 9,
+      "open_while_silent_pct": 4.57,
+      "onset_vs_silero_ms": 10.0
+     }
+    },
+    "raw microphone": {
+     "Cue": {
+      "miss": 6.95,
+      "fa": 15,
+      "open_while_silent_pct": 7.35,
+      "onset_vs_silero_ms": 10.0
+     },
+     "Silero VAD v6": {
+      "miss": 7.21,
+      "fa": 17,
+      "open_while_silent_pct": 7.3,
+      "onset_vs_silero_ms": 0.0
+     },
+     "alkove-cue-1-preview": {
+      "miss": 3.8,
+      "fa": 51,
+      "open_while_silent_pct": 27.24,
+      "onset_vs_silero_ms": 0.0
+     }
     }
    }
   },
@@ -49,12 +94,26 @@
      "license": "CC-BY-4.0"
     }
    ],
-   "protocol": "Noise, music or TV voices alone behind alkove-focus.",
+   "protocol": "Noise, music or TV voices alone (MUSAN, 80 clips of 30 s per kind, -45 to -25 dBFS) behind alkove-focus-1 with a print. Same decisions as above.",
    "metrics": {
     "false_starts_per_min": "false starts per minute",
     "open_pct": "time open, %"
    },
    "results": {
+    "Cue": {
+     "noise": {
+      "false_starts_per_min": 0.0,
+      "open_pct": 0.0
+     },
+     "music": {
+      "false_starts_per_min": 0.4,
+      "open_pct": 1.0
+     },
+     "tv": {
+      "false_starts_per_min": 2.0,
+      "open_pct": 12.0
+     }
+    },
     "Silero VAD v6": {
      "noise": {
       "false_starts_per_min": 0.0,
@@ -65,22 +124,22 @@
       "open_pct": 1.0
      },
      "tv": {
-      "false_starts_per_min": 8.9,
-      "open_pct": 81.0
+      "false_starts_per_min": 2.3,
+      "open_pct": 15.0
      }
     },
-    "Cue": {
+    "alkove-cue-1-preview": {
      "noise": {
       "false_starts_per_min": 0.0,
       "open_pct": 0.0
      },
      "music": {
-      "false_starts_per_min": 0.1,
+      "false_starts_per_min": 0.2,
       "open_pct": 0.0
      },
      "tv": {
-      "false_starts_per_min": 7.5,
-      "open_pct": 50.0
+      "false_starts_per_min": 1.8,
+      "open_pct": 11.0
      }
     }
    }
@@ -594,6 +653,28 @@
       "nl": {
        "cut_pct": 8.8,
        "median_ms": 1184
+      }
+     }
+    }
+   },
+   "notes": {
+    "same_share_as_silence": {
+     "rule": "Cue's threshold swept from 0.3 to 0.9 (maxPause 1.5 s) on the same turns; its median latency interpolated linearly at each silence rule's share of turns cut off",
+     "points": {
+      "Silence alone, 0.7 s": {
+       "cut_pct": 24.2,
+       "silence_median_ms": 835,
+       "cue_median_ms": 547
+      },
+      "silence 0.5 s": {
+       "cut_pct": 37.4,
+       "silence_median_ms": 621,
+       "cue_median_ms": 324
+      },
+      "silence 1.0 s": {
+       "cut_pct": 11.6,
+       "silence_median_ms": 1137,
+       "cue_median_ms": 1044
       }
      }
     }
