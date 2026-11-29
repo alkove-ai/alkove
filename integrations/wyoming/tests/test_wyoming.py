@@ -17,7 +17,7 @@ from wyoming.wake import Detect, Detection, NotDetected
 from wyoming_alkove.handler import SpotHandler
 from wyoming_alkove.words import Words
 
-MODELS = alkove.Models.load(["spot", "lex"])
+MODELS = alkove.Models.load(["spot", "lex"], langs=["en", "fr"])
 
 
 async def session(words, names, pcm, port):
