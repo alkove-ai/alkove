@@ -233,6 +233,11 @@ test("Alkove.preload sends the usage and what it adds, gives its own download's 
   expect(mockCalls[1]).toMatch(/^preload \d+ call false false -$/);
 });
 
+test("an agent's langs go to the native count of preload and cached: the bottom and the language head there", async () => {
+  await Alkove.cached('agent', { langs: ['fr', 'en'] });
+  expect(mockCalls).toContain('cached agent false false fr,en');
+});
+
 test('Alkove.preload: a native rejection gives an AlkoveError, an unknown usage a TypeError', async () => {
   const Native = require('../NativeAlkove').default;
   Native.preload.mockImplementationOnce(async () => {

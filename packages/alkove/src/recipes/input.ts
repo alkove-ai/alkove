@@ -212,7 +212,8 @@ export abstract class AlkoveInput extends Emitter<InputEvents> {
   // `spot` as Spot's bottom and the words' tops; `langs` brings Spot's bottom and the head without a top
   private realtimeModels(): ModelName[] {
     const files = this.models().flatMap((n) => (n === 'spot' ? this.spotFiles(this.spotLangs()) : [n]))
-    const extra = [...(this.spotting() || this.opts.langs?.length ? this.spotFiles(this.spotLangs()) : []), ...(this.models().includes('focus') ? (['timbre'] as const) : [])]
+    const hears = new Set([...(this.opts.langs ?? []), ...this.spotLangs()]).size > 1
+    const extra = [...(this.spotting() || (this.opts.langs?.length && hears) ? this.spotFiles(this.spotLangs()) : []), ...(this.models().includes('focus') ? (['timbre'] as const) : [])]
     return [...new Set([...files, ...extra])]
   }
   protected get delay16(): number {

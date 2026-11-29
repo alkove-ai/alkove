@@ -60,4 +60,10 @@ class CommandsTest {
             assertEquals(listOf("language" to "fr"), l.events().map { it["type"] to it["lang"] })
         }
     }
+
+    @Test
+    fun preloadAndCachedCountWhatAnInputWithLangsLoads() {
+        assertEquals(listOf("focus", "cue", "timbre", "spot", "spot-lang"), Usage.AGENT.names(false, false, listOf("fr", "en")))
+        assertEquals(listOf("focus", "cue", "timbre"), Usage.AGENT.names(false, false, listOf("fr")))
+    }
 }

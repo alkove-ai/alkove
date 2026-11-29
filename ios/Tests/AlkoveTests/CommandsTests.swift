@@ -63,4 +63,9 @@ final class CommandsTests: XCTestCase {
         _ = try l.push(Fixtures.wav("speech.wav") + [Float](repeating: 0, count: 32000))
         XCTAssertEqual(try l.events().map { [$0["type"]?.str, $0["lang"]?.str] }, [["language", "fr"]])
     }
+
+    func testPreloadAndCachedCountWhatAnInputWithLangsLoads() {
+        XCTAssertEqual(Usage.agent.names(voiceprint: false, typedWords: false, langs: ["fr", "en"]), ["focus", "cue", "timbre", "spot", "spot-lang"])
+        XCTAssertEqual(Usage.call.names(voiceprint: false, typedWords: false, langs: ["fr"]), ["focus", "cue", "timbre"])
+    }
 }

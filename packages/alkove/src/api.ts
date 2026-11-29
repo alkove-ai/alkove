@@ -43,12 +43,12 @@ export type Usage = 'call' | 'agent' | 'wake'
 export interface UsageOptions {
   voiceprint?: boolean
   typedWords?: boolean
-  // the languages of the words: Spot's top and Lex for each
+  // a wake listener's: the languages of its words, Spot's top for each; an agent's or a call's: its `langs`, Spot's bottom and language head for two or more; Lex for each with typedWords
   langs?: Lang[]
 }
 
-function modelsFor(usage: Usage, o: UsageOptions = {}): ModelName[] {
-  const m: ModelName[] = usage === 'wake' ? spotModels(o.langs ?? []) : ['focus', 'cue', 'timbre']
+export function modelsFor(usage: Usage, o: UsageOptions = {}): ModelName[] {
+  const m: ModelName[] = usage === 'wake' ? spotModels(o.langs ?? []) : ['focus', 'cue', 'timbre', ...(new Set(o.langs).size > 1 ? (['spot', 'spot-lang'] as const) : [])]
   if (o.voiceprint && !m.includes('timbre')) m.push('timbre')
   if (o.typedWords) m.push(...lexModels(o.langs ?? []))
   return m

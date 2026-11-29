@@ -2,6 +2,7 @@ import { join } from 'node:path'
 
 import { beforeAll, describe, expect, it } from 'vitest'
 
+import { modelsFor } from '../src/api'
 import { Alkove, Spot } from '../src/index'
 import { WasmEngine } from '../src/core/engine'
 import type { NativePipeline } from '../src/core/native'
@@ -136,5 +137,11 @@ describe('commands heard in the pipeline', () => {
     q.release()
     e.release()
     one.release()
+  })
+
+  it('preload and cached count what an input with langs loads: the bottom and the head, no top, from two languages', () => {
+    expect(modelsFor('agent', { langs: ['fr', 'en'] })).toEqual(['focus', 'cue', 'timbre', 'spot', 'spot-lang'])
+    expect(modelsFor('call', { langs: ['fr'] })).toEqual(['focus', 'cue', 'timbre'])
+    expect(modelsFor('wake', { langs: ['fr', 'en'] })).toEqual(['cue', 'spot', 'spot-fr', 'spot-en', 'spot-lang'])
   })
 })

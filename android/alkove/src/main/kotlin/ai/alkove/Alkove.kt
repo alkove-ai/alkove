@@ -9,14 +9,14 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 
-/** What [Alkove.preload] and [Alkove.cached] get the models of: a call ([CallProcessor], LiveKit) or an agent need Focus, Cue and Timbre, a wake listener Spot. */
+/** What [Alkove.preload] and [Alkove.cached] get the models of: a call ([CallProcessor], LiveKit) or an agent need Focus, Cue and Timbre, and with two `langs` or more Spot's bottom and language head; a wake listener Spot, a top per language of its words. */
 enum class Usage {
     CALL,
     AGENT,
     WAKE;
 
     internal fun names(voiceprint: Boolean, typedWords: Boolean, langs: List<String> = emptyList()): List<String> =
-        (if (this == WAKE) spotNames(langs) + (if (voiceprint) listOf("timbre") else emptyList()) else listOf("focus", "cue", "timbre")) + if (typedWords) langs.map { "lex-$it" } else emptyList()
+        (if (this == WAKE) spotNames(langs) + (if (voiceprint) listOf("timbre") else emptyList()) else listOf("focus", "cue", "timbre") + (if (langs.distinct().size > 1) listOf("spot", "spot-lang") else emptyList())) + if (typedWords) langs.map { "lex-$it" } else emptyList()
 }
 
 // where the models come from: Alkove.configure's

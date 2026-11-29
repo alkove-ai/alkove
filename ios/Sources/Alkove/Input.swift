@@ -300,7 +300,7 @@ public class AlkoveInput: @unchecked Sendable {
                 voiced(try Timbre(models: try await Alkove.models(["timbre"])).embed(r), r)
                 lock { recording = nil }
             }
-            let wantSpot = lock { spotWords != nil || !spotCommands.isEmpty } || !heardLangs().isEmpty
+            let wantSpot = lock { spotWords != nil || !spotCommands.isEmpty } || (!heardLangs().isEmpty && Set(heardLangs() + spotLangs()).count > 1)
             let m = try await Alkove.models(withSpot(models() + (wantSpot ? ["spot"] : [])))
             if m.contains("spot") { lock { spotSet = m } }
             await startLearning()
