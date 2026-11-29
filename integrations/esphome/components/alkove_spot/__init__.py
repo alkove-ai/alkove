@@ -33,6 +33,13 @@ CONF_TASK_CORE = "task_core"
 CONF_TEST_AUDIO = "test_audio"
 CONF_LOG_SCORES = "log_scores"
 CONF_ON_WAKE_WORD_DETECTED = "on_wake_word_detected"
+CONF_SPEECH = "speech"
+CONF_CONFIDENCE = "confidence"
+CONF_EXIT_CONFIDENCE = "exit_confidence"
+CONF_START = "start"
+CONF_STOP = "stop"
+CONF_ON_SPEECH_START = "on_speech_start"
+CONF_ON_SPEECH_END = "on_speech_end"
 CONF_TEXT = "text"
 CONF_LANG = "lang"
 DOMAIN = "alkove_spot"
@@ -96,6 +103,17 @@ COMPILED_WORD_SCHEMA = cv.Schema(
 )
 
 
+# the SDK's speech decision on Spot's speech head, the SDK's defaults
+SPEECH_SCHEMA = cv.Schema(
+    {
+        cv.Optional(CONF_CONFIDENCE, default=0.7): cv.float_range(0, 1),
+        cv.Optional(CONF_EXIT_CONFIDENCE, default=0.4): cv.float_range(0, 1),
+        cv.Optional(CONF_START, default="200ms"): cv.positive_time_period_milliseconds,
+        cv.Optional(CONF_STOP, default="600ms"): cv.positive_time_period_milliseconds,
+    }
+)
+
+
 def WORD_SCHEMA(value):
     return TEXT_WORD_SCHEMA(value) if isinstance(value, dict) and CONF_TEXT in value else COMPILED_WORD_SCHEMA(value)
 
@@ -117,6 +135,9 @@ CONFIG_SCHEMA = cv.All(
             # each second's best score above -3, to set the thresholds on this device
             cv.Optional(CONF_LOG_SCORES, default=False): cv.boolean,
             cv.Optional(CONF_ON_WAKE_WORD_DETECTED): automation.validate_automation(single=True),
+            cv.Optional(CONF_SPEECH): SPEECH_SCHEMA,
+            cv.Optional(CONF_ON_SPEECH_START): automation.validate_automation(single=True),
+            cv.Optional(CONF_ON_SPEECH_END): automation.validate_automation(single=True),
         }
     ).extend(cv.COMPONENT_SCHEMA),
     cv.only_on_esp32,
@@ -216,6 +237,14 @@ async def to_code(config):
     cg.add(var.set_task_core(config[CONF_TASK_CORE]))
     cg.add(var.set_self_test(CONF_TEST_AUDIO in config))
     cg.add(var.set_log_scores(config[CONF_LOG_SCORES]))
+
+    if CONF_SPEECH in config or CONF_ON_SPEECH_START in config or CONF_ON_SPEECH_END in config:
+        cg.add_define("USE_ALKOVE_SPOT_SPEECH")
+        sp = config.get(CONF_SPEECH) or SPEECH_SCHEMA({})
+        cg.add(var.set_speech(sp[CONF_CONFIDENCE], sp[CONF_EXIT_CONFIDENCE], sp[CONF_START].total_milliseconds / 1000, sp[CONF_STOP].total_milliseconds / 1000))
+        for conf, trigger in ((CONF_ON_SPEECH_START, var.get_speech_start_trigger()), (CONF_ON_SPEECH_END, var.get_speech_end_trigger())):
+            if conf in config:
+                await automation.build_automation(trigger, [], config[conf])
 
     if on_wake := config.get(CONF_ON_WAKE_WORD_DETECTED):
         await automation.build_automation(var.get_wake_word_detected_trigger(), [(cg.std_string, "wake_word")], on_wake)

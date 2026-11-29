@@ -44,6 +44,7 @@ The library and the model of the words' language are downloaded once from the `e
 - `context`: `pause` (default, the word said after a pause: far fewer false alarms), `anywhere` or `both`.
 - `log_scores: true` logs each second's best score above -3, to set a word's thresholds on the device.
 - `alkove_spot.start`, `alkove_spot.stop` and the condition `alkove_spot.is_running`, as `micro_wake_word`'s.
+- `speech: {confidence, exit_confidence, start, stop}` with `on_speech_start` and `on_speech_end`: when someone starts and stops speaking, from Spot's speech head and the SDK's decision, with the SDK's defaults (0.7, 0.4, 200ms, 600ms). `stop: 2s` ends a command after two seconds of silence, with no server.
 
 [`example.yaml`](./example.yaml) is the test board's configuration, with `test_audio`: a 16 kHz mono WAV run once at boot.
 

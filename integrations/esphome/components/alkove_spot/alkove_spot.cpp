@@ -25,6 +25,9 @@ static const uint32_t STACK = 16 * 1024;
 
 void AlkoveSpot::setup() {
   this->wakes_ = xQueueCreate(4, sizeof(alk_wake));
+#ifdef USE_ALKOVE_SPOT_SPEECH
+  this->speech_ = xQueueCreate(8, sizeof(alk_speech));
+#endif
 #ifdef USE_ALKOVE_SPOT_MICROPHONE
   this->ring_buffer_ = ring_buffer::RingBuffer::create(RING_BYTES);
   if (this->ring_buffer_ == nullptr) {
@@ -67,6 +70,10 @@ bool AlkoveSpot::load_() {
     alk_spot_add_variant(this->spot_, v.word.c_str(), v.ids.data(), v.ids.size(), v.p, v.french, v.anywhere, v.pause);
   }
   alk_spot_set_context(this->spot_, this->context_);
+#ifdef USE_ALKOVE_SPOT_SPEECH
+  alk_spot_set_speech(this->spot_, this->speech_params_[0], this->speech_params_[1], this->speech_params_[2],
+                      this->speech_params_[3]);
+#endif
   ESP_LOGI(TAG, "Spot loaded in %d ms: %u B of PSRAM, %u B of internal RAM", (int) ((esp_timer_get_time() - t) / 1000),
            (unsigned) (psram - heap_caps_get_free_size(MALLOC_CAP_SPIRAM)),
            (unsigned) (internal - heap_caps_get_free_size(MALLOC_CAP_INTERNAL)));
@@ -95,6 +102,12 @@ void AlkoveSpot::push_(const int16_t *pcm, size_t n) {
   size_t found = alk_spot_push(this->spot_, pcm, n, out, 4);
   for (size_t i = 0; i < found; i++)
     xQueueSend(this->wakes_, &out[i], 0);
+#ifdef USE_ALKOVE_SPOT_SPEECH
+  alk_speech speech[4];
+  size_t events = alk_spot_take_speech(this->spot_, speech, 4);
+  for (size_t i = 0; i < events; i++)
+    xQueueSend(this->speech_, &speech[i], 0);
+#endif
   if (this->log_scores_) {
     uint32_t before = this->heard_samples_ / 16000;
     this->heard_samples_ += n;
@@ -159,6 +172,18 @@ void AlkoveSpot::loop() {
              w.threshold, w.pause ? "after a pause" : "anywhere");
     this->wake_word_detected_trigger_.trigger(word);
   }
+#ifdef USE_ALKOVE_SPOT_SPEECH
+  alk_speech e;
+  while (this->speech_ != nullptr && xQueueReceive(this->speech_, &e, 0) == pdTRUE) {
+    if (e.kind == 1) {
+      ESP_LOGD(TAG, "Speech started at %.2f s", e.start);
+      this->speech_start_trigger_.trigger();
+    } else {
+      ESP_LOGD(TAG, "Speech ended: %.2f-%.2f s", e.start, e.end);
+      this->speech_end_trigger_.trigger();
+    }
+  }
+#endif
 }
 
 void AlkoveSpot::dump_config() {
@@ -167,6 +192,10 @@ void AlkoveSpot::dump_config() {
   for (auto &w : this->words_)
     ESP_LOGCONFIG(TAG, "  Word: %s", w.c_str());
   ESP_LOGCONFIG(TAG, "  Steps per call: %u", (unsigned) this->steps_);
+#ifdef USE_ALKOVE_SPOT_SPEECH
+  ESP_LOGCONFIG(TAG, "  Speech: open at %.2f, close under %.2f, start %.2f s, stop %.2f s", this->speech_params_[0],
+                this->speech_params_[1], this->speech_params_[2], this->speech_params_[3]);
+#endif
 }
 
 }  // namespace alkove_spot

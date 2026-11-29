@@ -18,6 +18,12 @@ typedef struct {
   uint8_t pause;   // 1 after a pause, 0 anywhere
 } alk_wake;
 
+typedef struct {
+  uint8_t kind; // 1 speech started (confirmed), 2 speech ended
+  float start;  // seconds since the stream started
+  float end;    // when it ended, for kind 2
+} alk_speech;
+
 // ESP-NN's scratch, in internal RAM, before any alk_spot_new
 size_t alk_spot_scratch_size(void);
 void alk_spot_set_scratch(void *scratch);
@@ -36,6 +42,15 @@ size_t alk_spot_push(alk_spot *s, const int16_t *pcm, size_t n, alk_wake *out, s
 
 // the best score any word reached since the last call (very low when none was searched)
 float alk_spot_take_best(alk_spot *s);
+
+// turns on the SDK's speech decision on Spot's speech head (Cue's defaults: 0.5, 0.1, 0.2 s, 0.6 s)
+void alk_spot_set_speech(alk_spot *s, float confidence, float exit_confidence, float start_secs, float stop_secs);
+
+// the speech events since the last call, at most cap (8 kept between calls)
+size_t alk_spot_take_speech(alk_spot *s, alk_speech *out, size_t cap);
+
+// the last probability of speech, 0 until alk_spot_set_speech
+float alk_spot_speech_probability(alk_spot *s);
 
 void alk_spot_reset(alk_spot *s);
 
