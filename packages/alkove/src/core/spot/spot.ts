@@ -103,3 +103,36 @@ export interface WakeEvent {
   audio?: Float32Array
   voice?: number
 }
+
+// an app's closed list: phrases with {number} (1 to 99) and {<list name>} slots, given per language when there are several
+export interface CommandSpec {
+  commands: { id: string; phrases: string[] | Partial<Record<Lang, string[]>> }[]
+  lists?: Record<string, string[] | Partial<Record<Lang, string[]>>>
+}
+
+// one language's commands as Lex reads them: plain JSON to keep and give back to setCommands()
+export interface CommandsJSON {
+  alkove: 'commands'
+  lang: Lang
+  commands: { id: string; phrases: { text: string; slots: { name: string; value: string; number?: number }[]; readings: string[] }[] }[]
+}
+
+export interface CommandEvent {
+  id: string
+  phrase: string
+  // each slot's value: a number for {number}
+  slots: Record<string, string | number>
+  // per frame: the path's log-likelihood ratio (0 is perfect), and its lead over the best phrase of another command
+  score: number
+  gap: number
+  lang: Lang
+  start: number
+  end: number
+}
+
+export interface LanguageEvent {
+  lang: Lang
+  p: number
+  start: number
+  end: number
+}

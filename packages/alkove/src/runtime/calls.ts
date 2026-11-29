@@ -38,6 +38,7 @@ export function makeCalls(engine: () => Engine) {
     phonemize: (texts: string[], lang: Lang) => engine().lex([lang]).phonemize(texts, lang),
     // the warnings stay in the worker, as they did
     compile: (text: string, opts: { lang?: Lang | Lang[]; chain?: string }) => engine().compile(text, opts.lang === undefined ? [] : [opts.lang].flat(), opts.chain).word,
+    compileCommands: (spec: unknown, langs: Lang[]) => engine().commands(spec, langs),
     process: (pcm: Float32Array, opts: Omit<ProcessOptions, 'onProgress' | 'signal'>, onProgress?: ProcessOptions['onProgress']) => {
       const r = processPcm(engine(), pcm, { ...opts, onProgress })
       return { audio: r.audio, raw: r.raw, speech: r.speech, wakes: r.wakes, diag: r.diag, trace: r.trace }

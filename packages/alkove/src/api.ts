@@ -1,5 +1,5 @@
 import { Lex as LexCore, type Pronunciation } from './core/lex'
-import { type Chain, type CompileOptions, searchLangs, type Word, type WordJSON, wordOf } from './core/spot/spot'
+import { type Chain, type CommandSpec, type CommandsJSON, type CompileOptions, searchLangs, type Word, type WordJSON, wordOf } from './core/spot/spot'
 import { Enrollment, type EnrollTarget } from './recipes/enroll'
 import { type CommonOptions, createEnrollInput } from './recipes/input'
 import { type Center, type Level, type Source, Timbre as TimbreCore, Voiceprint, type VoiceprintJSON } from './core/timbre'
@@ -131,7 +131,8 @@ function modelsOf(opts: ProcessOptions): ModelName[] {
   const names: ModelName[] = []
   if (opts.focus) names.push('focus', 'cue', 'timbre')
   else if (opts.cue) names.push('cue')
-  if (opts.spot?.words.length) names.push(...spotModels(searchLangs(opts.spot.words)))
+  // a processor runs no language head
+  if (opts.spot?.words.length) names.push(...spotModels(searchLangs(opts.spot.words)).filter((n) => n !== 'spot-lang'))
   return [...new Set(names)]
 }
 
@@ -256,10 +257,23 @@ export async function compileWord(text: string, lang: CompileOptions['lang'], ch
   return wordOf(await b.call<WordJSON>('compile', [text, { lang, chain }]))
 }
 
+// an app's closed list of commands, compiled per language with Lex
+export async function compileCommands(spec: CommandSpec, opts: { langs: readonly Lang[] }): Promise<CommandsJSON[]> {
+  const langs = [...new Set(opts?.langs ?? [])]
+  if (!langs.length) throw new TypeError('Spot.commands: langs names the languages to compile')
+  for (const l of langs) if (!LexCore.langs.includes(l)) throw new AlkoveError('lang.unsupported', `No ${l}: ${LexCore.langs.join(', ')} only.`)
+  return (await backend(lexModels(langs))).call<CommandsJSON[]>('compileCommands', [spec, langs])
+}
+
 export const Spot = {
   // a typed word (Lex), or phonemes between slashes (no Lex)
   compile(text: string, opts: CompileOptions = {}): Promise<Word> {
     return compileWord(text, opts.lang)
+  },
+
+  // one value per language that has phrases, for input.setCommands()
+  commands(spec: CommandSpec, opts: { langs: readonly Lang[] }): Promise<CommandsJSON[]> {
+    return compileCommands(spec, opts)
   },
 
   // the user says the word three times: thresholds set from these takes and from what is heard between them

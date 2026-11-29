@@ -27,7 +27,7 @@ type Opened = Input & { setStrength(s: number): void; setVoiceprint(p: Live['voi
 type Forwarded = Exclude<keyof InputEvents, 'diag'>
 
 // a Record, so that an event added to InputEvents fails to compile until it is forwarded
-const FORWARDED: Record<Forwarded, true> = { speechstart: true, speechend: true, speechcancel: true, turn: true, turnend: true, interruptstart: true, interrupt: true, interruptcancel: true, mode: true, status: true, voiceprint: true, learn: true, mic: true, trackchange: true, wake: true, heard: true, trace: true, audio: true, utterance: true, take: true, enrolled: true }
+const FORWARDED: Record<Forwarded, true> = { speechstart: true, speechend: true, speechcancel: true, turn: true, turnend: true, interruptstart: true, interrupt: true, interruptcancel: true, mode: true, status: true, voiceprint: true, learn: true, mic: true, trackchange: true, wake: true, command: true, language: true, heard: true, trace: true, audio: true, utterance: true, take: true, enrolled: true }
 const EVENTS = Object.keys(FORWARDED) as Forwarded[]
 
 const DEFAULT_STRENGTH = 1

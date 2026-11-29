@@ -40,6 +40,8 @@ export interface AlkExports {
   alk_spot(bottom: number): number
   alk_spot_free(s: number): void
   alk_spot_add(s: number, m: number): number
+  alk_spot_lang(s: number, m: number): number
+  alk_commands(l: number): number
   alk_compile(l: number): number
   alk_processor(focus: number, cue: number, spot: number, timbre: number): number
   alk_processor_free(p: number): void

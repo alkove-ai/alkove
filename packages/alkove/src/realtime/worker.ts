@@ -4,7 +4,7 @@ import { WasmEngine } from '../core/engine'
 import type { NativeCoach, NativePipeline } from '../core/native'
 import { type Context, searchLangs, type WordJSON, wordOf } from '../core/spot/spot'
 import { Alk } from '../engine/alk'
-import { type ModelName, RATE } from '../manifest'
+import { type Lang, type ModelName, RATE } from '../manifest'
 import { makeCalls } from '../runtime/calls'
 import { HOP, RAW_HOP } from './core'
 import type { OutputOptions } from './packer'
@@ -238,6 +238,7 @@ function call({ id, method, args, progress }: Rpc): unknown {
     case 'learnerClose':
     case 'phonemize':
     case 'compile':
+    case 'compileCommands':
     case 'streamOpen':
     case 'streamPush':
     case 'streamEnd':
@@ -343,9 +344,11 @@ self.onmessage = async (e: MessageEvent) => {
         if ('enroll' in m) change.enroll = enrolling(m.enroll)
         if ('listen' in m) change.listen = m.listen
         if ('hold' in m) change.hold = m.hold
-        if ('words' in m || ('enroll' in m && m.enroll))
+        if ('commands' in m) change.commands = m.commands ?? []
+        const commandLangs = ((change.commands ?? []) as { lang: Lang }[]).map((c) => c.lang)
+        if ('words' in m || ('enroll' in m && m.enroll) || commandLangs.length)
           withSpot(r, () => {
-            r.p.spot(engine!.spot(searchLangs([...((change.words as unknown[]) ?? []), ...(m.enroll?.word ? [m.enroll.word] : [])])))
+            r.p.spot(engine!.spot([...searchLangs([...((change.words as unknown[]) ?? []), ...(m.enroll?.word ? [m.enroll.word] : [])]), ...commandLangs]))
             r.p.set(change)
           })
         else r.p.set(change)

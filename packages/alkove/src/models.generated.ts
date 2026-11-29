@@ -16,6 +16,7 @@ export const MODELS_JSON = {
   'spot-nl': { name: 'alkove-spot-1', file: 'alkove-spot-1-nl.alk', bytes: 339107, sha256: '717ecc565d224254ce43a6fddfc259c7b3099011f10ef20af29c4b925cf67285' },
   'spot-pl': { name: 'alkove-spot-1', file: 'alkove-spot-1-pl.alk', bytes: 339107, sha256: '891cb9c5596876975c2ea7b7023ac94c4c4972b6441cca902925eb31dcf6038a' },
   'spot-sv': { name: 'alkove-spot-1', file: 'alkove-spot-1-sv.alk', bytes: 339107, sha256: 'fdbe462b8fca971c90f727c3494286ad849a914d9271903be818a35040b72f5e' },
+  'spot-lang': { name: 'alkove-spot-1', file: 'alkove-spot-1-lang.alk', bytes: 264161, sha256: '69b8bbb2d788c54056eefbf534d8fc2dab1e1215684a1a8dc3a5fdbaae6f147b' },
   'timbre': { name: 'alkove-timbre-1', file: 'alkove-timbre-1.alk', bytes: 970064, sha256: 'fc94dfff533f1a4fb2abea172c1f5ff7a92cc00c6331275ea1a26e38f877b0e8', revision: 'cb87ad720218e582f114d89b5a6936b9fd3f811a' },
   'lex-fr': { name: 'alkove-lex-1', file: 'alkove-lex-1-fr.alk', bytes: 1252088, sha256: '280f64fa48509f44893ec13a7000ebf321c54fd4d732f0bffd173777bc8847b5' },
   'lex-en': { name: 'alkove-lex-1', file: 'alkove-lex-1-en.alk', bytes: 1465760, sha256: '37029e330b7afc3984784a39e4577f6a0e0cb33037adb8070cbd283d06cbabe0' },

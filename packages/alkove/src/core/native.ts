@@ -186,6 +186,7 @@ export class NativeLex {
 export class NativeSpot {
   private ptr: number
   readonly langs: string[] = []
+  head = false
 
   constructor(
     private alk: Alk,
@@ -206,6 +207,12 @@ export class NativeSpot {
     return lang
   }
 
+  // the language head on the bottom: it runs once two languages or more are loaded
+  setLang(head: Model): void {
+    receive(this.alk, this.alk.x.alk_spot_lang(live(this.ptr), head.ptr))
+    this.head = true
+  }
+
   release(): void {
     if (this.ptr) this.alk.x.alk_spot_free(this.ptr)
     this.ptr = 0
@@ -216,6 +223,12 @@ export class NativeSpot {
 export function compileNative(alk: Alk, lex: NativeLex | null, text: string, lang: string[], chain?: string): { word: Value; warnings: Value[] } {
   send(alk, { text, lang, chain })
   return receive(alk, alk.x.alk_compile(lex?.handle ?? 0))
+}
+
+// an app's commands compiled with Lex: one value per language that has phrases
+export function compileCommandsNative(alk: Alk, lex: NativeLex, spec: unknown, langs: string[]): Value[] {
+  send(alk, { spec, langs })
+  return receive(alk, alk.x.alk_commands(lex.handle))
 }
 
 // the core's processor: { start, speech, wakes, diag, trace? } per part, the audio beside

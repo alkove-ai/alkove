@@ -3,8 +3,8 @@ import { MODELS_JSON } from './models.generated'
 export { ENGINE_WASM } from './engine.generated'
 export { HF_ORG } from './models.generated'
 
-// Spot is its shared bottom (`spot`) and a top per language, Lex a file per language
-export type ModelName = 'focus' | 'cue' | 'spot' | 'timbre' | `spot-${Lang}` | `lex-${Lang}`
+// Spot is its shared bottom (`spot`), a top per language and its language head (`spot-lang`), Lex a file per language
+export type ModelName = 'focus' | 'cue' | 'spot' | 'spot-lang' | 'timbre' | `spot-${Lang}` | `lex-${Lang}`
 
 export interface ModelFile {
   name: string
@@ -62,6 +62,6 @@ export const LEX = {
 
 export type Lang = (typeof LEX.langs)[number]
 
-// Spot's bottom and these languages' tops
-export const spotModels = (langs: readonly Lang[]): ModelName[] => ['spot', ...langs.map((l) => `spot-${l}` as const)]
+// Spot's bottom and these languages' tops, with the language head for two languages or more
+export const spotModels = (langs: readonly Lang[]): ModelName[] => ['spot', ...langs.map((l) => `spot-${l}` as const), ...(new Set(langs).size > 1 ? (['spot-lang'] as const) : [])]
 export const lexModels = (langs: readonly Lang[]): ModelName[] => langs.map((l) => `lex-${l}` as const)
