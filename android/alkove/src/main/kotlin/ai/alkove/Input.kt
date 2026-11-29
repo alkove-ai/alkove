@@ -154,6 +154,10 @@ abstract class AlkoveInput internal constructor(context: Context, private val ec
     @Volatile
     private var spotWords: Map<String, Any?>? = null
 
+    // the app's commands, compiled per language
+    @Volatile
+    private var spotCommands: List<Map<String, Any?>> = emptyList()
+
     @Volatile
     private var spotModel = 0L
 
@@ -164,7 +168,9 @@ abstract class AlkoveInput internal constructor(context: Context, private val ec
 
     // the languages of the words Spot searches, whose tops it loads
     @Suppress("UNCHECKED_CAST")
-    internal open fun spotLangs(): List<String> = searchLangs((spotWords?.get("words") as? List<Map<String, Any?>>).orEmpty())
+    internal open fun spotLangs(): List<String> = (searchLangs((spotWords?.get("words") as? List<Map<String, Any?>>).orEmpty()) + commandLangs()).distinct()
+
+    private fun commandLangs(): List<String> = spotCommands.mapNotNull { it["lang"] as? String }
 
     private fun withSpot(names: List<String>): List<String> = names.flatMap { if (it == "spot") spotNames(spotLangs()) else listOf(it) }
 
@@ -796,20 +802,31 @@ abstract class AlkoveInput internal constructor(context: Context, private val ec
 
     // on the capture thread
     private fun applyWords() {
-        val words = spotWords ?: return
+        if (spotWords == null && spotCommands.isEmpty()) return
         if (pipe == 0L || spotModel == 0L) return
         Native.pipelineSpot(pipe, spotModel)
-        Native.pipelineSet(pipe, Values.encode(words))
+        spotWords?.let { Native.pipelineSet(pipe, Values.encode(it)) }
+        Native.pipelineSet(pipe, Values.encode(mapOf("commands" to spotCommands)))
     }
 
     internal fun listenFor(words: List<Word>, context: String) {
         spotWords = mapOf("words" to words.map { it.value }, "context" to context)
+        loadSpot((searchLangs(words.map { it.value }) + commandLangs()).distinct())
+    }
+
+    /** Commands compiled by [commands]: each utterance that says one gives an [Event.Command], and with two languages loaded each utterance gives its [Event.Language]; null for none. */
+    fun setCommands(commands: List<Map<String, Any?>>?) {
+        spotCommands = commands.orEmpty()
+        loadSpot(spotLangs())
+    }
+
+    private fun loadSpot(langs: List<String>) {
         scope.launch {
             try {
-                spotModel = Alkove.models(app, spotNames(searchLangs(words.map { it.value }))).also { spotSets.add(it) }.spotPtr()
+                spotModel = Alkove.models(app, spotNames(langs)).also { spotSets.add(it) }.spotPtr()
                 command(c = ::applyWords)
             } catch (e: Exception) {
-                diag("models.failed", "warn", mapOf("message" to "Spot not loaded: no words.", "error" to (e.message ?: e.toString())))
+                diag("models.failed", "warn", mapOf("message" to "Spot not loaded: no words or commands.", "error" to (e.message ?: e.toString())))
             }
         }
     }

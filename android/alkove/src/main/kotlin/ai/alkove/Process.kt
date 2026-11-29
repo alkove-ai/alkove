@@ -58,6 +58,8 @@ internal fun eventOf(v: Map<String, Any?>): Event? =
         "diag" -> Event.Diag(v.str("code"), v["level"] as String? ?: "info", (v["data"] as Map<*, *>?)?.obj() ?: v.filterKeys { it != "type" && it != "code" && it != "level" })
         "wake" -> Wake.of(v)
         "take" -> Take.of(v)
+        "command" -> Event.Command(v.str("id"), v.str("phrase"), (v["slots"] as Map<*, *>?)?.obj().orEmpty(), v.num("score"), v.num("gap"), v.str("lang"), v.num("start"), v.num("end"))
+        "language" -> Event.Language(v.str("lang"), v.num("p"), v.num("start"), v.num("end"))
         else -> null
     }
 

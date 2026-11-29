@@ -64,6 +64,12 @@ sealed interface Event {
     /** The user's words from speech start to speech end, with their pre-roll, in the output's format and rate, and their [level]. */
     class Utterance(val pcm: ByteArray, val start: Double, val end: Double, val level: PhraseLevel? = null) : Event
 
+    /** An utterance said one of the app's commands ([AlkoveInput.setCommands]): its id, the phrase, the slots' values (a number for {number}), how far it led another command per frame (0.25 at least). */
+    data class Command(val id: String, val phrase: String, val slots: Map<String, Any?>, val score: Double, val gap: Double, val lang: String, val start: Double, val end: Double) : Event
+
+    /** The language an utterance was in, among the languages loaded (two or more), and its probability among them. */
+    data class Language(val lang: String, val p: Double, val start: Double, val end: Double) : Event
+
     /** An enrollment's end: the word set on the takes, or the error that stopped it. */
     data class Enrolled(val word: Word?, val takes: List<Take>, val warnings: List<Warning>, val audio: FloatArray?, val error: String?) : Event
 }
