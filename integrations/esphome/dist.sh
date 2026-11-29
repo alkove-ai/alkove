@@ -6,7 +6,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 models=$(cd "${1:?the models: <lang>/spot-q4.mcu for each language, from spot_mcu_export.py}" && pwd)
 langs="fr en es pt it ca ro de nl pl sv"
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$here/lib/Cargo.toml")
-out="$here/dist/alkove-spot-esp-$version"
+out="$here/dist/${DIST:-alkove-spot-esp-$version}"  # DIST: another folder, the checked one kept
 . "$HOME/export-esp.sh"
 cd "$here/../.."
 RUSTFLAGS="--cfg espidf_time64" cargo +esp build --release -p alkove-spot-esp --features chip --target xtensa-esp32s3-espidf -Zbuild-std=std,panic_abort --lib

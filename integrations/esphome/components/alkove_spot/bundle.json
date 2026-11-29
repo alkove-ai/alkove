@@ -1,6 +1,6 @@
 {
   "version": "0.2.0",
-  "library": { "file": "libalkove_spot_esp.a", "sha256": "a33815ecc67e54ebfb05f9a417d3341ae7660151d153351d0ac8ac22dc895113", "target": "xtensa-esp32s3-espidf", "esp_nn": "1.4.1" },
+  "library": { "file": "libalkove_spot_esp.a", "sha256": "a9e00a60003135bcedc6bce95293538a31d7f856fb31c0dc452aa5ac28e37cb8", "target": "xtensa-esp32s3-espidf", "esp_nn": "1.4.1" },
   "models": {
     "fr": { "file": "spot-fr.mcu", "sha256": "30bd629d6591a38154b0e87bfcc3235db11320bcb4f311279a4f782f431f5b9a" },
     "en": { "file": "spot-en.mcu", "sha256": "b96fed1b1b801dc042ded9c62e243ec660eb6f28e2e9b5c98b4c140871008f2a" },
