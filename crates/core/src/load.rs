@@ -453,11 +453,13 @@ mod tests {
 
     // hops with Focus at `focus` ms a step, or the raw step at `raw` ms while Focus is cut; the modes it went through
     fn timed(l: &mut Load, hops: usize, focus: f64, raw: f64) -> Vec<Mode> {
-        (0..hops).filter_map(|_| {
-            let m = l.mode();
-            let ms = if m.focus { focus } else { raw };
-            l.hop(Some(ms), false, m.focus.then_some(ms), true)
-        }).collect()
+        (0..hops)
+            .filter_map(|_| {
+                let m = l.mode();
+                let ms = if m.focus { focus } else { raw };
+                l.hop(Some(ms), false, m.focus.then_some(ms), true)
+            })
+            .collect()
     }
 
     #[test]

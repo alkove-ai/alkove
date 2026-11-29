@@ -8,7 +8,6 @@ use alkove_core::spot::{compile, Context, Listener, SpotModels, Spotter, WakeEve
 use alkove_engine::Model;
 use alkove_spot_mcu::{write_f32, File, Spot, Stream};
 
-
 fn show(label: &str, wakes: &[WakeEvent]) {
     println!("{label}: {} wakes", wakes.len());
     for w in wakes {

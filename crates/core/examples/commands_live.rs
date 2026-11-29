@@ -77,7 +77,11 @@ fn main() {
         if let Some(&b) = others.iter().max_by(|&&a, &&c| s[a].partial_cmp(&s[c]).unwrap()) {
             let next = others.iter().filter(|&&i| cmds.phrase(i).1 != cmds.phrase(b).1).fold(f64::NEG_INFINITY, |a, &i| a.max(s[i]));
             if (s[b] - next) / t_len >= GAP {
-                if cmds.phrase(b).1 == want { out_same += 1 } else { out_other += 1 }
+                if cmds.phrase(b).1 == want {
+                    out_same += 1
+                } else {
+                    out_other += 1
+                }
             }
         }
     }
