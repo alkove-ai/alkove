@@ -82,20 +82,40 @@ public final class Word: WordSource, CustomStringConvertible, @unchecked Sendabl
     }
 }
 
-private func checkLangs(_ langs: [String]) throws {
+// the languages whose Spot tops search these words, as the core picks them: each variant's language, else its word's first
+func searchLangs(_ words: [Value]) -> [String] {
+    var out: [String] = []
+    for w in words {
+        for v in w["phonemes"]?.arr ?? [] {
+            let own = v["lang"]?.str ?? ""
+            if let l = own.isEmpty ? w["lang"]?.arr.first?.str : own, !out.contains(l) { out.append(l) }
+        }
+    }
+    return out
+}
+
+// Spot's bottom and these languages' tops; the bottom alone when no language is known (the core then says which top is missing)
+func spotNames(_ langs: [String]) -> [String] { ["spot"] + langs.map { "spot-\($0)" } }
+
+func checkLangs(_ langs: [String]) throws {
     for l in langs where !Lex.langs.contains(l) {
         throw AlkoveError(code: "lang.unsupported", message: "No \(l): \(Lex.langs.joined(separator: ", ")) only.")
     }
 }
 
-/// Text to phonemes in fr, en, es, pt, it, ca, ro: Lex's beam search, word by word.
+/// Text to phonemes in fr, en, es, pt, it, ca, ro, de, nl, pl, sv: Lex's beam search, word by word, in the languages loaded.
 public final class Lex: @unchecked Sendable {
     let handle: Handle
     let lock = Lock()
 
     public init(models: Models) throws {
-        try models.need("lex")
-        handle = try models.pinned { try Handle(Native.call { alk_lex_new(models.ptr("lex"), $0) }) { alk_lex_free($0) } }
+        let names = models.lexNames
+        guard let first = names.first else { throw AlkoveError(.argument, "", "lex not loaded: Models.load([\"lex\"], langs: [...])") }
+        handle = try models.pinned {
+            let h = try Handle(Native.call { alk_lex_new(models.ptr(first), $0) }) { alk_lex_free($0) }
+            for n in names.dropFirst() { try Native.call { alk_lex_add(h.ptr, models.ptr(n), $0) } }
+            return h
+        }
     }
 
     /// The likeliest pronunciations first.
@@ -193,8 +213,9 @@ public final class Listener: @unchecked Sendable {
         try models.need("spot")
         let (a, ns) = try Listener.args(words, context)
         names = ns
+        let spot = try models.spotPtr()
         handle = try models.pinned {
-            try Handle(Native.bytes(a.encoded()) { p, n in try Native.call { alk_listener_new(models.ptr("spot"), p, n, $0) } }) { alk_listener_free($0) }
+            try Handle(Native.bytes(a.encoded()) { p, n in try Native.call { alk_listener_new(spot, p, n, $0) } }) { alk_listener_free($0) }
         }
     }
 
@@ -261,8 +282,9 @@ public final class Enroller: @unchecked Sendable {
     public init(models: Models, word: WordSource, takes: Int = 3, chain: String = "raw") throws {
         try models.need("spot")
         let a = Value.obj([("word", try word.word().value), ("takes", .num(Double(takes))), ("chain", .str(chain))])
+        let spot = try models.spotPtr()
         handle = try models.pinned {
-            try Handle(Native.bytes(a.encoded()) { p, n in try Native.call { alk_enroller_new(models.ptr("spot"), p, n, $0) } }) { alk_enroller_free($0) }
+            try Handle(Native.bytes(a.encoded()) { p, n in try Native.call { alk_enroller_new(spot, p, n, $0) } }) { alk_enroller_free($0) }
         }
     }
 

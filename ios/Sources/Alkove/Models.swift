@@ -33,6 +33,24 @@ public final class Models: @unchecked Sendable {
 
     func ptr(_ name: String) -> OpaquePointer? { loaded[name]?.handle.ptr }
 
+    private let spotLock = Lock()
+    private var spotHandle: Handle?
+
+    // Spot's bottom with every top loaded, built once: the core runs only the tops its words use; nil without the bottom
+    func spotPtr() throws -> OpaquePointer? {
+        try spotLock {
+            guard let bottom = loaded["spot"] else { return nil }
+            if let h = spotHandle { return h.ptr }
+            let h = try Handle(Native.call { alk_spot_new(bottom.handle.ptr, $0) }) { alk_spot_free($0) }
+            for (n, m) in loaded where n.hasPrefix("spot-") { _ = try Native.needed(Native.call { alk_spot_add(h.ptr, m.handle.ptr, $0) }) }
+            spotHandle = h
+            return h.ptr
+        }
+    }
+
+    // a Lex per language loaded, `lex-<lang>`, in a fixed order
+    var lexNames: [String] { loaded.keys.filter { $0.hasPrefix("lex-") }.sorted() }
+
     func model(_ name: String) -> Model? { loaded[name] }
 
     func need(_ names: String...) throws {
@@ -78,6 +96,15 @@ public final class Models: @unchecked Sendable {
         return data
     }
 
+    /// `spot` as Spot's bottom and a top per language (the bottom alone without langs), `lex` as a Lex per language; other names as they are.
+    public static func expand(_ names: [String], langs: [String]) throws -> [String] {
+        if names.contains("lex") && langs.isEmpty && !names.contains(where: { $0.hasPrefix("lex-") }) {
+            throw AlkoveError(.argument, "", "lex needs langs: the languages of the words, among \(Lex.langs.joined(separator: ", "))")
+        }
+        try checkLangs(langs)
+        return names.flatMap { n in n == "spot" || n == "lex" ? (n == "spot" ? ["spot"] : []) + langs.map { "\(n)-\($0)" } : [n] }
+    }
+
     // Focus takes its user's voice through Timbre: loaded with it
     static func unique(_ names: [String]) -> [String] {
         var seen = Set<String>()
@@ -102,14 +129,20 @@ public final class Models: @unchecked Sendable {
     }
 
     /// True when these models are in the cache: an input can start without network.
-    public static func cached(_ names: [String], cache: URL = cacheDirectory) -> Bool {
-        unique(names).allSatisfy { (try? path(cache, $0)).map { FileManager.default.fileExists(atPath: $0.path) } ?? false }
+    public static func cached(_ names: [String], langs: [String] = [], cache: URL = cacheDirectory) -> Bool {
+        guard let names = try? expand(names, langs: langs) else { return false }
+        return unique(names).allSatisfy { (try? path(cache, $0)).map { FileManager.default.fileExists(atPath: $0.path) } ?? false }
     }
 
     /// The models from files or bytes the app holds, checked against the sha256 this version pins (`models.hash`).
-    public static func load(_ names: [String], files: [String: Data]) throws -> Models {
+    public static func load(_ names: [String], langs: [String] = [], files: [String: Data]) throws -> Models {
+        try loadFiles(unique(try expand(names, langs: langs)), files)
+    }
+
+    // these names and no other, from the bytes given
+    static func loadFiles(_ names: [String], _ files: [String: Data]) throws -> Models {
         var loaded = [String: Model]()
-        for n in unique(names) {
+        for n in names {
             guard let data = files[n] else { throw AlkoveError(.argument, "", "\(n): no file given") }
             loaded[n] = try Model(name: n, bytes: try checked(n, data))
         }
@@ -117,21 +150,22 @@ public final class Models: @unchecked Sendable {
     }
 
     /// The .alk files of a folder (the app's bundle, a folder it downloaded), checked against their sha256.
-    public static func load(_ names: [String], directory: URL) throws -> Models {
+    public static func load(_ names: [String], langs: [String] = [], directory: URL) throws -> Models {
+        let names = unique(try expand(names, langs: langs))
         var files = [String: Data]()
-        for n in unique(names) { files[n] = try Data(contentsOf: directory.appendingPathComponent(try file(n))) }
-        return try load(names, files: files)
+        for n in names { files[n] = try Data(contentsOf: directory.appendingPathComponent(try file(n))) }
+        return try loadFiles(names, files)
     }
 
     /// The models from where `Alkove.configure` says, by default from the cache, filled from Hugging Face at this version's revision. Call it ahead on a settings screen, on Wi-Fi if you can.
-    public static func load(_ names: [String] = ["focus", "cue"], progress: (@Sendable (DownloadProgress) -> Void)? = nil) async throws -> Models {
-        try await configured(unique(names), progress: progress)
+    public static func load(_ names: [String] = ["focus", "cue"], langs: [String] = [], progress: (@Sendable (DownloadProgress) -> Void)? = nil) async throws -> Models {
+        try await configured(unique(try expand(names, langs: langs)), progress: progress)
     }
 
     /// The models from `cache`, downloaded there first from `modelBaseURL` (`Alkove.configure`) or Hugging Face when missing; `download: false` only reads it.
-    public static func load(_ names: [String], cache: URL, download: Bool = true, progress: (@Sendable (DownloadProgress) -> Void)? = nil) async throws -> Models {
+    public static func load(_ names: [String], langs: [String] = [], cache: URL, download: Bool = true, progress: (@Sendable (DownloadProgress) -> Void)? = nil) async throws -> Models {
         var loaded = [String: Model]()
-        for n in unique(names) { loaded[n] = try Model(name: n, bytes: try await fromCache(n, cache, download, progress)) }
+        for n in unique(try expand(names, langs: langs)) { loaded[n] = try Model(name: n, bytes: try await fromCache(n, cache, download, progress)) }
         return Models(loaded)
     }
 

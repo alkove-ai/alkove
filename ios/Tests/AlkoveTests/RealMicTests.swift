@@ -109,7 +109,7 @@
         }
 
         func testAWakeWordFromTheSpeakers() async throws {
-            let lex = try Lex(models: try await Alkove.models(["lex"]))
+            let lex = try Lex(models: try await Alkove.models(["lex-fr"]))
             let listener = try await WakeListener.start(WakeOptions(words: [try lex.compile("amendement", lang: "fr")], context: "anywhere"))
             let (events, task) = collect(listener)
             wait("Spot") { listener.mode == .spot }

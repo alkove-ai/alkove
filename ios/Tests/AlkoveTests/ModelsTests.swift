@@ -18,7 +18,7 @@ final class ModelsTests: XCTestCase {
         _ = try await Models.load(["cue"], cache: cache)
         XCTAssertNoThrow(try Models.checked("cue", Data(contentsOf: path)))
         do {
-            _ = try await Models.load(["spot"], cache: cache, download: false)
+            _ = try await Models.load(["spot"], langs: ["fr"], cache: cache, download: false)
             XCTFail("no download asked")
         } catch let e as AlkoveError {
             XCTAssertEqual(e.code, "models.fetch")

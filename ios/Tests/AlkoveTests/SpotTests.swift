@@ -9,7 +9,7 @@ final class SpotTests: XCTestCase {
 
     private func models() throws -> (Models, Lex) {
         if let s = SpotTests.shared { return s }
-        let m = try Fixtures.load("focus", "cue", "spot", "lex")
+        let m = try Fixtures.load("focus", "cue", "spot", "lex", langs: Lex.langs)
         let s = (m, try Lex(models: m))
         SpotTests.shared = s
         return s
@@ -73,7 +73,8 @@ final class SpotTests: XCTestCase {
     private func spot(_ name: String, _ seed: Int, _ context: String, focus: Bool = false, cue: Bool? = nil, normalize: Bool = false, trace: Bool = false) throws {
         let (models, lex) = try models()
         let o = try processOptions(focus: focus, print: nil, strength: 1, cue: cue, speech: nil, normalize: normalize, trace: trace, rate: 16000, words: try compiled(lex), context: context)
-        let p = try Native.bytes(o.encoded()) { a, an in try Native.call { alk_processor_new(models.ptr("focus"), models.ptr("cue"), models.ptr("spot"), models.ptr("timbre"), a, an, $0) } }
+        let spot = try models.spotPtr()
+        let p = try Native.bytes(o.encoded()) { a, an in try Native.call { alk_processor_new(models.ptr("focus"), models.ptr("cue"), spot, models.ptr("timbre"), a, an, $0) } }
         defer { alk_processor_free(p) }
         let pcm = stream(seed, 40)
         let r = Fixtures.rng(seed * 7)
@@ -151,11 +152,11 @@ final class SpotTests: XCTestCase {
         XCTAssertNil(try Word.fromJson(try Json.stringify(w.value.with([("spot", "alkove-spot-1-preview")]))))
         XCTAssertThrowsError(try Processor(models: models, words: [try Json.stringify(w.value.with([("spot", "old")]))])) { XCTAssertEqual(($0 as! AlkoveError).code, "word.outdated") }
         XCTAssertEqual(try compile("/kamij/").phonemes[0].ipa, "kamij")
-        XCTAssertThrowsError(try lex.phonemize("x", lang: "de")) { XCTAssertEqual(($0 as! AlkoveError).code, "lang.unsupported") }
+        XCTAssertThrowsError(try lex.phonemize("x", lang: "ja")) { XCTAssertEqual(($0 as! AlkoveError).code, "lang.unsupported") }
         XCTAssertEqual(try lex.phonemize("amendement", lang: "fr")[0].ipa, "amɑ̃dmɑ̃")
         XCTAssertGreaterThan(try Lex.distance("/amɑ̃dmɑ̃/", "amɑ̃dəmɑ̃"), 0)
-        XCTAssertEqual(Lex.inventory.count, 58)
-        XCTAssertEqual(Lex.langs, ["fr", "en", "es", "pt", "it", "ca", "ro"])
+        XCTAssertEqual(Lex.inventory.count, 65)
+        XCTAssertEqual(Lex.langs, ["fr", "en", "es", "pt", "it", "ca", "ro", "de", "nl", "pl", "sv"])
         let r = try process(models: models, pcm: Fixtures.wav("speech.wav"), cue: true, words: [try lex.compile("amendement", lang: "fr")])
         XCTAssertEqual(r.wakes.map(\.word), ["amendement"])
         let heard = try Listener(models: models, words: [w], context: "anywhere").push(Fixtures.wav("speech.wav"))

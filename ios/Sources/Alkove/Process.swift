@@ -110,8 +110,9 @@ public final class Processor: @unchecked Sendable {
         let (print, sample) = try voiceOf(models, voiceprint)
         let opts = try processOptions(focus: focus, print: print, strength: strength, cue: cue, speech: speech, normalize: normalize, trace: trace, rate: rate, words: words, context: context, sample: sample)
         try check(models, opts)
+        let spot = try models.spotPtr()
         handle = try models.pinned {
-            try Handle(Native.bytes(opts.encoded()) { p, n in try Native.call { alk_processor_new(models.ptr("focus"), models.ptr("cue"), models.ptr("spot"), models.ptr("timbre"), p, n, $0) } }) { alk_processor_free($0) }
+            try Handle(Native.bytes(opts.encoded()) { p, n in try Native.call { alk_processor_new(models.ptr("focus"), models.ptr("cue"), spot, models.ptr("timbre"), p, n, $0) } }) { alk_processor_free($0) }
         }
     }
 
@@ -139,9 +140,10 @@ public func process(models: Models, pcm: [Float], rate: Int = Alkove.rate, focus
 func processWith(_ models: Models, _ pcm: [Float], _ rate: Int, _ opts: Value) throws -> Part {
     try check(models, opts)
     let x = rate != Alkove.rate ? try resample(pcm, from: rate, to: Alkove.rate) : pcm
+    let spot = try models.spotPtr()
     return try models.pinned {
         try Part(Native.floats(x) { xp, xn in
-            try Native.bytes(opts.encoded()) { op, on in try Native.needed(Native.call { alk_process(models.ptr("focus"), models.ptr("cue"), models.ptr("spot"), models.ptr("timbre"), xp, xn, op, on, $0) }) }
+            try Native.bytes(opts.encoded()) { op, on in try Native.needed(Native.call { alk_process(models.ptr("focus"), models.ptr("cue"), spot, models.ptr("timbre"), xp, xn, op, on, $0) }) }
         })
     }
 }

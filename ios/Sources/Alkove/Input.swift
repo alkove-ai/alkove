@@ -173,9 +173,14 @@ public class AlkoveInput: @unchecked Sendable {
     private var bgReady = false
     private var coach: OpaquePointer?
     private var timbre: Timbre?
-    // the words asked for and Spot's model, applied once both and the pipeline are there
+    // the words asked for and the models Spot's handle comes from, applied once both and the pipeline are there
     private var spotWords: Value?
-    private var spotModel: Model?
+    private var spotSet: Models?
+
+    // the languages of the words Spot searches, whose tops it loads
+    func spotLangs() -> [String] { searchLangs(lock { spotWords }?["words"]?.arr ?? []) }
+
+    private func withSpot(_ names: [String]) -> [String] { names.flatMap { $0 == "spot" ? spotNames(spotLangs()) : [$0] } }
 
     init(source: AudioSource) {
         self.source = source
@@ -278,8 +283,8 @@ public class AlkoveInput: @unchecked Sendable {
                 lock { recording = nil }
             }
             let wantSpot = lock { spotWords } != nil
-            let m = try await Alkove.models(models() + (wantSpot ? ["spot"] : []))
-            if let s = m.model("spot") { lock { spotModel = s } }
+            let m = try await Alkove.models(withSpot(models() + (wantSpot ? ["spot"] : [])))
+            if m.contains("spot") { lock { spotSet = m } }
             await startLearning()
             if wantsBackground() {
                 try await makeBackground()
@@ -287,8 +292,9 @@ public class AlkoveInput: @unchecked Sendable {
             }
             let version = lock { settings }
             let opts = pipelineOptions()
+            let spot = try m.spotPtr()
             let h = try m.pinned {
-                try Native.bytes(opts.encoded()) { p, n in try Native.call { alk_pipeline_new(m.ptr("focus"), m.ptr("cue"), m.ptr("spot"), m.ptr("timbre"), p, n, $0) } }
+                try Native.bytes(opts.encoded()) { p, n in try Native.call { alk_pipeline_new(m.ptr("focus"), m.ptr("cue"), spot, m.ptr("timbre"), p, n, $0) } }
             }
             guard let h else { throw AlkoveError(.state, "", "no pipeline") }
             command(orElse: { alk_pipeline_free(h) }) { [self] in
@@ -814,9 +820,10 @@ public class AlkoveInput: @unchecked Sendable {
 
     // on the capture thread
     private func applyWords() {
-        guard let words = lock({ spotWords }), let p = pipe, let s = lock({ spotModel }) else { return }
+        guard let words = lock({ spotWords }), let p = pipe, let s = lock({ spotSet }) else { return }
         do {
-            try Native.call { alk_pipeline_spot(p, s.handle.ptr, $0) }
+            let spot = try s.spotPtr()
+            try Native.call { alk_pipeline_spot(p, spot, $0) }
             set(words)
         } catch {
             failed("words", error)
@@ -833,8 +840,8 @@ public class AlkoveInput: @unchecked Sendable {
         Task { [weak self] in
             guard let self else { return }
             do {
-                let m = try await Alkove.models(["spot"])
-                self.lock { self.spotModel = m.model("spot") }
+                let m = try await Alkove.models(spotNames(searchLangs(words.map(\.value))))
+                self.lock { self.spotSet = m }
                 self.command { [self] in self.applyWords() }
             } catch {
                 self.diag("models.failed", "warn", [("message", "Spot not loaded: no words."), ("error", .str("\(error)"))])
@@ -923,7 +930,7 @@ public struct WakeWords: Sendable {
     func compiled() async throws -> WakeWords {
         let lexed = words.compactMap(Self.typed).filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("/") }
         if !lexed.isEmpty, lang.isEmpty { throw AlkoveError(.argument, "", "wake.lang is needed for a typed word") }
-        let lex = lexed.isEmpty ? nil : try Lex(models: try await Alkove.models(["lex"]))
+        let lex = lexed.isEmpty ? nil : try Lex(models: try await Alkove.models(lang.map { "lex-\($0)" }))
         var w = self
         w.words = try words.map { try Self.typed($0).map { try compile($0, lang: lang, lex: lex) } ?? $0.word() }
         return w
@@ -1048,6 +1055,8 @@ public final class WakeListener: AlkoveInput, @unchecked Sendable {
     }
 
     override func models() -> [String] { ["spot"] }
+
+    override func spotLangs() -> [String] { searchLangs(words.map(\.value)) }
     override func spots() -> Bool { true }
     override func wantsBackground() -> Bool { opts.voiceprint != nil }
     override func reference() -> Voiceprint? { mine { voice } }
@@ -1085,6 +1094,7 @@ final class EnrollInput: AlkoveInput, @unchecked Sendable {
     }
 
     override func models() -> [String] { ["spot"] }
+    override func spotLangs() -> [String] { searchLangs([word.value]) }
     override func spots() -> Bool { true }
     override func pipelineOptions() -> Value { .obj([("chain", nil), ("enroll", .obj([("word", word.value)]))]) }
 }

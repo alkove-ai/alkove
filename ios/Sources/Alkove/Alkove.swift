@@ -4,8 +4,8 @@ import Foundation
 public enum Usage: Sendable {
     case call, agent, wake
 
-    func names(voiceprint: Bool, typedWords: Bool) -> [String] {
-        (self == .wake ? ["spot"] + (voiceprint ? ["timbre"] : []) : ["focus", "cue", "timbre"]) + (typedWords ? ["lex"] : [])
+    func names(voiceprint: Bool, typedWords: Bool, langs: [String] = []) -> [String] {
+        (self == .wake ? spotNames(langs) + (voiceprint ? ["timbre"] : []) : ["focus", "cue", "timbre"]) + (typedWords ? langs.map { "lex-\($0)" } : [])
     }
 }
 
@@ -49,13 +49,13 @@ public enum Alkove {
     }
 
     /// Downloads what a usage needs ahead of time (a settings screen): `voiceprint` adds Timbre to a wake listener's, `typedWords` Lex; models from `directory` or `models` are only checked.
-    public static func preload(_ usage: Usage, voiceprint: Bool = false, typedWords: Bool = false, progress: (@Sendable (DownloadProgress) -> Void)? = nil) async throws {
-        try await Models.fetchOnly(try Models.remote(usage.names(voiceprint: voiceprint, typedWords: typedWords)), cache: Models.cacheDirectory, download: true, progress: progress)
+    public static func preload(_ usage: Usage, voiceprint: Bool = false, typedWords: Bool = false, langs: [String] = [], progress: (@Sendable (DownloadProgress) -> Void)? = nil) async throws {
+        try await Models.fetchOnly(try Models.remote(usage.names(voiceprint: voiceprint, typedWords: typedWords, langs: langs)), cache: Models.cacheDirectory, download: true, progress: progress)
     }
 
     /// True when what a usage needs is on the device: an input can start without network.
-    public static func cached(_ usage: Usage, voiceprint: Bool = false, typedWords: Bool = false) -> Bool {
-        Models.local(usage.names(voiceprint: voiceprint, typedWords: typedWords))
+    public static func cached(_ usage: Usage, voiceprint: Bool = false, typedWords: Bool = false, langs: [String] = []) -> Bool {
+        Models.local(usage.names(voiceprint: voiceprint, typedWords: typedWords, langs: langs))
     }
 }
 

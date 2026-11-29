@@ -13,10 +13,10 @@ enum Fixtures {
     static let golden: Value = try! Json.parse(String(contentsOf: dir.appendingPathComponent("core.json"), encoding: .utf8))
 
     // the SDK's test models; the tests are skipped without them
-    static func load(_ names: String...) throws -> Models {
-        let files = try names.map { try Models.file($0) }
+    static func load(_ names: String..., langs: [String] = []) throws -> Models {
+        let files = try Models.expand(names, langs: langs).map { try Models.file($0) }
         if !required { try XCTSkipUnless(files.allSatisfy { FileManager.default.fileExists(atPath: modelDir.appendingPathComponent($0).path) }, "no models in packages/alkove/.cache/models") }
-        return try Models.load(names, directory: modelDir)
+        return try Models.load(names, langs: langs, directory: modelDir)
     }
 
     static func rng(_ seed: Int) -> () -> Double {
