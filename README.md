@@ -174,7 +174,7 @@ Python on its own: `pip install alkove`, see [the Python package](./python).
 
 | Model | What it does | Size |
 |---|---|---|
-| [Focus](https://alkove.ai/docs/models/focus/) | Keeps the closest voice, or one person's voice from their print, and removes noise, music and other voices | 2.3 MB |
+| [Focus](https://alkove.ai/docs/models/focus/) | Keeps its user's voice, from a print it learns or one you give, and removes noise, music and other voices | 2.3 MB |
 | [Cue](https://alkove.ai/docs/models/cue/) | Tells when someone speaks, every 30 ms, and when their turn ends | 1.2 MB |
 | [Spot](https://alkove.ai/docs/models/spot/) | Hears any word you type, in 7 languages, with no training | 2.8 MB |
 | [Lex](https://alkove.ai/docs/models/lex/) | Turns a written word into its likely pronunciations | 1.8 MB |
@@ -184,7 +184,7 @@ Weights on [Hugging Face](https://huggingface.co/alkove-ai), downloaded once, ch
 
 ## Read this first
 
-- **A near microphone, one person.** A phone, a headset, a laptop in front of you. Alkove keeps the closest voice and removes the others: on a room microphone in the middle of a meeting table, it removes the other participants too.
+- **A near microphone, one person.** A phone, a headset, a laptop in front of you. Alkove keeps the user's voice and removes the others: on a room microphone in the middle of a meeting table, it removes the other participants too.
 - **16 kHz voice.** The output carries speech up to 8 kHz: HD voice, not full band.
 - **Preview (0.x).** A minor version may break the API until 1.0, a patch never does. See the [changelog](./CHANGELOG.md).
 

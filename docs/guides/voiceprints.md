@@ -117,12 +117,12 @@ Three levels ([`Level`](/docs/reference/type-aliases/level/)), measured on publi
 ```ts
 const input = await createCallInput({ voiceprint: print })
 input.setVoiceprint(otherPrint) // switch people
-input.forgetVoiceprint() // back to the closest voice
+input.forgetVoiceprint() // learned again from the user's speech
 const r = await Alkove.process(file, { focus: { voiceprint: print } })
 const fromVoice = await createAgentInput({ voiceprint: recording }) // a few seconds of the user at 16 kHz
 ```
 
-Focus takes each new print at once, at the next 16 ms step. The `mode` event says `focus+print` while a print is in use. Without a print, Focus keeps the closest voice.
+Focus takes each new print at once, at the next 16 ms step. The `mode` event says `focus+print` while a print is in use. Without a print, Focus removes noise and music and keeps every voice.
 
 Beside the print, Focus reads a few seconds of that person's voice, its sample, which lets it keep them while someone else talks at the same time. The sample comes by itself, from the 1.5 s windows where Timbre hears the print's voice clearly, and from the wake word's audio. A print of another person drops the sample of the previous one. A recording of the user given as the `voiceprint` gives both at once: the SDK makes the print with Timbre and Focus reads the recording as its sample from the first word. It is a few seconds of the user at 16 kHz: a `Float32Array` on the web, an array in Python, `[Float]` on iOS, a `FloatArray` on Android (in `voiceprint` everywhere, and `setVoiceprint`), a number array in React Native. In Python, on Android and on iOS, a print is a `Voiceprint` and any array a recording, whatever its length. The app then holds audio of its user, not only a print: store it with the same care. See [Focus](/docs/models/focus/#where-focus-gets-its-users-voice).
 

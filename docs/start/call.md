@@ -18,7 +18,7 @@ input.on('voiceprint', (p) => localStorage.setItem('print', JSON.stringify(p)))
 
 ## What goes out
 
-- **The user's voice only.** Focus keeps the closest voice and removes noise, music and other voices. Once a voiceprint is known, it keeps only that person, even when someone else talks at the same time, louder or at the same distance. From far, when Focus keeps removing the voice of the print, the raw microphone goes out instead, for the rest of the call.
+- **The user's voice only.** Focus removes noise and music, and learns the user's print from their first seconds of speech. Once a voiceprint is known, it keeps only that person, even when someone else talks at the same time, louder or at the same distance. From far, when Focus keeps removing the voice of the print, the raw microphone goes out instead, for the rest of the call.
 - **Silence between sentences.** A gate driven by Cue opens 100 ms before each sentence and closes after it. Nothing of the room leaks between sentences.
 - **A steady level.** The level is normalized on speech only (target -23 dB, at most +18 dB of boost and -12 dB of cut, with a limiter at -6 dB).
 - **Sound in every case.** While the models load, if they fail, or if the device is too slow, the raw microphone goes out at the same delay and the SDK tries again. Listen to `mode` to know which path is live.

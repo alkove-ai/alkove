@@ -91,7 +91,7 @@ models = alkove.Models.load(["timbre", "focus", "cue"])
 timbre = alkove.Timbre(models)
 me = timbre.embed(pcm)                                   # 1.5 s of voice or more
 same, score = alkove.Timbre.verify(me, timbre.embed(other))
-p = alkove.Processor(models, voiceprint=me)              # Focus keeps that voice, not just the closest one
+p = alkove.Processor(models, voiceprint=me)              # Focus keeps that voice from the start, instead of learning a print
 p = alkove.Processor(models, voiceprint=pcm)             # a recording of that voice: its print, and Focus knows it from the start
 ```
 

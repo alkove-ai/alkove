@@ -69,7 +69,7 @@ const input = await createAgentInput({ near: true })
 input.on('diag', (d) => d.code === 'speech.far' && console.log('kept out', d))
 ```
 
-Without a voiceprint, Focus keeps the closest voice. When the user is silent, the closest voice can be a video on another device or a colleague across the room. With `near: true`, a voice 10 dB under the session's main voice opens no phrase: no `speechstart`, no `utterance`, but a diag `speech.far` with its times and levels. It measures loudness, not a person: no voiceprint is made.
+Until Focus has a print, every voice goes through it: a video on another device or a colleague across the room can open phrases. With `near: true`, a voice 10 dB under the session's main voice opens no phrase: no `speechstart`, no `utterance`, but a diag `speech.far` with its times and levels. It measures loudness, not a person: no voiceprint is made.
 
 - The session's voice is learned from its phrases: the median of the last ones within the gap of the loudest. Until it has heard two phrases, nothing is far.
 - A far voice right after the user ends the phrase on the user's last near frame. The user right after a far voice starts a phrase where their voice comes near.

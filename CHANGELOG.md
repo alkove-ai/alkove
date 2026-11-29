@@ -7,6 +7,8 @@ The `alkove` npm package. Before 1.0, a minor version (0.2, 0.3) may break; a pa
 - Focus adapts to the device in real time, on every platform: more threads first (up to 4 natively, the output the same bit for bit on any number), then Focus without its separator, then the raw microphone when even that does not keep up; each cut tried again after 30 s, then twice as long, up to 5 minutes. A diag `focus.mode` (`focus`, `separator`, `threads`) at each change, warn while something is cut.
 - `lowPower`: `true` runs Focus without its separator, `false` never cuts it for the device's speed; on the inputs, `process()`, the chains (`low_power` in Python). `process()` and step-by-step chains never adapt by themselves, so a recording gives the same output on every device.
 - The engine computes on several threads natively (`alkove-engine`), one in the browser.
+- Without a voiceprint, Focus now has one almost everywhere: `process()` learns a print from the recording first, from the first voice heard long enough, and runs the whole file with it; `Processor`, `Live` (Python, Android, iOS), the call processors and the LiveKit and Pipecat plugins learn it from the stream as the web inputs do, never while the far end speaks (`far_end_active`). Python's `Live` gives `learn` and `voiceprint` events; `set_voiceprint(None)` learns it again. The step-by-step `Chain` does not learn.
+- Docs: Focus 1 without a print removes noise and music but keeps every voice; the pages that said it kept the closest voice are corrected.
 
 ## 0.5.0 (2026-11-21)
 
