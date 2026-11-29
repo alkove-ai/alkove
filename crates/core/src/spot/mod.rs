@@ -1,3 +1,4 @@
+pub mod commands;
 mod enroll;
 pub mod phones;
 pub mod search;
@@ -25,7 +26,8 @@ pub const SPEECH_LAG_STEPS: usize = 1;
 pub const FRAME: f64 = 0.03;
 
 // median of ~30 typed words per language at 0.5 false alarm / h on Spot as the engine runs it; ro's and sv's test sets (1 h or less) are too short: the common median
-const UNCALIBRATED: [(&str, f64); 11] = [("fr", -1.12), ("en", -1.2), ("es", -1.07), ("it", -0.98), ("pt", -1.32), ("ca", -1.06), ("ro", -1.12), ("de", -1.12), ("nl", -1.47), ("pl", -1.34), ("sv", -1.12)];
+const UNCALIBRATED: [(&str, f64); 11] =
+    [("fr", -1.12), ("en", -1.2), ("es", -1.07), ("it", -0.98), ("pt", -1.32), ("ca", -1.06), ("ro", -1.12), ("de", -1.12), ("nl", -1.47), ("pl", -1.34), ("sv", -1.12)];
 const UNCALIBRATED_ANY: f64 = -1.12;
 // the threshold after a pause sits this much under the one anywhere (mean over the typed words)
 pub const PAUSE_GAP: f64 = -0.70;
@@ -44,6 +46,10 @@ const GATE_LEVEL: f32 = 0.7;
 const GATE_HANG: i64 = 17;
 // the bottom's last frames, replayed through the tops turned back on: their state is then exact again
 const GATE_REPLAY: usize = 24;
+// the steps an utterance keeps for the commands and the language: 12 s
+const KEEP_STEPS: usize = 400;
+// an utterance ends this many frames after the speech head last heard someone: a pause inside a command stays in it
+pub const UTTERANCE_HANG: i64 = 27;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Thresholds {
@@ -189,16 +195,31 @@ pub fn compile(text: &str, langs: &[String], chain: Option<&str>, lex: Option<&m
 pub struct SpotModels {
     pub bottom: Arc<Model>,
     pub tops: Vec<(String, Arc<Model>)>,
+    // the language head on the bottom's frame and speech head: it runs when two tops or more do
+    pub lang: Option<Arc<Model>>,
 }
 
 impl SpotModels {
     pub fn new(bottom: &Arc<Model>) -> SpotModels {
-        SpotModels { bottom: bottom.clone(), tops: Vec::new() }
+        SpotModels { bottom: bottom.clone(), tops: Vec::new(), lang: None }
+    }
+
+    pub fn set_lang(&mut self, head: &Arc<Model>) -> Result<(), Error> {
+        LangHead::new(head)?;
+        self.lang = Some(head.clone());
+        Ok(())
     }
 
     // a language's top, its language read from the file; a second top of the same language replaces the first
     pub fn add(&mut self, top: &Arc<Model>) -> Result<String, Error> {
-        let lang = top.data("lang").and_then(|b| std::str::from_utf8(b).ok()).and_then(|s| s.lines().next()).map(str::trim).filter(|s| !s.is_empty()).ok_or(Error::Model("a Spot top names its language"))?.to_string();
+        let lang = top
+            .data("lang")
+            .and_then(|b| std::str::from_utf8(b).ok())
+            .and_then(|s| s.lines().next())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or(Error::Model("a Spot top names its language"))?
+            .to_string();
         self.tops.retain(|(l, _)| *l != lang);
         self.tops.push((lang.clone(), top.clone()));
         Ok(lang)
@@ -216,7 +237,7 @@ impl SpotModels {
             return Err(Error::Alkove("models.missing", format!("Spot has no top for {what}: load it with the words' languages.")));
         }
         let tops = if langs.is_empty() { self.tops[..1].to_vec() } else { self.tops.iter().filter(|(k, _)| langs.contains(k)).cloned().collect() };
-        Ok(SpotModels { bottom: self.bottom.clone(), tops })
+        Ok(SpotModels { bottom: self.bottom.clone(), tops, lang: self.lang.clone() })
     }
 }
 
@@ -243,6 +264,56 @@ pub fn langs_of(words: &[Word]) -> Vec<String> {
     out
 }
 
+// the language head: each frame of an utterance pooled into the probability of each of its languages
+struct LangHead {
+    session: Session,
+    langs: Vec<String>,
+}
+
+impl LangHead {
+    fn new(model: &Arc<Model>) -> Result<LangHead, Error> {
+        let mut session = Session::new(model.clone())?;
+        let langs: Vec<String> = model.data("langs").and_then(|b| std::str::from_utf8(b).ok()).map(|s| s.split_whitespace().map(String::from).collect()).unwrap_or_default();
+        let sizes = (session.input_mut("h").map(|x| x.len()), session.input_mut("speech").map(|x| x.len()), session.output("lang").map(<[f32]>::len));
+        if langs.is_empty() || sizes != (Some(HIDDEN), Some(1), Some(langs.len())) {
+            return Err(Error::Model("the language head names its languages, one probability each, and reads the speech head"));
+        }
+        Ok(LangHead { session, langs })
+    }
+
+    fn step(&mut self, h: &[f32], speech: f32) {
+        self.session.input_mut("h").expect("checked").copy_from_slice(h);
+        self.session.input_mut("speech").expect("checked")[0] = speech;
+        self.session.run();
+    }
+}
+
+// a step kept for the commands and the language: the speech head's raw output, each top's log-posteriors
+struct Kept {
+    step: usize,
+    speech: f32,
+    logp: Vec<Vec<f32>>,
+}
+
+// what Spot heard from 0.7 s before someone spoke to 0.5 s after: each top's frames with the speech head on the same frames, and the language head's probabilities over the tops' languages
+#[derive(Debug, Clone, PartialEq)]
+pub struct Utterance {
+    pub from: usize,
+    pub to: usize,
+    pub frames: Vec<(String, Vec<Vec<f32>>)>,
+    pub speech: Vec<f32>,
+    pub langs: Vec<(String, f64)>,
+}
+
+impl Utterance {
+    // the likeliest of the tops' languages, and its probability among them
+    pub fn lang(&self) -> Option<(&str, f64)> {
+        let total: f64 = self.langs.iter().map(|(_, p)| p).sum();
+        let (l, p) = self.langs.iter().fold(None::<&(String, f64)>, |a, x| if a.is_none_or(|b| x.1 > b.1) { Some(x) } else { a })?;
+        Some((l.as_str(), if total > 0.0 { p / total } else { 0.0 }))
+    }
+}
+
 // phoneme log-posteriors every 30 ms (`LAG_STEPS` late) per language, and the speech head (`SPEECH_LAG_STEPS` late)
 pub struct Spot {
     bottom: Session,
@@ -255,6 +326,13 @@ pub struct Spot {
     last_speech: i64,
     ring: std::collections::VecDeque<Vec<f32>>,
     blank: Vec<f32>,
+    keep: bool,
+    kept: std::collections::VecDeque<Kept>,
+    awake: bool,
+    from: usize,
+    last_raw: f32,
+    lang: Option<LangHead>,
+    ended: Vec<Utterance>,
 }
 
 impl Spot {
@@ -270,7 +348,59 @@ impl Spot {
         }
         let mut blank = vec![-30.0; CLASSES];
         blank[0] = 0.0;
-        Ok(Spot { bottom, tops, chunker: Chunker::new(CHUNK), chunk: vec![0.0; CHUNK], steps: 0, gate: true, on: false, last_speech: i64::MIN / 2, ring: Default::default(), blank })
+        let lang = match &models.lang {
+            Some(m) if models.tops.len() > 1 => Some(LangHead::new(m)?),
+            _ => None,
+        };
+        Ok(Spot {
+            bottom,
+            tops,
+            chunker: Chunker::new(CHUNK),
+            chunk: vec![0.0; CHUNK],
+            steps: 0,
+            gate: true,
+            on: false,
+            last_speech: i64::MIN / 2,
+            ring: Default::default(),
+            blank,
+            keep: false,
+            kept: Default::default(),
+            awake: false,
+            from: 0,
+            last_raw: 0.0,
+            lang,
+            ended: Vec::new(),
+        })
+    }
+
+    // keep each utterance's frames for the commands, and tell when it ends; on by itself while the language head runs
+    pub fn set_keep(&mut self, on: bool) {
+        self.keep = on;
+    }
+
+    fn keeping(&self) -> bool {
+        self.keep || self.lang.is_some()
+    }
+
+    // the utterances that ended since the last call
+    pub fn take_utterances(&mut self) -> Vec<Utterance> {
+        std::mem::take(&mut self.ended)
+    }
+
+    fn utterance(&self, to: usize) -> Utterance {
+        let first = self.kept.front().map_or(to, |k| k.step);
+        let from = self.from.max(first);
+        let at = |step: usize| self.kept.get(step - first);
+        // frame f: the tops' frame of step f + LAG_STEPS, the speech head's raw output of step f, as the commands were measured
+        let last = (to as i64 - LAG_STEPS).max(from as i64) as usize;
+        let speech: Vec<f32> = (from..last).map(|f| at(f).map_or(0.0, |k| k.speech)).collect();
+        let frames =
+            self.tops.iter().enumerate().map(|(i, (l, _))| (l.clone(), (from..last).map(|f| at(f + LAG_STEPS as usize).map_or_else(|| self.blank.clone(), |k| k.logp[i].clone())).collect())).collect();
+        let langs = self.lang.as_ref().map_or_else(Vec::new, |h| {
+            let p = h.session.output("lang").expect("checked");
+            self.tops.iter().filter_map(|(l, _)| h.langs.iter().position(|x| x == l).map(|i| (l.clone(), p[i] as f64))).collect()
+        });
+        Utterance { from, to, frames, speech, langs }
     }
 
     // the tops always on, for the tests that compare the frames
@@ -295,30 +425,71 @@ impl Spot {
             if speech.is_some_and(|p| p >= GATE_LEVEL) {
                 self.last_speech = (s - SPEECH_LAG_STEPS) as i64;
             }
+            let awake = self.last_speech >= s as i64 - LAG_STEPS - UTTERANCE_HANG;
             let on = !self.gate || self.last_speech >= s as i64 - LAG_STEPS - GATE_HANG;
+            let raw = self.bottom.output("speech").expect("checked")[0];
+            let keeping = self.keeping();
+            if keeping && awake && !self.awake {
+                self.from = s.saturating_sub(self.ring.len());
+                if let Some(head) = &mut self.lang {
+                    head.session.clear_state();
+                    // the bottom's frame of step k pairs with the speech head of step k - 1, as the head was measured
+                    let first = self.kept.front().map_or(s, |k| k.step);
+                    for (j, old) in self.ring.iter().enumerate() {
+                        let k = s - self.ring.len() + j;
+                        let sp = if k > first { self.kept.get(k - 1 - first).map_or(0.0, |x| x.speech) } else { 0.0 };
+                        head.step(old, sp);
+                    }
+                }
+            }
             let h = self.bottom.output("h").expect("checked");
             if on {
-                for (_, top) in &mut self.tops {
+                let first = self.kept.front().map_or(s, |k| k.step);
+                for (i, (_, top)) in self.tops.iter_mut().enumerate() {
                     if !self.on {
-                        for old in &self.ring {
+                        for (j, old) in self.ring.iter().enumerate() {
                             top.input_mut("h").expect("checked").copy_from_slice(old);
                             top.run();
+                            // the replayed frames are kept as they come back: the start of the utterance
+                            let k = s - self.ring.len() + j;
+                            if keeping && k >= first {
+                                if let Some(kept) = self.kept.get_mut(k - first) {
+                                    kept.logp[i].copy_from_slice(top.output("logp").expect("checked"));
+                                }
+                            }
                         }
                     }
                     top.input_mut("h").expect("checked").copy_from_slice(h);
                     top.run();
                 }
             }
+            if let (Some(head), true) = (&mut self.lang, awake) {
+                head.step(h, self.last_raw);
+            }
+            self.last_raw = raw;
             self.on = on;
             let mut keep = if self.ring.len() == GATE_REPLAY { self.ring.pop_front().expect("full") } else { vec![0.0; HIDDEN] };
             keep.copy_from_slice(h);
             self.ring.push_back(keep);
+            if keeping {
+                let mut k = if self.kept.len() == KEEP_STEPS { self.kept.pop_front().expect("full") } else { Kept { step: 0, speech: 0.0, logp: vec![vec![0.0; CLASSES]; self.tops.len()] } };
+                k.step = s;
+                k.speech = raw;
+                for (i, (_, t)) in self.tops.iter().enumerate() {
+                    k.logp[i].copy_from_slice(if on { t.output("logp").expect("checked") } else { &self.blank[..] });
+                }
+                self.kept.push_back(k);
+                if self.awake && !awake {
+                    let u = self.utterance(s + 1);
+                    self.ended.push(u);
+                }
+            }
+            self.awake = awake;
             let frames: Vec<(&str, &[f32])> = self.tops.iter().map(|(l, t)| (l.as_str(), if on { t.output("logp").expect("checked") } else { &self.blank[..] })).collect();
             on_frame(s, &frames, speech);
         }
     }
 }
-
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Context {
@@ -526,7 +697,7 @@ mod tests {
         let mut models = SpotModels::new(&load("alkove-spot-1.alk"));
         models.add(&load("alkove-spot-1-fr.alk")).unwrap();
         let wav = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../packages/alkove/test/fixtures/speech.wav")).unwrap();
-        let pcm: Vec<f32> = wav[44..].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect();
+        let pcm: Vec<f32> = wav[44..].as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes(*b) as f32 / 32768.0).collect();
         let audio: Vec<f32> = [vec![0.0; 48000], pcm.clone(), vec![0.0; 48000], pcm].concat();
         let run = |gate: bool| {
             let mut spot = Spot::new(&models).unwrap();

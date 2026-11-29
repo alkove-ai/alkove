@@ -175,6 +175,8 @@ fn sounds(code: &str) -> Vec<u32> {
 }
 
 // one language's Lex: its model and the data its file carries
+type Readings = Vec<(Vec<u32>, f64)>;
+
 struct Tongue {
     lang: String,
     regions: Vec<String>,
@@ -185,6 +187,8 @@ struct Tongue {
     nouns: Nouns,
     encoder: Session,
     decoder: Session,
+    // (word, region, k) -> its readings: a command list says the same words again and again
+    seen: HashMap<(String, usize, usize), Readings>,
 }
 
 impl Tongue {
@@ -207,7 +211,7 @@ impl Tongue {
         }
         let compounds = text_of(model, "compounds")?.lines().filter_map(|l| l.split_once('\t')).map(|(w, ph)| (w.to_string(), sounds(ph))).collect();
         let nouns = Nouns::parse(text_of(model, "genders")?);
-        Ok(Tongue { lang, regions, region, exceptions, compounds, nouns, encoder: plan(model, "encoder")?, decoder })
+        Ok(Tongue { lang, regions, region, exceptions, compounds, nouns, encoder: plan(model, "encoder")?, decoder, seen: HashMap::new() })
     }
 
     // the engine's beam search: the encoder once, then the decoder once per sound, always 3 beams
@@ -287,7 +291,7 @@ impl Tongue {
             let (a, b) = (self.nbest(&a, false, region)?, self.nbest(&b, false, region)?);
             if let (Some(a), Some(b)) = (a.first(), b.first()) {
                 let s = a.1.ln() + b.1.ln();
-                if best.as_ref().map_or(true, |(bs, _)| s > *bs) {
+                if best.as_ref().is_none_or(|(bs, _)| s > *bs) {
                     best = Some((s, [a.0.as_slice(), &b.0].concat()));
                 }
             }
@@ -297,6 +301,18 @@ impl Tongue {
 
     // a typed word: whole when the dictionary has it with its hyphen or apostrophe, else piece by piece; repeats merged
     fn typed(&mut self, word: &str, region: usize, k: usize) -> Result<Vec<(Vec<u32>, f64)>, Error> {
+        let key = (word.to_string(), region, k);
+        if let Some(r) = self.seen.get(&key) {
+            return Ok(r.clone());
+        }
+        let r = self.typed_once(word, region, k)?;
+        if self.seen.len() < 20_000 {
+            self.seen.insert(key, r.clone());
+        }
+        Ok(r)
+    }
+
+    fn typed_once(&mut self, word: &str, region: usize, k: usize) -> Result<Vec<(Vec<u32>, f64)>, Error> {
         let ps = pieces(word);
         if ps.len() > 1 {
             if let Some(ids) = self.compounds.get(&clean_in(word, &self.lang)) {
@@ -321,16 +337,110 @@ impl Tongue {
     }
 }
 
+fn fr_liaison(w: &str) -> Option<&'static str> {
+    match w {
+        "les" | "des" | "ces" | "mes" | "tes" | "ses" | "nos" | "vos" | "leurs" | "aux" | "nous" | "vous" | "ils" | "elles" | "deux" | "trois" | "six" | "dix" | "très" | "plusieurs" | "quelques"
+        | "chez" | "dans" | "sans" | "sous" => Some("z"),
+        "un" | "aucun" | "mon" | "ton" | "son" | "on" | "en" | "rien" | "bien" => Some("n"),
+        "est" | "c'est" | "dont" | "quand" | "tout" | "petit" | "grand" => Some("t"),
+        _ => None,
+    }
+}
+
+// French numbers said otherwise before a vowel (V) or a consonant (C) of the next word, or last (P), and the pairs that change their first word: more readings for the commands
+const FR_FORMS: [(&str, &[(char, &str)]); 10] = [
+    ("six", &[('C', "si"), ('V', "siz"), ('P', "sis")]),
+    ("dix", &[('C', "di"), ('V', "diz"), ('P', "dis")]),
+    ("huit", &[('C', "ɥi"), ('P', "ɥit")]),
+    ("cinq", &[('C', "sɛ̃"), ('P', "sɛ̃k")]),
+    ("neuf", &[('V', "nœv"), ('P', "nœf")]),
+    ("deux", &[('V', "døz")]),
+    ("trois", &[('V', "tʁwaz")]),
+    ("vingt", &[('V', "vɛ̃t")]),
+    ("cent", &[('V', "sɑ̃t")]),
+    ("un", &[('V', "ɛ̃n")]),
+];
+const FR_NUMBERS: [&str; 24] = [
+    "et",
+    "un",
+    "une",
+    "deux",
+    "trois",
+    "quatre",
+    "cinq",
+    "six",
+    "sept",
+    "huit",
+    "neuf",
+    "dix",
+    "onze",
+    "douze",
+    "treize",
+    "quatorze",
+    "quinze",
+    "seize",
+    "vingt",
+    "trente",
+    "quarante",
+    "cinquante",
+    "soixante",
+    "cent",
+];
+const FR_UNITS: [&str; 11] = ["et", "un", "une", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf"];
+// no liaison before them although their first sound is a vowel
+const FR_H_ASPIRE: [&str; 26] = [
+    "huit",
+    "huitième",
+    "onze",
+    "onzième",
+    "oui",
+    "haut",
+    "hauteur",
+    "hors",
+    "hall",
+    "hamburger",
+    "handicap",
+    "hangar",
+    "hasard",
+    "hausse",
+    "héros",
+    "hibou",
+    "hockey",
+    "homard",
+    "honte",
+    "housse",
+    "hublot",
+    "hurler",
+    "hutte",
+    "hache",
+    "haine",
+    "hareng",
+];
+
+// the French forms of word i before what follows it, as sounds
+fn fr_forms(ws: &[String], first: &[Option<u32>], i: usize) -> Vec<Vec<u32>> {
+    let ids = |s: &str| to_ids(s, "fr").unwrap_or_default();
+    let w = ws[i].as_str();
+    let next = ws.get(i + 1).map(String::as_str);
+    let ctx = match (next, first.get(i + 1).copied().flatten()) {
+        (None, _) => 'P',
+        (Some(n), Some(p)) if vowel(p) && !FR_H_ASPIRE.contains(&n) => 'V',
+        _ => 'C',
+    };
+    let mut out = Vec::new();
+    if w == "dix" && matches!(next, Some("huit" | "neuf")) || w == "vingt" && next.is_some_and(|n| FR_UNITS.contains(&n)) {
+        out.push(ids(if w == "dix" { "diz" } else { "vɛ̃t" }));
+    } else if let Some((_, forms)) = FR_FORMS.iter().find(|(k, _)| *k == w) {
+        out.extend(forms.iter().filter(|(c, _)| *c == ctx).map(|(_, f)| ids(f)));
+    }
+    out
+}
+
 // the sounds that change across a word boundary, as the labels have them: French liaison, Spanish and Catalan softening and n before a labial, Catalan voiced s, Polish and Dutch voicing, Swedish r before a dental
 fn between(ws: &[String], toks: &mut [Vec<u32>], lang: &str) {
     let id = |s: &str| to_ids(s, "").and_then(|v| v.first().copied()).unwrap_or(0);
     let set = |ss: &[&str]| ss.iter().map(|s| id(s)).collect::<Vec<u32>>();
-    let liaison = |w: &str| match w {
-        "les" | "des" | "ces" | "mes" | "tes" | "ses" | "nos" | "vos" | "leurs" | "aux" | "nous" | "vous" | "ils" | "elles" | "deux" | "trois" | "six" | "dix" | "très" | "plusieurs" | "quelques" | "chez" | "dans" | "sans" | "sous" => Some("z"),
-        "un" | "aucun" | "mon" | "ton" | "son" | "on" | "en" | "rien" | "bien" => Some("n"),
-        "est" | "c'est" | "dont" | "quand" | "tout" | "petit" | "grand" => Some("t"),
-        _ => None,
-    };
+    let liaison = fr_liaison;
     let (s, z, n, m, t, d, r) = (id("s"), id("z"), id("n"), id("m"), id("t"), id("d"), id("r"));
     let ca_voicing = set(&["b", "d", "ɡ", "l", "m", "n", "v", "ʒ", "r", "j", "w"]);
     let labial = set(&["b", "p", "m", "f"]);
@@ -427,19 +537,48 @@ impl Lex {
 
     // a phrase: each word's readings (`keep` filters them), combined the `max` likeliest first, the sounds across words, repeats merged
     pub fn phonemize(&mut self, t: &str, lang: &str, max: usize, keep: impl Fn(&Pronunciation, usize) -> bool) -> Result<Vec<Pronunciation>, Error> {
+        self.read(t, lang, max, keep, false)
+    }
+
+    // a phrase as people say it, for the commands: also, in French, the numbers' forms before the next word and the liaisons before an h that is not aspirated, each as one more reading of its word
+    pub fn spoken_readings(&mut self, t: &str, lang: &str, max: usize) -> Result<Vec<Pronunciation>, Error> {
+        self.read(t, lang, max, |v: &Pronunciation, i| i == 0 || v.p >= crate::spot::VARIANT, true)
+    }
+
+    fn read(&mut self, t: &str, lang: &str, max: usize, keep: impl Fn(&Pronunciation, usize) -> bool, forms: bool) -> Result<Vec<Pronunciation>, Error> {
         let (tongue, region) = self.pick(lang)?;
         let spoken = text::spoken_with(t, lang, Some(&tongue.nouns));
-        let ws = typed_words(&spoken);
-        let mut out: Vec<(Vec<Vec<u32>>, f64)> = vec![(Vec::new(), 1.0)];
+        let mut ws = typed_words(&spoken);
+        let forms = forms && tongue.lang == "fr";
+        if forms {
+            ws = ws.into_iter().flat_map(|w| if w.contains('-') && w.split('-').all(|p| FR_NUMBERS.contains(&p)) { w.split('-').map(String::from).collect() } else { vec![w] }).collect();
+        }
+        let mut per: Vec<Vec<Pronunciation>> = Vec::new();
         for w in &ws {
-            let vs: Vec<Pronunciation> = tongue
-                .typed(w, region, BEAMS)?
-                .into_iter()
-                .map(|(ids, p)| Pronunciation { ipa: String::new(), ids, p })
-                .enumerate()
-                .filter(|(i, v)| keep(v, *i))
-                .map(|(_, v)| v)
-                .collect();
+            per.push(tongue.typed(w, region, BEAMS)?.into_iter().map(|(ids, p)| Pronunciation { ipa: String::new(), ids, p }).enumerate().filter(|(i, v)| keep(v, *i)).map(|(_, v)| v).collect());
+        }
+        if forms {
+            let first: Vec<Option<u32>> = per.iter().map(|vs| vs.first().and_then(|v| v.ids.first().copied())).collect();
+            for i in 0..ws.len() {
+                let Some(top) = per[i].first().cloned() else { continue };
+                let mut more = fr_forms(&ws, &first, i);
+                let lower = text::lower(&ws[i]);
+                if let (Some(l), Some(next), Some(Some(p))) = (fr_liaison(&lower), ws.get(i + 1), first.get(i + 1)) {
+                    if text::lower(next).starts_with('h') && vowel(*p) && !FR_H_ASPIRE.contains(&text::lower(next).as_str()) {
+                        let mut ids = top.ids.clone();
+                        ids.extend(to_ids(l, "fr").unwrap_or_default());
+                        more.push(ids);
+                    }
+                }
+                for ids in more {
+                    if !ids.is_empty() && !per[i].iter().any(|v| v.ids == ids) {
+                        per[i].push(Pronunciation { ipa: String::new(), ids, p: top.p });
+                    }
+                }
+            }
+        }
+        let mut out: Vec<(Vec<Vec<u32>>, f64)> = vec![(Vec::new(), 1.0)];
+        for vs in &per {
             let mut next: Vec<(Vec<Vec<u32>>, f64)> = out
                 .iter()
                 .flat_map(|(a, p)| {
@@ -494,7 +633,8 @@ mod tests {
             let lex = lexes.entry(lang.to_string()).or_insert_with(|| Lex::new(&Arc::new(Model::load(&std::fs::read(dir.join(format!("alkove-lex-{lang}.alk"))).unwrap()).unwrap())).unwrap());
             if kind == "W" {
                 words += 1;
-                let want: Vec<(Vec<u32>, f64)> = f.get(3).filter(|s| !s.is_empty()).map_or(Vec::new(), |s| s.split('|').map(|r| r.rsplit_once(':').map(|(i, p)| (ids(i), p.parse().unwrap())).unwrap()).collect());
+                let want: Vec<(Vec<u32>, f64)> =
+                    f.get(3).filter(|s| !s.is_empty()).map_or(Vec::new(), |s| s.split('|').map(|r| r.rsplit_once(':').map(|(i, p)| (ids(i), p.parse().unwrap())).unwrap()).collect());
                 let got = lex.word(what, lang).unwrap();
                 let same = got.len() == want.len() && got.iter().zip(&want).all(|(g, (i, p))| g.ids == *i && (g.p - p).abs() <= 1e-4 * p.max(1e-9) + 1e-12);
                 if !same {

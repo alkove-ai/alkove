@@ -13,7 +13,7 @@ fn main() {
     let mut models = SpotModels::new(&load("alkove-spot-1.alk"));
     models.add(&load(&format!("alkove-spot-1-{lang}.alk"))).unwrap();
     let wav = std::fs::read(&a[2]).unwrap();
-    let pcm: Vec<f32> = wav[44..].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect();
+    let pcm: Vec<f32> = wav[44..].as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes(*b) as f32 / 32768.0).collect();
     let one: Vec<f32> = [vec![0.0; 48000], pcm, vec![0.0; 48000]].concat();
     let audio: Vec<f32> = (0..20).flat_map(|_| one.iter().copied()).collect();
     let seconds = audio.len() as f64 / 16000.0;
@@ -28,6 +28,10 @@ fn main() {
             on += (f[0].1[0] != 0.0 || f[0].1[1] != -30.0) as usize;
         });
         let ms = t0.elapsed().as_secs_f64() * 1000.0 / seconds;
-        println!("top {}: {ms:.2} ms per second of audio, the top on {:.0} % of the frames ({seconds:.0} s of audio)", if gate { "cut by the speech head" } else { "always on" }, 100.0 * on as f64 / frames as f64);
+        println!(
+            "top {}: {ms:.2} ms per second of audio, the top on {:.0} % of the frames ({seconds:.0} s of audio)",
+            if gate { "cut by the speech head" } else { "always on" },
+            100.0 * on as f64 / frames as f64
+        );
     }
 }
