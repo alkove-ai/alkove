@@ -82,10 +82,10 @@ class Models internal constructor(private val loaded: Map<String, Model>, privat
         // Focus takes its user's voice through Timbre: loaded with it
         internal fun withTimbre(names: Collection<String>): List<String> = names.distinct().let { if ("focus" in it && "timbre" !in it) it + "timbre" else it }
 
-        /** `spot` as Spot's bottom and a top per language, `lex` as a Lex per language; other names as they are. */
+        /** `spot` as Spot's bottom and a top per language (the bottom alone without langs), `lex` as a Lex per language; other names as they are. */
         @JvmStatic
         fun expand(names: Collection<String>, langs: Collection<String>): List<String> {
-            for (n in names) require(n !in listOf("spot", "lex") || langs.isNotEmpty()) { "$n needs langs: the languages of the words, among ${Lex.langs.joinToString()}" }
+            require("lex" !in names || langs.isNotEmpty() || names.any { it.startsWith("lex-") }) { "lex needs langs: the languages of the words, among ${Lex.langs.joinToString()}" }
             checkLangs(langs.toList())
             return names.flatMap { n -> if (n == "spot" || n == "lex") (if (n == "spot") listOf("spot") else emptyList()) + langs.map { "$n-$it" } else listOf(n) }.distinct()
         }
@@ -230,8 +230,8 @@ class Models internal constructor(private val loaded: Map<String, Model>, privat
 
         /** The models from where [Alkove.configure] says, by default from the app's cache, filled from Hugging Face at this version's revision. Call it ahead on a settings screen, on Wi-Fi if you can. */
         @JvmStatic
-        suspend fun load(context: Context, names: Collection<String> = listOf("focus", "cue"), onProgress: ((Progress) -> Unit)? = null): Models =
-            withContext(Dispatchers.IO) { configured(context.applicationContext, withTimbre(names), onProgress) }
+        suspend fun load(context: Context, names: Collection<String> = listOf("focus", "cue"), langs: Collection<String> = emptyList(), onProgress: ((Progress) -> Unit)? = null): Models =
+            withContext(Dispatchers.IO) { configured(context.applicationContext, withTimbre(expand(names, langs)), onProgress) }
 
         // a model given, or the folder or the assets configured: nothing on the network
         private fun given(name: String): Boolean = Alkove.config.let { name in it.models || it.dir != null || it.assets != null }

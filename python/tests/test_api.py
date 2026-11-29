@@ -216,8 +216,9 @@ def test_without_models(tmp_path):
     langs = ("fr", "en", "es", "pt", "it", "ca", "ro", "de", "nl", "pl", "sv")
     assert set(alkove.MANIFEST["models"]) == {"focus", "cue", "spot", "timbre", *(f"spot-{l}" for l in langs), *(f"lex-{l}" for l in langs)}
     assert alkove.models.expand(["spot", "lex", "cue"], ["fr", "de"]) == ["spot", "spot-fr", "spot-de", "lex-fr", "lex-de", "cue"]
+    assert alkove.models.expand(["spot"]) == ["spot"]
     with pytest.raises(ValueError):
-        alkove.Models.load(["spot"], dir=tmp_path)
+        alkove.Models.load(["lex"], dir=tmp_path)
     with pytest.raises(alkove.AlkoveError):
         alkove.Models.load(["lex"], langs=["ja"], dir=tmp_path)
     with pytest.raises(alkove.AlkoveError) as e:

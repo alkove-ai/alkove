@@ -22,12 +22,12 @@ LANGS = tuple(n.split("-", 1)[1] for n in NAMES if n.startswith("lex-"))
 
 
 def expand(names: Iterable[str], langs: Iterable[str] = ()) -> List[str]:
-    """`spot` as Spot's bottom and a top per language, `lex` as a Lex per language; other names as they are."""
-    langs = list(langs)
+    """`spot` as Spot's bottom and a top per language (the bottom alone without langs), `lex` as a Lex per language; other names as they are."""
+    names, langs = list(names), list(langs)
     out: List[str] = []
     for n in names:
-        if n in ("spot", "lex") and not langs:
-            raise ValueError(f"{n} needs langs=: the languages of the words, among {', '.join(LANGS)}")
+        if n == "lex" and not langs and not any(m.startswith("lex-") for m in names):
+            raise ValueError(f"lex needs langs=: the languages of the words, among {', '.join(LANGS)}")
         for l in langs if n in ("spot", "lex") else ():
             if l not in LANGS:
                 raise AlkoveError("lang.unsupported", f"No {l}: {', '.join(LANGS)} only.")
