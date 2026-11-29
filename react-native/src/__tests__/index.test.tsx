@@ -17,6 +17,7 @@ jest.mock('../NativeAlkove', () => ({
     record: jest.fn(async () => ''),
     stats: jest.fn(async () => 'null'),
     compile: jest.fn(async (text: string, langs: string[]) => JSON.stringify({ word: { alkove: 'word', text, lang: langs }, warnings: [{ code: 'word.too-short', message: 'short' }] })),
+    commands: jest.fn(async (spec: string, langs: string[]) => JSON.stringify(langs.map((lang) => ({ alkove: 'commands', lang, commands: JSON.parse(spec).commands })))),
     start: jest.fn(async (id: number, kind: string, options: string) => {
       mockCalls.push(`start ${id} ${kind} ${options}`);
       if (mockGate) await mockGate;
@@ -345,4 +346,18 @@ test('a native rejection with a code gives an AlkoveError and status off', async
   await flush();
   expect(out.current.status).toBe('off');
   expect(out.current.error).toMatchObject({ name: 'AlkoveError', code: 'mic.denied' });
+});
+
+test('commands compile per language and a running input takes them', async () => {
+  const { Spot: S } = require('../index');
+  const spec = { commands: [{ id: 'timer', phrases: { fr: ['mets un minuteur de {number} minutes'], en: ['set a timer for {number} minutes'] } }] };
+  const compiled = await S.commands(spec, { langs: ['fr', 'en'] });
+  expect(compiled.map((c: { lang: string }) => c.lang)).toEqual(['fr', 'en']);
+  const m = mount(() => useWakeListener({ words: [], on: {} }));
+  await flush();
+  act(() => m.out.current.input.setCommands(compiled));
+  act(() => m.out.current.input.setCommands(null));
+  expect(mockCalls.filter((c) => c.includes('setCommands'))).toEqual([expect.stringMatching(/^call \d+ setCommands \[\{"alkove":"commands","lang":"fr"/), expect.stringMatching(/^call \d+ setCommands \[\]$/)]);
+  act(() => m.r.unmount());
+  await flush();
 });

@@ -6,6 +6,8 @@ export interface Spec extends TurboModule {
   // config: { url?, dir?, bundled? } as JSON, from Alkove.configure's modelBaseUrl
   configure(config: string): void;
   compile(text: string, langs: string[]): Promise<string>;
+  // spec: { commands, lists? } as JSON; out: the compiled commands per language as JSON
+  commands(spec: string, langs: string[]): Promise<string>;
   // usage: 'call' | 'agent' | 'wake'; the download's progress comes as onEvent { id, type: 'progress' }
   preload(id: number, usage: string, voiceprint: boolean, typedWords: boolean, langs: string[]): Promise<void>;
   cached(usage: string, voiceprint: boolean, typedWords: boolean, langs: string[]): Promise<boolean>;

@@ -34,6 +34,17 @@ import Alkove
     }
   }
 
+  @objc public func commands(_ spec: String, langs: [String], done: @escaping Done) {
+    Task {
+      do {
+        let compiled = try Lex(models: try await Alkove.models(langs.map { "lex-\($0)" })).commands(Self.value(try Self.parse(spec)), langs: langs)
+        done(try Self.json(compiled.map(Self.any)), nil, nil)
+      } catch {
+        Self.fail(error, done)
+      }
+    }
+  }
+
   @objc public func preload(_ id: Double, usage: String, voiceprint: Bool, typedWords: Bool, langs: [String], done: @escaping Done) {
     let sent = Sent()
     Task {
@@ -106,6 +117,7 @@ import Alkove
     case "release": input.release()
     case "farEndActive": input.farEndActive(v as? Bool ?? false)
     case "setVoiceprint": if let r = Self.recording(v) { input.setVoiceprint(r) } else { input.setVoiceprint(Self.voiceprint(v)) }
+    case "setCommands": input.setCommands((v as? [Any])?.map(Self.value))
     default: break
     }
   }
@@ -178,6 +190,19 @@ import Alkove
   // an Optional inside Any is no JSON value either: JSONSerialization raises on it as on NaN
   private static func orNull<T>(_ v: T?) -> Any { v.map { $0 as Any } ?? NSNull() }
 
+  // JSONSerialization's objects as the SDK's values
+  private static func value(_ a: Any) -> Value {
+    switch a {
+    case is NSNull: return .null
+    case let n as NSNumber where CFGetTypeID(n) == CFBooleanGetTypeID(): return .bool(n.boolValue)
+    case let n as NSNumber: return .num(n.doubleValue)
+    case let s as String: return .str(s)
+    case let xs as [Any]: return .arr(xs.map(value))
+    case let o as [String: Any]: return .obj(o.keys.sorted().map { ($0, value(o[$0]!)) })
+    default: return .null
+    }
+  }
+
   private static func any(_ v: Value) -> Any {
     switch v {
     case .null: return NSNull()
@@ -193,6 +218,10 @@ import Alkove
 
   private func forward(_ id: Double, _ e: Event) {
     switch e {
+    case let .command(c):
+      emit(id, "command", ["id": c.id, "phrase": c.phrase, "slots": Self.any(c.slots), "score": c.score, "gap": c.gap, "lang": c.lang, "start": c.start, "end": c.end])
+    case let .language(l):
+      emit(id, "language", ["lang": l.lang, "p": l.p, "start": l.start, "end": l.end])
     case let .wake(w):
       var o: [String: Any] = ["word": w.word, "score": w.score, "threshold": w.threshold, "context": w.context, "start": w.start, "end": w.end]
       o["audio"] = w.audio.map(Self.f32)

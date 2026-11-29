@@ -69,6 +69,20 @@ class AlkoveModule(context: ReactApplicationContext) : NativeAlkoveSpec(context)
     }
   }
 
+  override fun commands(spec: String, langs: ReadableArray, promise: Promise) {
+    scope.launch {
+      try {
+        val ls = strings(langs)
+        val l = lexes[ls] ?: Lex(Models.load(reactApplicationContext, ls.map { "lex-$it" })).also { lexes[ls] = it }
+        @Suppress("UNCHECKED_CAST")
+        val compiled = synchronized(l) { l.commands(kotlinOf(JSONObject(spec)) as Map<String, Any?>, ls) }
+        promise.resolve(plain(compiled).toString())
+      } catch (e: Throwable) {
+        reject(promise, e)
+      }
+    }
+  }
+
   override fun preload(id: Double, usage: String, voiceprint: Boolean, typedWords: Boolean, langs: ReadableArray, promise: Promise) {
     scope.launch {
       try {
@@ -134,6 +148,7 @@ class AlkoveModule(context: ReactApplicationContext) : NativeAlkoveSpec(context)
         "release" -> input.release()
         "farEndActive" -> input.farEndActive(v as Boolean)
         "setVoiceprint" -> if (v is JSONArray) input.setVoiceprint(floats(v)) else input.setVoiceprint(if (v is JSONObject) Voiceprint.fromJson(v.toString()) else null)
+        "setCommands" -> @Suppress("UNCHECKED_CAST") input.setCommands(kotlinOf(v) as List<Map<String, Any?>>?)
       }
     }
   }
@@ -209,6 +224,8 @@ class AlkoveModule(context: ReactApplicationContext) : NativeAlkoveSpec(context)
       is Event.StatusChange -> "status" to status(e.status)
       is Event.Diag -> "diag" to JSONObject(e.data).put("code", e.code).put("level", e.level)
       is Event.Mic -> "mic" to JSONObject().put("state", e.state.name.lowercase())
+      is Event.Command -> "command" to JSONObject().put("id", e.id).put("phrase", e.phrase).put("slots", plain(e.slots)).n("score", e.score).n("gap", e.gap).put("lang", e.lang).n("start", e.start).n("end", e.end)
+      is Event.Language -> "language" to JSONObject().put("lang", e.lang).n("p", e.p).n("start", e.start).n("end", e.end)
       else -> return
     }
     emit(id, type, if (v is String) JSONObject.quote(v) else v.toString())
@@ -249,6 +266,15 @@ class AlkoveModule(context: ReactApplicationContext) : NativeAlkoveSpec(context)
       if (l == null) o else o.put("level", JSONObject().n("voiceDb", l.voiceDb).n("noiseDb", l.noiseDb).n("refDb", l.refDb))
 
     private fun JSONObject.num(k: String, d: Double) = if (has(k) && !isNull(k)) getDouble(k) else d
+
+    // JSON as the SDK's values: maps, lists, doubles
+    private fun kotlinOf(v: Any?): Any? = when (v) {
+      null, JSONObject.NULL -> null
+      is JSONObject -> v.keys().asSequence().associateWith { kotlinOf(v.get(it)) }
+      is JSONArray -> (0 until v.length()).map { kotlinOf(v.get(it)) }
+      is Number -> v.toDouble()
+      else -> v
+    }
 
     // the core's values as JSON: org.json throws on NaN and infinities, null instead
     private fun plain(v: Any?): Any = when (v) {

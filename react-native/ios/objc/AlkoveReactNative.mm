@@ -29,6 +29,13 @@
   }];
 }
 
+- (void)commands:(NSString *)spec langs:(NSArray *)langs resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  [_bridge commands:spec langs:langs done:^(NSString *json, NSString *code, NSString *message) {
+    if (json) resolve(json); else reject(code, message, nil);
+  }];
+}
+
 - (void)preload:(double)id usage:(NSString *)usage voiceprint:(BOOL)voiceprint typedWords:(BOOL)typedWords langs:(NSArray *)langs resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
 {
   [_bridge preload:id usage:usage voiceprint:voiceprint typedWords:typedWords langs:langs done:^(NSString *json, NSString *code, NSString *message) {

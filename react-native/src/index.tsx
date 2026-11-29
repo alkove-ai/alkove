@@ -63,6 +63,36 @@ export interface InputEvents {
   status: Status;
   diag: Diag;
   mic: { state: 'muted' | 'unmuted' | 'lost' | 'reopened' | 'denied' };
+  command: CommandEvent;
+  language: LanguageEvent;
+}
+
+// an app's commands: { id, phrases }, phrases with {number} (1 to 99) and {list} slots, per language ({ fr: [...] }) when there are several
+export interface CommandSpec {
+  commands: readonly { id: string; phrases: readonly string[] | Partial<Record<Lang, readonly string[]>> }[];
+  lists?: Record<string, readonly string[] | Partial<Record<Lang, readonly string[]>>>;
+}
+
+// the compiled commands of one language, as Spot.commands gives them: kept as is, passed to input.setCommands
+export type CommandsJSON = Record<string, unknown>;
+
+export interface CommandEvent {
+  id: string;
+  phrase: string;
+  slots: Record<string, string | number>;
+  score: number;
+  // how far it led the best phrase of another command, per frame: 0.25 at least
+  gap: number;
+  lang: Lang;
+  start: number;
+  end: number;
+}
+
+export interface LanguageEvent {
+  lang: Lang;
+  p: number;
+  start: number;
+  end: number;
 }
 
 export class AlkoveError extends Error {
@@ -193,6 +223,15 @@ export const Spot = {
       throw errorOf(e);
     }
   },
+
+  // an app's commands compiled per language, for input.setCommands
+  async commands(spec: CommandSpec, opts: { langs: readonly Lang[] }): Promise<CommandsJSON[]> {
+    try {
+      return JSON.parse(await Native.commands(JSON.stringify(spec), [...opts.langs]));
+    } catch (e) {
+      throw errorOf(e);
+    }
+  },
 };
 
 export type Handlers = { [K in keyof InputEvents]?: (value: InputEvents[K]) => void };
@@ -233,6 +272,8 @@ export interface InputHandle {
   record(seconds: number): Promise<ArrayBuffer>;
   // since the models started, null before
   stats(): Promise<{ speechSeconds: number; seconds: number; noiseRemovedDb: number | null } | null>;
+  // commands compiled by Spot.commands: each utterance's 'command', and with two languages its 'language'; null for none
+  setCommands(commands: readonly CommandsJSON[] | null): void;
 }
 
 export interface InputState {
@@ -340,7 +381,7 @@ function useInput(kind: 'wake' | 'agent', options: object & HookOptions, live: r
         }
       };
       const stats = async () => JSON.parse(await Native.stats(id));
-      setInput({ listen: (on) => call('listen', on), hold: () => call('hold'), release: () => call('release'), farEndActive: (on) => call('farEndActive', on), recent, record, stats });
+      setInput({ listen: (on) => call('listen', on), hold: () => call('hold'), release: () => call('release'), farEndActive: (on) => call('farEndActive', on), recent, record, stats, setCommands: (c) => call('setCommands', c ?? []) });
       setStatus(r.status);
       setMode(r.mode);
     });
