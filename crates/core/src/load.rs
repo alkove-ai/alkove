@@ -98,6 +98,12 @@ impl Load {
         Some(mode)
     }
 
+    // a cut made before anything is heard: the next wait does not grow
+    fn spare(&mut self, mode: Mode) -> Option<Mode> {
+        self.retry_at = self.hop + self.backoff;
+        self.change(mode)
+    }
+
     fn cut(&mut self, mode: Mode) -> Option<Mode> {
         self.retry_at = self.hop + self.backoff;
         self.backoff = (self.backoff * 2).min(RETRY_MAX);
@@ -150,8 +156,12 @@ impl Load {
                 self.trial = Some(Trial { threads: m.threads, median, up: true });
                 return self.change(Mode { threads: (m.threads * 2).min(self.max_threads), ..m });
             }
+            // the front alone is over its share, so the separator cannot fit; cut before it runs, it is not heard
+            if no_split && told && m.separator && self.auto {
+                return self.spare(Mode { separator: false, ..m });
+            }
             self.strikes += 1;
-            if self.strikes < STRIKES {
+            if self.strikes < STRIKES && median <= HOP_MS {
                 return None;
             }
             self.strikes = 0;
@@ -159,7 +169,7 @@ impl Load {
                 return self.cut(Mode { separator: false, ..m });
             }
             if no_split && median > RAW * HOP_MS && self.cut_focus {
-                return self.cut(Mode { focus: false, ..m });
+                return self.cut(Mode { focus: false, separator: false, ..m });
             }
             return None;
         }
@@ -272,6 +282,41 @@ mod tests {
         assert!(changes.iter().any(|m| !m.focus));
         let back = run(&mut l, RETRY as usize, false, device(18.0, |_| 1.0));
         assert!(back.iter().any(|m| m.focus));
+    }
+
+    #[test]
+    fn a_front_alone_over_its_share_drops_the_separator_before_it_runs() {
+        // front 11 ms, no thread helps (Galaxy A06 under its learning): the separator is cut before the sample arrives
+        let mut l = Load::new(None, 2);
+        run(&mut l, 400, false, device(11.0, |_| 1.0));
+        assert_eq!(l.mode(), Mode { focus: true, separator: false, threads: 1 });
+    }
+
+    #[test]
+    fn a_window_over_the_whole_hop_acts_at_once() {
+        // separator 20 ms on one thread: cut at the first full window, not after three
+        let mut l = Load::new(None, 1);
+        let mut hops = 0;
+        let mut first = None;
+        let ms = device(6.0, |_| 1.0);
+        for _ in 0..400 {
+            hops += 1;
+            let m = l.mode();
+            let split = m.separator;
+            if l.hop(Some(ms(m, split)), split, Some(ms(m, split)), true).is_some() && first.is_none() {
+                first = Some(hops);
+            }
+        }
+        assert_eq!(first, Some(SKIP + WINDOW));
+    }
+
+    #[test]
+    fn the_raw_mic_takes_the_separator_with_it_and_focus_comes_back_alone() {
+        let mut l = Load::new(None, 1);
+        run(&mut l, 1000, false, device(18.0, |_| 1.0));
+        assert_eq!(l.mode(), Mode { focus: false, separator: false, threads: 1 });
+        let back = run(&mut l, RETRY as usize + 10, true, device(18.0, |_| 1.0));
+        assert_eq!(back[0], Mode { focus: true, separator: false, threads: 1 });
     }
 
     #[test]

@@ -91,7 +91,7 @@ A live input times each 16 ms step and adapts Focus to the device, in this order
 
 1. **More threads**, up to 4, natively (Android, iOS, Python); the browser runs one. A thread more is kept only when the step gets faster. The output is the same, bit for bit, on any number of threads.
 2. **Without the separator**, the part of Focus that reads its user's sample and keeps their voice while another voice talks over it. Focus still keeps the voice of the print and removes the noise; two voices at once are no longer split. The separator is left off from the start when the step without it shows it would not fit.
-3. **The raw microphone**, when Focus does not keep up even without the separator: the output, Cue and Spot hear the microphone as it is.
+3. **The raw microphone**, when Focus does not keep up even without the separator: the output, Cue and Spot hear the microphone as it is. Focus comes back from it without the separator, which then has its own try.
 
 Each cut is tried again, after 30 s, then twice as long each time, up to 5 minutes. The diag `focus.mode` gives what runs, `focus`, `separator` and `threads`, at each change. The same device can need more on one occasion than another: an app in the background, the screen off, runs on slower cores.
 
