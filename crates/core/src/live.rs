@@ -6,6 +6,7 @@ use crate::chain::{Chain, ChainEvent, ChainOptions};
 use crate::level::Chunker;
 use crate::pipeline::PrintThread;
 use crate::resample::Resampler;
+use crate::spot::{commands, Context, Listener, SpotModels};
 use crate::turn::{FarClock, Turns};
 use crate::value::Value;
 use crate::{Error, FOCUS, RATE};
@@ -25,6 +26,8 @@ pub struct Live {
     timbre: Option<Arc<Model>>,
     // without a print from the host, one learned from the stream, Timbre off the pushing thread
     auto: Option<PrintThread>,
+    // the language of each utterance on the cleaned stream, and Focus's lag in seconds
+    spot: Option<(Listener, f64)>,
 }
 
 impl Live {
@@ -42,7 +45,14 @@ impl Live {
             far: FarClock::default(),
             timbre: None,
             auto: None,
+            spot: None,
         })
+    }
+
+    // the language head on Focus's output when these models run it (two languages or more); nothing otherwise
+    pub fn attach_spot(&mut self, models: &SpotModels) -> Result<(), Error> {
+        self.spot = if models.hears_langs() { Some((Listener::new(models, Vec::new(), Context::Anywhere)?, self.chain.focus_lag() as f64 / RATE)) } else { None };
+        Ok(())
     }
 
     // Timbre for the far pass, the sample Focus takes from the stream, and the print it learns there when the host gave none
@@ -80,7 +90,7 @@ impl Live {
         self.far.set(on);
     }
 
-    // the turns' and interruptions' events since the last call
+    // the turns', interruptions' and languages' events since the last call
     pub fn take_turned(&mut self) -> Vec<Value> {
         std::mem::take(&mut self.turned)
     }
@@ -125,6 +135,12 @@ impl Live {
                 }
             }
         }
+        if let Some((l, shift)) = &mut self.spot {
+            l.push(&self.out16, |_| {});
+            for u in l.take_utterances() {
+                self.turned.extend(commands::utterance_events(&u, &[], *shift));
+            }
+        }
         self.up.push(&self.out16, out);
     }
 }
@@ -157,6 +173,36 @@ mod tests {
 
     fn kinds(v: &[Value]) -> Vec<&str> {
         v.iter().filter_map(|e| e.get("type").and_then(Value::str)).collect()
+    }
+
+    #[test]
+    fn the_language_head_alone_tells_each_utterances_language() {
+        let Some([f, c, _]) = models() else { return };
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/alkove/.cache/models");
+        let load = |n: &str| Arc::new(Model::load(&std::fs::read(root.join(n)).unwrap()).unwrap());
+        let mut spot = SpotModels::new(&c, &load("alkove-spot-1.alk"));
+        spot.set_lang(&load("alkove-spot-1-lang.alk")).unwrap();
+        spot.add_langs(&["fr".into(), "en".into()]).unwrap();
+        assert!(spot.only(&[]).unwrap().tops.is_empty());
+        let b = std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/alkove/test/fixtures/speech.wav")).unwrap();
+        let pcm: Vec<f32> = b[44..].as_chunks::<2>().0.iter().map(|s| i16::from_le_bytes(*s) as f32 / 32768.0).collect();
+        let audio = [pcm, vec![0.0; 2 * RATE as usize]].concat();
+        let mut listener = Listener::new(&spot, Vec::new(), Context::Anywhere).unwrap();
+        listener.push(&audio, |_| {});
+        let raw = listener.events();
+        let mut live = Live::new(&f, &c, RATE, ChainOptions::default()).unwrap();
+        live.attach_spot(&spot).unwrap();
+        let (mut out, mut events) = (Vec::new(), Vec::new());
+        live.push(&audio, &mut out, &mut events);
+        let focus = live.take_turned();
+        for e in [&raw, &focus] {
+            let langs: Vec<&str> = e.iter().filter(|v| v.get("type").and_then(Value::str) == Some("language")).filter_map(|v| v.get("lang").and_then(Value::str)).collect();
+            assert_eq!(langs, ["fr"], "{e:?}");
+        }
+        spot.lang = None;
+        live.attach_spot(&spot).unwrap();
+        live.push(&audio, &mut out, &mut events);
+        assert!(live.take_turned().is_empty(), "no head, no language");
     }
 
     #[test]

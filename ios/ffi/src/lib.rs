@@ -495,6 +495,12 @@ pub unsafe extern "C" fn alk_spot_lang(h: *mut AlkSpot, m: *const AlkModel, err:
     run(err, (), || native::spot_lang(at(h)?, model(m)))
 }
 
+// [langs]: languages the language head chooses among without a top
+#[no_mangle]
+pub unsafe extern "C" fn alk_spot_langs(h: *mut AlkSpot, args: *const u8, args_len: usize, err: *mut AlkError) {
+    run(err, (), || native::spot_langs(at(h)?, &value(args, args_len)?))
+}
+
 // { spec, langs } → [compiled commands per language]
 #[no_mangle]
 pub unsafe extern "C" fn alk_commands(lex: *mut AlkLex, args: *const u8, args_len: usize, err: *mut AlkError) -> AlkBytes {

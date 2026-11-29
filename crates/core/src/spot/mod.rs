@@ -199,7 +199,7 @@ pub struct SpotModels {
     pub tops: Vec<(String, Arc<Model>)>,
     // the language head on the bottom's frame and speech head: it runs when two languages or more are loaded, and chooses among them
     pub lang: Option<Arc<Model>>,
-    // every language loaded, the tops `only` keeps or not
+    // every language loaded, with a top or for the language head alone (`add_langs`); the tops `only` keeps or not
     pub loaded: Vec<String>,
 }
 
@@ -241,14 +241,37 @@ impl SpotModels {
         self.tops.iter().map(|(l, _)| l.clone()).collect()
     }
 
-    // the tops of these languages only (the first top when none is named): a top no word reads costs a run every 30 ms
+    // languages the language head chooses among with no top: an app that wants each utterance's language only
+    pub fn add_langs(&mut self, langs: &[String]) -> Result<(), Error> {
+        if let Some(l) = langs.iter().find(|l| !crate::lex::LANGS.contains(&l.as_str())) {
+            return Err(Error::Type(format!("Spot has no language {l}: one of {}", crate::lex::LANGS.join(", "))));
+        }
+        for l in langs {
+            if !self.loaded.contains(l) {
+                self.loaded.push(l.clone());
+            }
+        }
+        Ok(())
+    }
+
+    // whether the language head runs: it is loaded, with two languages or more
+    pub fn hears_langs(&self) -> bool {
+        self.lang.is_some() && self.loaded.len() > 1
+    }
+
+    // the tops of these languages only; none named, no top when the language head runs alone, else the first: a top no word reads costs a run every 30 ms
     pub fn only(&self, langs: &[String]) -> Result<SpotModels, Error> {
         let missing: Vec<&str> = langs.iter().filter(|l| !self.tops.iter().any(|(k, _)| k == *l)).map(String::as_str).collect();
-        if !missing.is_empty() || self.tops.is_empty() {
+        let alone = langs.is_empty() && self.hears_langs();
+        if !missing.is_empty() || (self.tops.is_empty() && !alone) {
             let what = if missing.is_empty() { "any language".to_string() } else { missing.join(", ") };
             return Err(Error::Alkove("models.missing", format!("Spot has no top for {what}: load it with the words' languages.")));
         }
-        let tops = if langs.is_empty() { self.tops[..1].to_vec() } else { self.tops.iter().filter(|(k, _)| langs.contains(k)).cloned().collect() };
+        let tops = match (langs.is_empty(), alone) {
+            (_, true) => Vec::new(),
+            (true, false) => self.tops[..1].to_vec(),
+            _ => self.tops.iter().filter(|(k, _)| langs.contains(k)).cloned().collect(),
+        };
         Ok(SpotModels { cue: self.cue.clone(), bottom: self.bottom.clone(), tops, lang: self.lang.clone(), loaded: self.loaded.clone() })
     }
 }
@@ -654,6 +677,11 @@ impl Listener {
         let mut need = langs_of(&words);
         need.extend(langs.iter().filter(|l| !need.contains(l)).cloned().collect::<Vec<_>>());
         Ok(Listener { spot: Spot::new(&models.only(&need)?)?, spotter: Spotter::new(words, context), commands: Vec::new() })
+    }
+
+    // whether the language head runs on this Spot
+    pub fn hears_langs(&self) -> bool {
+        self.spot.lang.is_some()
     }
 
     // whether this Spot runs the tops of these languages

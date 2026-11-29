@@ -556,6 +556,7 @@ impl Pipeline {
         if !opts.words.is_empty() {
             p.set_words(opts.words, opts.context)?;
         }
+        p.hear_langs()?;
         Ok(p)
     }
 
@@ -587,8 +588,21 @@ impl Pipeline {
     }
 
     // Spot's bottom and the tops loaded so far, once the input listens for words or enrolls one
-    pub fn set_spot(&mut self, models: &SpotModels) {
+    pub fn set_spot(&mut self, models: &SpotModels) -> Result<(), Error> {
         self.spot_model = Some(models.clone());
+        self.hear_langs()
+    }
+
+    // the language of each utterance, with no word nor command too: a listener without the head starts again with it
+    fn hear_langs(&mut self) -> Result<(), Error> {
+        if !self.spot_model.as_ref().is_some_and(SpotModels::hears_langs) || self.spot.as_ref().is_some_and(|(l, _, _)| l.hears_langs()) {
+            return Ok(());
+        }
+        let (words, names, context) = match &self.spot {
+            Some((l, n, _)) => (l.words(), n.clone(), l.context()),
+            None => (Vec::new(), Vec::new(), Context::Anywhere),
+        };
+        self.start_listener(words, names, context)
     }
 
     // words in a language the running Spot has no top for start it again, with that top

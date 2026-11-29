@@ -30,8 +30,8 @@ export interface Engine {
   listener(words: Value[], context: string): NativeListener
   enroller(word: Value, takes: number, chain: string): NativeEnroller
   lex(langs: readonly Lang[]): NativeLex
-  // Spot's bottom with these languages' tops
-  spot(langs: readonly Lang[]): NativeSpot
+  // Spot's bottom with these languages' tops, and languages its head chooses among without one
+  spot(langs: readonly Lang[], heard?: readonly Lang[]): NativeSpot
   // a typed word with Lex, phonemes between slashes without
   compile(text: string, lang: string[], chain?: string): { word: Value; warnings: Value[] }
   // an app's commands, one compiled value per language
@@ -115,9 +115,10 @@ export class WasmEngine implements Engine {
   }
 
   // one per engine, as Lex: the core runs only the tops the words use; the language head joins once two languages are loaded and its file was sent
-  spot(langs: readonly Lang[]): NativeSpot {
+  spot(langs: readonly Lang[], heard: readonly Lang[] = []): NativeSpot {
     const s = this.tops((this.spotter ??= new NativeSpot(this.alk, this.model('cue'), this.model('spot'))), langs)
-    if (!s.head && s.langs.length > 1) {
+    s.addLangs(heard)
+    if (!s.head && s.all.length > 1) {
       const head = this.sent('spot-lang')
       if (head) s.setLang(head)
     }
@@ -156,7 +157,8 @@ export class WasmEngine implements Engine {
   pipeline(options: { chain: unknown; words?: unknown[]; enroll?: unknown; [k: string]: unknown }): NativePipeline {
     const chain = !!options.chain
     const words = [...(options.words ?? []), ...(options.enroll ? [(options.enroll as { word: unknown }).word] : [])]
-    const spot = words.length ? this.spot(searchLangs(words)) : undefined
+    const heard = (options.langs ?? []) as Lang[]
+    const spot = words.length || heard.length ? this.spot(searchLangs(words), heard) : undefined
     const p = new NativePipeline(this.alk, { focus: chain ? this.model('focus') : undefined, cue: chain ? this.model('cue') : undefined, spot }, options as Value)
     if (chain) p.timbre(this.model('timbre'))
     return p

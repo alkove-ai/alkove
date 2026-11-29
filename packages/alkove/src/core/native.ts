@@ -186,6 +186,8 @@ export class NativeLex {
 export class NativeSpot {
   private ptr: number
   readonly langs: string[] = []
+  // the languages loaded, with a top or for the language head alone
+  readonly all: string[] = []
   head = false
 
   constructor(
@@ -205,7 +207,17 @@ export class NativeSpot {
   add(top: Model): string {
     const lang = receive<string>(this.alk, this.alk.x.alk_spot_add(live(this.ptr), top.ptr))
     if (!this.langs.includes(lang)) this.langs.push(lang)
+    if (!this.all.includes(lang)) this.all.push(lang)
     return lang
+  }
+
+  // languages the language head chooses among without a top
+  addLangs(langs: readonly string[]): void {
+    const more = langs.filter((l) => !this.all.includes(l))
+    if (!more.length) return
+    send(this.alk, more)
+    receive(this.alk, this.alk.x.alk_spot_langs(live(this.ptr)))
+    this.all.push(...more)
   }
 
   // the language head on the bottom: it runs once two languages or more are loaded
@@ -469,7 +481,7 @@ export class NativePipeline {
   }
 
   spot(s: NativeSpot): void {
-    this.alk.x.alk_pipeline_spot(live(this.ptr), s.handle)
+    receive(this.alk, this.alk.x.alk_pipeline_spot(live(this.ptr), s.handle))
   }
 
   // Timbre for the chain (the far pass, the sample Focus takes from the stream), before the first hop

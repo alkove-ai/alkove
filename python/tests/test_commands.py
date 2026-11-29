@@ -47,3 +47,17 @@ def test_an_utterance_gives_its_language_and_its_command(models, lex):
     assert events[1]["id"] == "amend" and events[1]["lang"] == "fr" and events[1]["slots"] == {}
     assert 0 <= events[1]["start"] < events[1]["end"] <= len(wav("speech.wav")) / 16000 + 2
     assert listener.events() == []
+
+
+def test_the_language_head_alone_gives_each_utterances_language():
+    assert alkove.models.expand(["focus", "spot-lang"], ["fr", "en"]) == ["focus", "cue", "spot", "spot-lang"]
+    models = load(["focus", "spot-lang"], ["fr", "en"])
+    audio = np.concatenate([wav("speech.wav"), np.zeros(32000, np.float32)])
+    listener = alkove.Listener(models)
+    listener.push(audio)
+    live = alkove.Live(models, 16000)
+    _, events = live.push(audio)
+    for got in (listener.events(), [e for e in events if e.get("type") == "language"]):
+        assert [(e["type"], e["lang"]) for e in got] == [("language", "fr")]
+    one = load(["focus", "spot-lang"], ["fr"])
+    assert [e for e in alkove.Live(one, 16000).push(audio)[1] if e.get("type") == "language"] == []

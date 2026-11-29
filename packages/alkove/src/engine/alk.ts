@@ -41,6 +41,7 @@ export interface AlkExports {
   alk_spot_free(s: number): void
   alk_spot_add(s: number, m: number): number
   alk_spot_lang(s: number, m: number): number
+  alk_spot_langs(s: number): number
   alk_commands(l: number): number
   alk_compile(l: number): number
   alk_processor(focus: number, cue: number, spot: number, timbre: number): number
@@ -76,7 +77,7 @@ export interface AlkExports {
   alk_pipeline_step(p: number, farQuietMs: number): number
   alk_pipeline_raw(p: number): void
   alk_pipeline_spent(p: number, ms: number): void
-  alk_pipeline_spot(p: number, s: number): void
+  alk_pipeline_spot(p: number, s: number): number
   alk_pipeline_timbre(p: number, m: number): number
   alk_pipeline_outs(p: number): number
   alk_pipeline_pending(p: number): number

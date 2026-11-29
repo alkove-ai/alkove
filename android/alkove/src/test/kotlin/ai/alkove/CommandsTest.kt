@@ -51,4 +51,13 @@ class CommandsTest {
             assertTrue(l.events().isEmpty())
         }
     }
+
+    @Test
+    fun theLanguageHeadAloneGivesEachUtterancesLanguage() {
+        assertEquals(listOf("cue", "spot", "spot-lang"), Models.expand(listOf("spot-lang"), listOf("fr", "en")))
+        Listener(Fixtures.load("spot-lang", langs = listOf("fr", "en")), emptyList()).use { l ->
+            l.push(wav("speech.wav") + FloatArray(32000))
+            assertEquals(listOf("language" to "fr"), l.events().map { it["type"] to it["lang"] })
+        }
+    }
 }

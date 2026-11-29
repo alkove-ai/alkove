@@ -162,6 +162,11 @@ impl SpotModels {
     fn set_lang(&self, head: &Model) -> PyResult<()> {
         self.inner.lock().expect("unpoisoned").set_lang(&head.inner).map_err(error)
     }
+
+    // languages the language head chooses among without a top
+    fn add_langs(&self, langs: Vec<String>) -> PyResult<()> {
+        self.inner.lock().expect("unpoisoned").add_langs(&langs).map_err(error)
+    }
 }
 
 fn speech(s: (f64, f64, f64, f64)) -> SpeechParams {
@@ -367,7 +372,7 @@ struct Live {
 #[pymethods]
 impl Live {
     #[new]
-    #[pyo3(signature = (focus, cue, rate, gate, normalize, strength, sleep, speech_params, print=None, levels=false, near=None, turn=None, interrupt=None, timbre=None, low_power=None))]
+    #[pyo3(signature = (focus, cue, rate, gate, normalize, strength, sleep, speech_params, print=None, levels=false, near=None, turn=None, interrupt=None, timbre=None, low_power=None, spot=None))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         focus: &Model,
@@ -385,6 +390,7 @@ impl Live {
         interrupt: Option<&Bound<'_, PyAny>>,
         timbre: Option<&Model>,
         low_power: Option<bool>,
+        spot: Option<&SpotModels>,
     ) -> PyResult<Self> {
         let opts = ChainOptions { gate, normalize, strength, print: print.map(floats).transpose()?, sample: None, speech: speech(speech_params), sleep, levels, near, low_power };
         let turns = turns(turn, interrupt, &opts.speech)?;
@@ -393,6 +399,9 @@ impl Live {
             inner.attach_timbre(&t.inner).map_err(error)?;
         }
         inner.set_turns(turns);
+        if let Some(s) = spot {
+            inner.attach_spot(&s.get()).map_err(error)?;
+        }
         Ok(Live { inner, events: Vec::new() })
     }
 

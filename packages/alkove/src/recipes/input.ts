@@ -6,7 +6,7 @@ import { Voiceprint, type VoiceprintJSON } from '../core/timbre'
 import { AlkoveError, type Diag } from '../errors'
 import { Emitter } from '../events'
 import { onDiag } from '../loader'
-import { FOCUS, type Lang, LEX, RATE, spotModels } from '../manifest'
+import { FOCUS, type Lang, LEX, type ModelName, RATE, spotModels } from '../manifest'
 import { printOf, voiceOf, type VoiceprintInput } from '../process'
 import { type OutputOptions, Packer } from '../realtime/packer'
 import type { RealtimeOptions } from '../realtime/worker'
@@ -67,6 +67,8 @@ export interface FocusOptions extends CommonOptions {
   lowPower?: boolean
   trace?: boolean
   keepRecent?: number
+  // the language of each utterance among these (a `language` event), with the words' and commands' languages: Spot's bottom and its language head, no top
+  langs?: readonly Lang[]
 }
 
 const RETRY_MS = 5000
@@ -134,6 +136,7 @@ export abstract class AlkoveInput extends Emitter<InputEvents> {
 
   constructor(protected opts: FocusOptions) {
     super()
+    for (const l of opts.langs ?? []) if (!LEX.langs.includes(l)) throw new TypeError(`langs: no ${l}, one of ${LEX.langs.join(', ')}`)
     this.running = new Promise((r) => (this.markRunning = r))
   }
 
@@ -201,9 +204,16 @@ export abstract class AlkoveInput extends Emitter<InputEvents> {
   private spotting(): boolean {
     return !!(this.spotWords?.words.length || this.spotCommands?.length)
   }
-  // `spot` as Spot's bottom and the words' tops
-  private realtimeModels() {
-    return this.models().flatMap((n) => (n === 'spot' ? spotModels(this.spotLangs()) : [n]))
+  // Spot's files for these tops, with the language head once the tops and `langs` make two languages
+  private spotFiles(tops: readonly Lang[]): ModelName[] {
+    const files = spotModels(tops)
+    return new Set([...tops, ...(this.opts.langs ?? [])]).size > 1 && !files.includes('spot-lang') ? [...files, 'spot-lang'] : files
+  }
+  // `spot` as Spot's bottom and the words' tops; `langs` brings Spot's bottom and the head without a top
+  private realtimeModels(): ModelName[] {
+    const files = this.models().flatMap((n) => (n === 'spot' ? this.spotFiles(this.spotLangs()) : [n]))
+    const extra = [...(this.spotting() || this.opts.langs?.length ? this.spotFiles(this.spotLangs()) : []), ...(this.models().includes('focus') ? (['timbre'] as const) : [])]
+    return [...new Set([...files, ...extra])]
   }
   protected get delay16(): number {
     return 0
@@ -411,7 +421,7 @@ export abstract class AlkoveInput extends Emitter<InputEvents> {
       await this.resolveVoice()
       this.learning = this.learns()
       const host = Host.get()
-      const rt = await host.models('realtime', [...this.realtimeModels(), ...(this.models().includes('focus') ? (['timbre'] as const) : []), ...(this.spotting() && !this.models().includes('spot') ? spotModels(this.spotLangs()) : [])])
+      const rt = await host.models('realtime', this.realtimeModels())
       let bgPort: MessagePort | undefined
       if (this.wantsBackground()) {
         const bg = await host.models('background', ['timbre'])
@@ -424,10 +434,10 @@ export abstract class AlkoveInput extends Emitter<InputEvents> {
       const out = this.appPort()
       const transfer: Transferable[] = [...(bgPort ? [bgPort] : []), ...(out ? [out] : [])]
       if (out) this.portGiven = true
-      await rt.request({ type: 'realtime', input: this.id, opts: this.realtimeOptions(), bg: bgPort, out }, transfer)
+      await rt.request({ type: 'realtime', input: this.id, opts: { ...this.realtimeOptions(), ...(this.opts.langs?.length && { langs: [...this.opts.langs] }) }, bg: bgPort, out }, transfer)
       if (!this.listening || this.holding) rt.post({ type: 'set', input: this.id, ...(!this.listening && { listen: false }), ...(this.holding && { hold: true }) })
       if (this.spotting()) {
-        await host.models('realtime', spotModels(this.spotLangs()))
+        await host.models('realtime', this.spotFiles(this.spotLangs()))
         rt.post({ type: 'set', input: this.id, ...(this.spotWords?.words.length ? this.spotWords : {}), ...(this.spotCommands?.length ? { commands: this.spotCommands } : {}) })
       }
       this.markRunning()
@@ -860,7 +870,7 @@ export abstract class AlkoveInput extends Emitter<InputEvents> {
     this.spotWords = { words, context }
     if (!this.rt) return
     void Host.get()
-      .models('realtime', spotModels(searchLangs(words)))
+      .models('realtime', this.spotFiles(searchLangs(words)))
       .then((rt) => rt.post({ type: 'set', input: this.id, words, context }))
   }
 
@@ -871,7 +881,7 @@ export abstract class AlkoveInput extends Emitter<InputEvents> {
     if (!this.rt) return
     const list = this.spotCommands ?? []
     void Host.get()
-      .models('realtime', spotModels(this.spotLangs()))
+      .models('realtime', this.spotFiles(this.spotLangs()))
       .then((rt) => rt.post({ type: 'set', input: this.id, commands: list }))
   }
 
@@ -1104,6 +1114,8 @@ export function createAgentInput(opts: AgentOptions = {}): Promise<AgentInput> {
 export interface WakeOptions extends CommonOptions {
   words: readonly (Word | WordJSON | string)[]
   context?: Context
+  // the language of each utterance among these and the words' (a `language` event)
+  langs?: readonly Lang[]
   // only this voice wakes: Timbre on the word + 0.5 s once Spot heard it (+0.5 s of latency)
   voiceprint?: VoiceprintInput
   trace?: boolean

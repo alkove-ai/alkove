@@ -47,6 +47,8 @@ export interface RealtimeOptions {
   output?: OutputOptions & { audio: boolean; utterance: boolean }
   turn?: boolean | Partial<TurnOptions>
   interrupt?: boolean | Partial<InterruptOptions>
+  // the languages the language head chooses among without a top
+  langs?: Lang[]
 }
 
 interface Realtime {
@@ -99,6 +101,7 @@ function realtime(id: number, opts: RealtimeOptions, bg: MessagePort | null, out
     enroll: enrolling(opts.enroll),
     turn: opts.turn ?? false,
     interrupt: opts.interrupt ?? false,
+    langs: opts.langs ?? [],
   })
   const r: Realtime = { id, port: null, closed: false, timer: setInterval(() => flush(r), EVENT_MS), opts, p, events: [], shift: 0, timing: { n: 0, sum: 0, max: 0, slow: 0 }, bg: null, out, recordId: null }
   if (bg) attach(r, bg)

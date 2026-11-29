@@ -592,12 +592,12 @@ class Live:
         print_ = _samples(voiceprint.embedding) if voiceprint is not None else None
         self.rate = rate
         """The stream's rate, in and out, in Hz."""
-        self._l = _alkove.Live(models.get("focus"), models.get("cue"), float(rate), gate, normalize, strength, sleep=True, speech_params=(speech or SpeechParams())._tuple(), print=print_, levels=True, near=_near(near), turn=_opt(turn), interrupt=_opt(interrupt), timbre=models.get("timbre"), low_power=low_power)
+        self._l = _alkove.Live(models.get("focus"), models.get("cue"), float(rate), gate, normalize, strength, sleep=True, speech_params=(speech or SpeechParams())._tuple(), print=print_, levels=True, near=_near(near), turn=_opt(turn), interrupt=_opt(interrupt), timbre=models.get("timbre"), low_power=low_power, spot=models.spot())
         if sample is not None:
             self._l.set_sample(_samples(sample))
 
     def push(self, pcm: Any) -> Tuple[np.ndarray, List[dict]]:
-        """Samples in (float32, or int16), the ones ready out, and the events (speech, idle, diag, then turns and interruptions), in seconds from the stream's start."""
+        """Samples in (float32, or int16), the ones ready out, and the events (speech, idle, diag, then turns, interruptions and, with `spot-lang` and two languages loaded, `language` per utterance), in seconds from the stream's start."""
         out, events, turned = self._l.push(_samples(pcm))
         for e in turned:
             if e.get("type") == "voiceprint":

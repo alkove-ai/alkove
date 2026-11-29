@@ -269,6 +269,12 @@ test('onlyMyVoice goes to the native side as it is', async () => {
   expect(JSON.parse(mockCalls[0]!.split(' agent ')[1]!)).toEqual({ onlyMyVoice: true, audio: false, utterances: false });
 });
 
+test('langs go to the native side as they are: the language of each utterance', async () => {
+  mount(() => useAgentInput({ langs: ['fr', 'en'] }));
+  await flush();
+  expect(JSON.parse(mockCalls[0]!.split(' agent ')[1]!)).toEqual({ langs: ['fr', 'en'], audio: false, utterances: false });
+});
+
 test('an event the input sends after the cleanup changes nothing: switched off while opening, it stays off', async () => {
   let open!: () => void;
   mockGate = new Promise((res) => (open = res));

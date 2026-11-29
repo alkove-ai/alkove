@@ -56,4 +56,11 @@ final class CommandsTests: XCTestCase {
         XCTAssertEqual(events[1]["id"]?.str, "amend")
         XCTAssertTrue(try l.events().isEmpty)
     }
+
+    func testTheLanguageHeadAloneGivesEachUtterancesLanguage() throws {
+        XCTAssertEqual(try Models.expand(["spot-lang"], langs: ["fr", "en"]), ["cue", "spot", "spot-lang"])
+        let l = try Listener(models: try Fixtures.load("spot-lang", langs: ["fr", "en"]), words: [])
+        _ = try l.push(Fixtures.wav("speech.wav") + [Float](repeating: 0, count: 32000))
+        XCTAssertEqual(try l.events().map { [$0["type"]?.str, $0["lang"]?.str] }, [["language", "fr"]])
+    }
 }

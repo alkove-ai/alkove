@@ -379,6 +379,12 @@ pub unsafe extern "system" fn Java_ai_alkove_Native_spotLang(env: *mut JNIEnv, _
     Env::new(env).run((), |_| native::spot_lang(at::<SpotModels>(h), model(m)))
 }
 
+// [langs]: languages the language head chooses among without a top
+#[no_mangle]
+pub unsafe extern "system" fn Java_ai_alkove_Native_spotLangs(env: *mut JNIEnv, _: jclass, h: jlong, langs: jbyteArray) {
+    Env::new(env).run((), |e| native::spot_langs(at::<SpotModels>(h), &value(e, langs)?))
+}
+
 // { spec, langs } → [compiled commands per language]
 #[no_mangle]
 pub unsafe extern "system" fn Java_ai_alkove_Native_commands(env: *mut JNIEnv, _: jclass, lex: jlong, args: jbyteArray) -> jbyteArray {

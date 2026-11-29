@@ -95,7 +95,7 @@ import Alkove
     switch kind {
     case "wake":
       let words = try (o["words"] as? [String] ?? []).map { try Self.word($0) }
-      return try await WakeListener.start(WakeOptions(words: words, context: o["context"] as? String ?? "pause", voiceprint: Self.voice(o["voiceprint"]), trace: o["trace"] as? Bool ?? false))
+      return try await WakeListener.start(WakeOptions(words: words, context: o["context"] as? String ?? "pause", voiceprint: Self.voice(o["voiceprint"]), trace: o["trace"] as? Bool ?? false, langs: o["langs"] as? [String] ?? []))
     case "agent":
       if o["utterances"] as? Bool ?? true { _ = lock.withLock { utterances.insert(Int(id)) } }
       var audio: (@Sendable (Data) -> Void)?
@@ -272,7 +272,8 @@ import Alkove
       near: o["near"] as? Bool ?? false,
       turn: turn ?? TurnParams(),
       wake: wake,
-      lowPower: o["lowPower"] as? Bool
+      lowPower: o["lowPower"] as? Bool,
+      langs: o["langs"] as? [String] ?? []
     )
   }
 

@@ -247,6 +247,8 @@ export interface WakeOptions {
   // only this voice wakes it: a print's JSON, or a few seconds of the user alone at 16 kHz
   voiceprint?: VoiceprintJSON | number[] | null;
   trace?: boolean;
+  // a `language` event per utterance among these and the words' languages
+  langs?: Lang[];
 }
 
 export interface AgentOptions {
@@ -260,6 +262,8 @@ export interface AgentOptions {
   onlyMyVoice?: boolean;
   keepRecent?: number;
   trace?: boolean;
+  // a `language` event per utterance among these, the wake words' and the commands' languages: Spot's bottom and its language head, no top
+  langs?: Lang[];
 }
 
 // what a running input takes from the app, as the web input's methods

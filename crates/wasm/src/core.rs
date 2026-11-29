@@ -278,6 +278,15 @@ pub unsafe extern "C" fn alk_spot_lang(s: *mut SpotModels, m: *const Model) -> i
     answer((*s).set_lang(&shared(m)).map(|()| Value::Null))
 }
 
+// Safety: `s` is live; in [langs]: languages the language head chooses among without a top
+#[no_mangle]
+pub unsafe extern "C" fn alk_spot_langs(s: *mut SpotModels) -> i32 {
+    answer((|| {
+        let langs: Vec<String> = input()?.arr().unwrap_or(&[]).iter().filter_map(|x| x.str().map(str::to_string)).collect();
+        (*s).add_langs(&langs).map(|()| Value::Null)
+    })())
+}
+
 // Safety: `l` is live; in { spec, langs }, out [compiled commands per language]
 #[no_mangle]
 pub unsafe extern "C" fn alk_commands(l: *mut Lex) -> i32 {
@@ -600,10 +609,10 @@ pub unsafe extern "C" fn alk_pipeline_spent(p: *mut PipelineHandle, ms: f64) {
     }
 }
 
-// Safety: `p` is live, `s` live Spot models: for the words and the enrollment set from now on
+// Safety: `p` is live, `s` live Spot models: for the words and the enrollment set from now on, and the language of each utterance when the head runs
 #[no_mangle]
-pub unsafe extern "C" fn alk_pipeline_spot(p: *mut PipelineHandle, s: *const SpotModels) {
-    (*p).p.set_spot(&*s);
+pub unsafe extern "C" fn alk_pipeline_spot(p: *mut PipelineHandle, s: *const SpotModels) -> i32 {
+    answer((*p).p.set_spot(&*s).map(|()| Value::Null))
 }
 
 // Safety: `p` is live, `m` a live Timbre model: the far pass and the sample Focus takes from the stream, before the first hop; -1 on error

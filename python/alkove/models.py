@@ -22,16 +22,16 @@ LANGS = tuple(n.split("-", 1)[1] for n in NAMES if n.startswith("lex-"))
 
 
 def expand(names: Iterable[str], langs: Iterable[str] = ()) -> List[str]:
-    """`spot` as Cue's file (Spot reads its speech plan), Spot's bottom and a top per language (no top without langs) and its language head for two languages or more, `lex` as a Lex per language; other names as they are."""
+    """`spot` as Cue's file (Spot reads its speech plan), Spot's bottom and a top per language (no top without langs) and its language head for two languages or more, `spot-lang` as Cue's file, Spot's bottom and the language head with no top, `lex` as a Lex per language; other names as they are."""
     names, langs = list(names), list(langs)
     out: List[str] = []
     for n in names:
         if n == "lex" and not langs and not any(m.startswith("lex-") for m in names):
             raise ValueError(f"lex needs langs=: the languages of the words, among {', '.join(LANGS)}")
-        for l in langs if n in ("spot", "lex") else ():
+        for l in langs if n in ("spot", "lex", "spot-lang") else ():
             if l not in LANGS:
                 raise AlkoveError("lang.unsupported", f"No {l}: {', '.join(LANGS)} only.")
-        got = (["cue", "spot"] if n == "spot" else []) + [f"{n}-{l}" for l in langs] if n in ("spot", "lex") else [n]
+        got = (["cue", "spot"] if n == "spot" else []) + [f"{n}-{l}" for l in langs] if n in ("spot", "lex") else ["cue", "spot", n] if n == "spot-lang" else [n]
         if n == "spot" and len(langs) > 1 and "spot-lang" in NAMES:  # the language head, once Spot hears two languages or more
             got.append("spot-lang")
         out += [g for g in got if g not in out]
@@ -110,7 +110,7 @@ def fetch(names: Iterable[str] = NAMES, *, cache: Optional[Union[str, os.PathLik
 class Models:
     """Models loaded once and shared by every `Processor` and `Chain`, in any thread."""
 
-    def __init__(self, models: Mapping[str, "_alkove.Model"]):
+    def __init__(self, models: Mapping[str, "_alkove.Model"], langs: Iterable[str] = ()):
         self._models = dict(models)
         self._spot = None
         if "spot" in self._models:
@@ -122,6 +122,8 @@ class Models:
                     self._spot.set_lang(m)
                 elif n.startswith("spot-"):
                     self._spot.add(m)
+            if "spot-lang" in self._models:  # the language head chooses among these too, with no top
+                self._spot.add_langs(list(langs))
 
     @classmethod
     def load(
@@ -134,7 +136,7 @@ class Models:
         cache: Optional[Union[str, os.PathLike]] = None,
         download: bool = True,
     ) -> "Models":
-        """`spot` and `lex` need `langs`, the languages of the words: Spot's top and Lex for each. `files` gives a path or the bytes of a model, `dir` a folder holding the .alk files, else they come from Hugging Face (`fetch`)."""
+        """`spot` and `lex` need `langs`, the languages of the words: Spot's top and Lex for each. `spot-lang` with two `langs` or more gives the language of each utterance (`language` events) on every `Live` and `Listener` of these models, with no top. `files` gives a path or the bytes of a model, `dir` a folder holding the .alk files, else they come from Hugging Face (`fetch`)."""
         files = dict(files or {})
         loaded = {}
         names = expand(names, langs)
@@ -148,7 +150,7 @@ class Models:
                 src = fetch([name], cache=cache, download=download)[name]
             data = bytes(src) if isinstance(src, (bytes, bytearray, memoryview)) else Path(src).read_bytes()
             loaded[name] = _alkove.Model(_checked(name, data))
-        return cls(loaded)
+        return cls(loaded, langs)
 
     def get(self, name: str) -> Optional["_alkove.Model"]:
         """The model of that name if it was loaded, else None: the handle the classes of this package take."""

@@ -46,6 +46,11 @@ pub fn spot_lang(s: &mut SpotModels, head: Option<Arc<Model>>) -> Result<(), Err
     s.set_lang(&needed(head, "spot-lang")?)
 }
 
+// languages the language head chooses among without a top: [langs]
+pub fn spot_langs(s: &mut SpotModels, langs: &Value) -> Result<(), Error> {
+    s.add_langs(&langs.arr().unwrap_or(&[]).iter().filter_map(|x| x.str().map(str::to_string)).collect::<Vec<_>>())
+}
+
 pub fn lex_add(l: &mut Lex, m: Option<Arc<Model>>) -> Result<(), Error> {
     l.add(&needed(m, "lex")?)
 }
@@ -403,8 +408,7 @@ pub fn pipeline_outs(p: &mut Pipeline) -> Value {
 }
 
 pub fn pipeline_spot(p: &mut Pipeline, spot: Option<&SpotModels>) -> Result<(), Error> {
-    p.set_spot(spot.ok_or(Error::Missing("spot"))?);
-    Ok(())
+    p.set_spot(spot.ok_or(Error::Missing("spot"))?)
 }
 
 // 0 time in seconds, 1 asleep, 2 gain in dB, 3 hops, 4 has a chain, 5 delay in samples

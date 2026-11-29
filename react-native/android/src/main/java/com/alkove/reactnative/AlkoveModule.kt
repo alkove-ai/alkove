@@ -116,7 +116,7 @@ class AlkoveModule(context: ReactApplicationContext) : NativeAlkoveSpec(context)
       try {
         val o = JSONObject(options)
         val input = when (kind) {
-          "wake" -> WakeListener.start(reactApplicationContext, WakeOptions(strings(o.getJSONArray("words")), o.optString("context", "pause"), voice(o), o.optBoolean("trace")))
+          "wake" -> WakeListener.start(reactApplicationContext, WakeOptions(strings(o.getJSONArray("words")), o.optString("context", "pause"), voice(o), o.optBoolean("trace"), langs = o.optJSONArray("langs")?.let(::strings).orEmpty()))
           "agent" -> AgentInput.start(reactApplicationContext, agentOptions(o), if (o.optBoolean("audio")) { chunk -> emit(id, "audio", JSONObject.quote(base64(chunk))) } else null)
           else -> throw IllegalArgumentException("no input $kind")
         }
@@ -304,6 +304,7 @@ class AlkoveModule(context: ReactApplicationContext) : NativeAlkoveSpec(context)
         wake = o.optJSONObject("wake")?.let { w -> WakeWords(strings(w.getJSONArray("words")), w.optJSONArray("lang")?.let(::strings) ?: listOfNotNull(w.optString("lang").ifEmpty { null }), w.optString("context", "pause")) },
         onlyMyVoice = o.optBoolean("onlyMyVoice"),
         lowPower = if (o.has("lowPower") && !o.isNull("lowPower")) o.getBoolean("lowPower") else null,
+        langs = o.optJSONArray("langs")?.let(::strings).orEmpty(),
       )
     }
 

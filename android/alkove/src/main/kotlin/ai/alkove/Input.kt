@@ -172,7 +172,13 @@ abstract class AlkoveInput internal constructor(context: Context, private val ec
 
     private fun commandLangs(): List<String> = spotCommands.mapNotNull { it["lang"] as? String }
 
-    private fun withSpot(names: List<String>): List<String> = names.flatMap { if (it == "spot") spotNames(spotLangs()) else listOf(it) }
+    // the languages the language head chooses among without a top: the options' `langs`
+    internal open fun heardLangs(): List<String> = emptyList()
+
+    // Spot's files for these tops, with the language head once the tops and `langs` make two languages
+    private fun spotFiles(tops: List<String>): List<String> = spotNames(tops).let { if ((tops + heardLangs()).distinct().size > 1 && "spot-lang" !in it) it + "spot-lang" else it }
+
+    private fun withSpot(names: List<String>): List<String> = names.flatMap { if (it == "spot") spotFiles(spotLangs()) else listOf(it) }.distinct()
 
     internal abstract fun pipelineOptions(): Map<String, Any?>
 
@@ -294,14 +300,14 @@ abstract class AlkoveInput internal constructor(context: Context, private val ec
         try {
             resolveVoice()
             if (spotWords == null) spotWords = startWords()
-            val m = Alkove.models(app, withSpot(models() + if (spotWords != null || spotCommands.isNotEmpty()) listOf("spot") else emptyList()))
+            val m = Alkove.models(app, withSpot(models() + if (spotWords != null || spotCommands.isNotEmpty() || heardLangs().isNotEmpty()) listOf("spot") else emptyList()))
             spotSets.add(m)
-            if ("spot" in m) spotModel = m.spotPtr()
+            if ("spot" in m) spotModel = m.spotPtr(heardLangs())
             startLearning()
             if (wantsBackground()) makeBackground()
             val version = settings
             val withPrint = print != null
-            val h = Native.pipelineNew(m.ptr("focus"), m.ptr("cue"), m.spotPtr(), m.ptr("timbre"), Values.encode(pipelineOptions()))
+            val h = Native.pipelineNew(m.ptr("focus"), m.ptr("cue"), m.spotPtr(heardLangs()), m.ptr("timbre"), Values.encode(pipelineOptions()))
             command({ Native.pipelineFree(h) }) {
                 if (closed) Native.pipelineFree(h)
                 else {
@@ -823,7 +829,7 @@ abstract class AlkoveInput internal constructor(context: Context, private val ec
     private fun loadSpot(langs: List<String>) {
         scope.launch {
             try {
-                spotModel = Alkove.models(app, spotNames(langs)).also { spotSets.add(it) }.spotPtr()
+                spotModel = Alkove.models(app, spotFiles(langs)).also { spotSets.add(it) }.spotPtr(heardLangs())
                 command(c = ::applyWords)
             } catch (e: Exception) {
                 diag("models.failed", "warn", mapOf("message" to "Spot not loaded: no words or commands.", "error" to (e.message ?: e.toString())))
@@ -897,9 +903,12 @@ data class AgentOptions @JvmOverloads constructor(
     val onlyMyVoice: Boolean = false,
     /** True: Focus without its separator; false: never cut; null: adapts to the device, more threads, then without the separator, then the raw mic (diag `focus.mode`). */
     val lowPower: Boolean? = null,
+    /** An [Event.Language] per utterance among these, the wake words' and the commands' languages: Spot's bottom and its language head on Focus's output, no top. */
+    val langs: List<String> = emptyList(),
 ) {
     init {
         checkVoice(voiceprint)
+        checkLangs(langs)
     }
 }
 
@@ -980,6 +989,8 @@ class AgentInput private constructor(context: Context, private val opts: AgentOp
         }
     }
 
+    override fun heardLangs() = opts.langs
+
     override fun pipelineOptions() = agentPipelineOptions(opts, print, outputValue(true), sample, learning)
 
     // Lex only for a typed word: loaded once for the process
@@ -1014,9 +1025,12 @@ data class WakeOptions @JvmOverloads constructor(
     val voiceprint: Any? = null,
     val trace: Boolean = false,
     val device: AudioDeviceInfo? = null,
+    /** An [Event.Language] per utterance among these and the words' languages. */
+    val langs: List<String> = emptyList(),
 ) {
     init {
         checkVoice(voiceprint)
+        checkLangs(langs)
     }
 }
 
@@ -1030,6 +1044,8 @@ class WakeListener private constructor(context: Context, private val opts: WakeO
     }
 
     override fun models() = listOf("spot")
+
+    override fun heardLangs() = opts.langs
 
     override fun spotLangs() = searchLangs(words.map { it.value })
 

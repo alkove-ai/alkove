@@ -189,7 +189,16 @@ public class AlkoveInput: @unchecked Sendable {
         return xs.filter { seen.insert($0).inserted }
     }
 
-    private func withSpot(_ names: [String]) -> [String] { names.flatMap { $0 == "spot" ? spotNames(spotLangs()) : [$0] } }
+    // the languages the language head chooses among without a top: the options' `langs`
+    func heardLangs() -> [String] { [] }
+
+    // Spot's files for these tops, with the language head once the tops and `langs` make two languages
+    private func spotFiles(_ tops: [String]) -> [String] {
+        let files = spotNames(tops)
+        return Set(tops + heardLangs()).count > 1 && !files.contains("spot-lang") ? files + ["spot-lang"] : files
+    }
+
+    private func withSpot(_ names: [String]) -> [String] { unique(names.flatMap { $0 == "spot" ? spotFiles(spotLangs()) : [$0] }) }
 
     init(source: AudioSource) {
         self.source = source
@@ -291,7 +300,7 @@ public class AlkoveInput: @unchecked Sendable {
                 voiced(try Timbre(models: try await Alkove.models(["timbre"])).embed(r), r)
                 lock { recording = nil }
             }
-            let wantSpot = lock { spotWords != nil || !spotCommands.isEmpty }
+            let wantSpot = lock { spotWords != nil || !spotCommands.isEmpty } || !heardLangs().isEmpty
             let m = try await Alkove.models(withSpot(models() + (wantSpot ? ["spot"] : [])))
             if m.contains("spot") { lock { spotSet = m } }
             await startLearning()
@@ -301,7 +310,7 @@ public class AlkoveInput: @unchecked Sendable {
             }
             let version = lock { settings }
             let opts = pipelineOptions()
-            let spot = try m.spotPtr()
+            let spot = try m.spotPtr(heard: heardLangs())
             let h = try m.pinned {
                 try Native.bytes(opts.encoded()) { p, n in try Native.call { alk_pipeline_new(m.ptr("focus"), m.ptr("cue"), spot, m.ptr("timbre"), p, n, $0) } }
             }
@@ -832,7 +841,7 @@ public class AlkoveInput: @unchecked Sendable {
         let (words, cmds) = lock { (spotWords, spotCommands) }
         guard words != nil || !cmds.isEmpty, let p = pipe, let s = lock({ spotSet }) else { return }
         do {
-            let spot = try s.spotPtr()
+            let spot = try s.spotPtr(heard: heardLangs())
             try Native.call { alk_pipeline_spot(p, spot, $0) }
             if let words { set(words) }
             set(.obj([("commands", .arr(cmds))]))
@@ -861,7 +870,7 @@ public class AlkoveInput: @unchecked Sendable {
         Task { [weak self] in
             guard let self else { return }
             do {
-                let m = try await Alkove.models(spotNames(langs))
+                let m = try await Alkove.models(self.spotFiles(langs))
                 self.lock { self.spotSet = m }
                 self.command { [self] in self.applyWords() }
             } catch {
@@ -915,8 +924,11 @@ public struct AgentOptions: Sendable {
     public var wake: WakeWords?
     /// True: Focus without its separator; false: never cut; nil: adapts to the device, more threads, then without the separator, then the raw mic (diag `focus.mode`).
     public var lowPower: Bool?
+    /// A `.language` per utterance among these, the wake words' and the commands' languages: Spot's bottom and its language head on Focus's output, no top.
+    public var langs: [String]
 
-    public init(voiceprint: VoiceprintSource? = nil, onlyMyVoice: Bool = false, output: Output = Output(), keepRecent: Double = 0, trace: Bool = false, near: Bool = false, turn: TurnParams = TurnParams(), wake: WakeWords? = nil, lowPower: Bool? = nil) {
+    public init(voiceprint: VoiceprintSource? = nil, onlyMyVoice: Bool = false, output: Output = Output(), keepRecent: Double = 0, trace: Bool = false, near: Bool = false, turn: TurnParams = TurnParams(), wake: WakeWords? = nil, lowPower: Bool? = nil, langs: [String] = []) {
+        self.langs = langs
         self.lowPower = lowPower
         self.voiceprint = voiceprint
         self.onlyMyVoice = onlyMyVoice
@@ -994,6 +1006,7 @@ public final class AgentInput: AlkoveInput, @unchecked Sendable {
     }
 
     override func models() -> [String] { ["focus", "cue"] }
+    override func heardLangs() -> [String] { opts.langs }
     override func wantsBackground() -> Bool { learning || opts.onlyMyVoice }
     // the print Timbre checks the phrases against; while it learns, the one being learned
     override func reference() -> Voiceprint? { opts.onlyMyVoice && !learning ? voiceprint : nil }
@@ -1034,6 +1047,7 @@ public final class AgentInput: AlkoveInput, @unchecked Sendable {
     // the wake words compiled already
     static func start(_ options: AgentOptions, source: AudioSource, onAudio: (@Sendable (Data) -> Void)?) throws -> AgentInput {
         try checkVoice(options.voiceprint)
+        try checkLangs(options.langs)
         let wake = try options.wake.map { try $0.words.map { try $0.word() } }
         if wake?.isEmpty == true { throw AlkoveError(.argument, "", "wake.words is empty") }
         let i = AgentInput(options: options, source: source, onAudio: onAudio)
@@ -1049,8 +1063,11 @@ public struct WakeOptions: Sendable {
     public var context = "pause"
     public var voiceprint: VoiceprintSource?
     public var trace = false
+    /// A `.language` per utterance among these and the words' languages.
+    public var langs: [String]
 
-    public init(words: [WordSource], context: String = "pause", voiceprint: VoiceprintSource? = nil, trace: Bool = false) {
+    public init(words: [WordSource], context: String = "pause", voiceprint: VoiceprintSource? = nil, trace: Bool = false, langs: [String] = []) {
+        self.langs = langs
         self.words = words
         self.context = context
         self.voiceprint = voiceprint
@@ -1068,6 +1085,7 @@ public final class WakeListener: AlkoveInput, @unchecked Sendable {
     init(options: WakeOptions, source: AudioSource) throws {
         if options.words.isEmpty { throw AlkoveError(.argument, "", "WakeListener: no word") }
         try checkVoice(options.voiceprint)
+        try checkLangs(options.langs)
         opts = options
         words = try options.words.map { try $0.word() }
         super.init(source: source)
@@ -1079,6 +1097,7 @@ public final class WakeListener: AlkoveInput, @unchecked Sendable {
     }
 
     override func models() -> [String] { ["spot"] }
+    override func heardLangs() -> [String] { opts.langs }
 
     override func spotLangs() -> [String] { searchLangs(words.map(\.value)) + commandLangs().filter { !searchLangs(words.map(\.value)).contains($0) } }
     override func spots() -> Bool { true }
