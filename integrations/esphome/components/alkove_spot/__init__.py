@@ -30,6 +30,7 @@ CONF_PAUSE = "pause"
 CONF_CONTEXT = "context"
 CONF_STEPS_PER_CALL = "steps_per_call"
 CONF_TASK_CORE = "task_core"
+CONF_TASK_STACK_IN_PSRAM = "task_stack_in_psram"
 CONF_TEST_AUDIO = "test_audio"
 CONF_LOG_SCORES = "log_scores"
 CONF_ON_WAKE_WORD_DETECTED = "on_wake_word_detected"
@@ -131,6 +132,8 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_STEPS_PER_CALL, default=8): cv.int_range(1, 8),
             # ESPHome's loop runs on core 1
             cv.Optional(CONF_TASK_CORE, default=0): cv.int_range(0, 1),
+            # 16 KB of internal RAM back for a device short of it (the Voice PE's speaker DMA)
+            cv.Optional(CONF_TASK_STACK_IN_PSRAM, default=False): cv.boolean,
             cv.Optional(CONF_TEST_AUDIO): cv.file_,
             # each second's best score above -3, to set the thresholds on this device
             cv.Optional(CONF_LOG_SCORES, default=False): cv.boolean,
@@ -235,6 +238,7 @@ async def to_code(config):
     cg.add(var.set_context(CONTEXTS[config[CONF_CONTEXT]]))
     cg.add(var.set_steps_per_call(config[CONF_STEPS_PER_CALL]))
     cg.add(var.set_task_core(config[CONF_TASK_CORE]))
+    cg.add(var.set_task_stack_in_psram(config[CONF_TASK_STACK_IN_PSRAM]))
     cg.add(var.set_self_test(CONF_TEST_AUDIO in config))
     cg.add(var.set_log_scores(config[CONF_LOG_SCORES]))
 

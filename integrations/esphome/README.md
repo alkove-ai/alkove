@@ -43,6 +43,7 @@ The library and the model of the words' language are downloaded once from the `e
 - `words`: a text and its language, compiled by Lex when ESPHome builds. Every word is in the same language: one language's Spot fits on the device, and words in two languages stop the build with an error. `thresholds: {pause, anywhere}` sets a word's own, else they are Spot's defaults for its language. A word can also be given compiled, as `alkove-esphome` prints it: `name`, `lang`, `phonemes` (Lex's phoneme ids, `p`, `french`) and `thresholds`.
 - `context`: `pause` (default, the word said after a pause: far fewer false alarms), `anywhere` or `both`.
 - `log_scores: true` logs each second's best score above -3, to set a word's thresholds on the device.
+- `task_stack_in_psram: true` puts the task's 16 KB stack in PSRAM: internal RAM back for a device short of it, such as a Voice PE whose speaker cannot get its DMA buffers next to Wi-Fi.
 - `alkove_spot.start`, `alkove_spot.stop` and the condition `alkove_spot.is_running`, as `micro_wake_word`'s.
 - `speech: {confidence, exit_confidence, start, stop}` with `on_speech_start` and `on_speech_end`: when someone starts and stops speaking, from Spot's speech head and the SDK's decision, with the SDK's defaults (0.7, 0.4, 200ms, 600ms). `stop: 2s` ends a command after two seconds of silence, with no server.
 

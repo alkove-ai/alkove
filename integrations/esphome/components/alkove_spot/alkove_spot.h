@@ -36,6 +36,7 @@ class AlkoveSpot : public Component {
   void set_context(int context) { this->context_ = context; }
   void set_steps_per_call(uint32_t steps) { this->steps_ = steps; }
   void set_task_core(int core) { this->core_ = core; }
+  void set_task_stack_in_psram(bool on) { this->stack_in_psram_ = on; }
   void set_self_test(bool on) { this->self_test_ = on; }
   void set_log_scores(bool on) { this->log_scores_ = on; }
 #ifdef USE_ALKOVE_SPOT_SPEECH
@@ -78,6 +79,7 @@ class AlkoveSpot : public Component {
   int context_{0};
   uint32_t steps_{8};
   int core_{0};
+  bool stack_in_psram_{false};
   bool self_test_{false};
   bool log_scores_{false};
   uint32_t heard_samples_{0};

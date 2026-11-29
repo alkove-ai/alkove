@@ -42,7 +42,17 @@ void AlkoveSpot::setup() {
   });
 #endif
   // the model loads in the task: on ESPHome's loop task stack, loading it overflowed (a crash in the next log line)
-  if (xTaskCreatePinnedToCore(AlkoveSpot::task_, "alkove_spot", STACK, this, 3, &this->task_handle_, this->core_) != pdPASS) {
+  bool created;
+  if (this->stack_in_psram_) {
+    auto *stack = static_cast<StackType_t *>(heap_caps_malloc(STACK, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    auto *tcb = static_cast<StaticTask_t *>(heap_caps_malloc(sizeof(StaticTask_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+    created = stack != nullptr && tcb != nullptr &&
+              (this->task_handle_ = xTaskCreateStaticPinnedToCore(AlkoveSpot::task_, "alkove_spot", STACK, this, 3, stack,
+                                                                  tcb, this->core_)) != nullptr;
+  } else {
+    created = xTaskCreatePinnedToCore(AlkoveSpot::task_, "alkove_spot", STACK, this, 3, &this->task_handle_, this->core_) == pdPASS;
+  }
+  if (!created) {
     ESP_LOGE(TAG, "No memory for the task");
     this->mark_failed();
     return;
