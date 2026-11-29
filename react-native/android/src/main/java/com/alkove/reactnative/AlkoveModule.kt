@@ -58,7 +58,7 @@ class AlkoveModule(context: ReactApplicationContext) : NativeAlkoveSpec(context)
   override fun compile(text: String, langs: ReadableArray, promise: Promise) {
     scope.launch {
       try {
-        val ls = (0 until langs.size()).map { i -> langs.getString(i)!! }
+        val ls = strings(langs)
         val l = lexes[ls] ?: Lex(Models.load(reactApplicationContext, ls.map { "lex-$it" })).also { lexes[ls] = it }
         val word = synchronized(l) { l.compile(text, ls) }
         val warnings = JSONArray(word.warnings.map { JSONObject(mapOf("code" to it.code, "message" to it.message)) })
@@ -69,11 +69,11 @@ class AlkoveModule(context: ReactApplicationContext) : NativeAlkoveSpec(context)
     }
   }
 
-  override fun preload(id: Double, usage: String, voiceprint: Boolean, typedWords: Boolean, promise: Promise) {
+  override fun preload(id: Double, usage: String, voiceprint: Boolean, typedWords: Boolean, langs: ReadableArray, promise: Promise) {
     scope.launch {
       try {
         var sent = -1L
-        Alkove.preload(reactApplicationContext, Usage.valueOf(usage.uppercase()), voiceprint, typedWords) { p ->
+        Alkove.preload(reactApplicationContext, Usage.valueOf(usage.uppercase()), voiceprint, typedWords, strings(langs)) { p ->
           // a hundred crossings at most
           if (sent < 0 || p.loaded >= p.total || p.loaded - sent >= p.total / 100) {
             sent = p.loaded
@@ -87,10 +87,10 @@ class AlkoveModule(context: ReactApplicationContext) : NativeAlkoveSpec(context)
     }
   }
 
-  override fun cached(usage: String, voiceprint: Boolean, typedWords: Boolean, promise: Promise) {
+  override fun cached(usage: String, voiceprint: Boolean, typedWords: Boolean, langs: ReadableArray, promise: Promise) {
     scope.launch {
       try {
-        promise.resolve(Alkove.cached(reactApplicationContext, Usage.valueOf(usage.uppercase()), voiceprint, typedWords))
+        promise.resolve(Alkove.cached(reactApplicationContext, Usage.valueOf(usage.uppercase()), voiceprint, typedWords, strings(langs)))
       } catch (e: Throwable) {
         reject(promise, e)
       }
@@ -223,6 +223,8 @@ class AlkoveModule(context: ReactApplicationContext) : NativeAlkoveSpec(context)
       putString("json", json)
     })
   }
+
+  private fun strings(a: ReadableArray): List<String> = (0 until a.size()).map { i -> a.getString(i)!! }
 
   private fun reject(promise: Promise, e: Throwable) {
     if (e is AlkoveException) promise.reject(e.code, e.message, e) else promise.reject("engine.failed", e.message ?: e.toString(), e)

@@ -7,8 +7,8 @@ export interface Spec extends TurboModule {
   configure(config: string): void;
   compile(text: string, langs: string[]): Promise<string>;
   // usage: 'call' | 'agent' | 'wake'; the download's progress comes as onEvent { id, type: 'progress' }
-  preload(id: number, usage: string, voiceprint: boolean, typedWords: boolean): Promise<void>;
-  cached(usage: string, voiceprint: boolean, typedWords: boolean): Promise<boolean>;
+  preload(id: number, usage: string, voiceprint: boolean, typedWords: boolean, langs: string[]): Promise<void>;
+  cached(usage: string, voiceprint: boolean, typedWords: boolean, langs: string[]): Promise<boolean>;
   // kind: 'wake' | 'agent'; options: their JSON
   start(id: number, kind: string, options: string): Promise<string>;
   call(id: number, method: string, arg: string): void;

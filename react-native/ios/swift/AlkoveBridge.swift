@@ -34,11 +34,11 @@ import Alkove
     }
   }
 
-  @objc public func preload(_ id: Double, usage: String, voiceprint: Bool, typedWords: Bool, done: @escaping Done) {
+  @objc public func preload(_ id: Double, usage: String, voiceprint: Bool, typedWords: Bool, langs: [String], done: @escaping Done) {
     let sent = Sent()
     Task {
       do {
-        try await Alkove.preload(try Self.usage(usage), voiceprint: voiceprint, typedWords: typedWords) { [weak self] p in
+        try await Alkove.preload(try Self.usage(usage), voiceprint: voiceprint, typedWords: typedWords, langs: langs) { [weak self] p in
           if sent.next(p) { self?.emit(id, "progress", ["loaded": p.loaded, "total": p.total]) }
         }
         done("null", nil, nil)
@@ -48,9 +48,9 @@ import Alkove
     }
   }
 
-  @objc public func cached(_ usage: String, voiceprint: Bool, typedWords: Bool) -> Bool {
+  @objc public func cached(_ usage: String, voiceprint: Bool, typedWords: Bool, langs: [String]) -> Bool {
     guard let u = try? Self.usage(usage) else { return false }
-    return Alkove.cached(u, voiceprint: voiceprint, typedWords: typedWords)
+    return Alkove.cached(u, voiceprint: voiceprint, typedWords: typedWords, langs: langs)
   }
 
   @objc public func start(_ id: Double, kind: String, options: String, done: @escaping Done) {

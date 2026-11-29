@@ -111,6 +111,8 @@ let config: Config = {};
 export interface UsageOptions {
   voiceprint?: boolean;
   typedWords?: boolean;
+  // the languages of the words: Spot's top and Lex for each
+  langs?: Lang[];
 }
 
 export interface Progress {
@@ -163,7 +165,7 @@ export const Alkove = {
     const onProgress = opts.onProgress;
     const off = onProgress ? listen(id, (e) => e.type === 'progress' && onProgress(JSON.parse(e.json))) : null;
     try {
-      await Native.preload(id, usageOf(usage), !!opts.voiceprint, !!opts.typedWords);
+      await Native.preload(id, usageOf(usage), !!opts.voiceprint, !!opts.typedWords, opts.langs ?? []);
     } catch (e) {
       throw errorOf(e);
     } finally {
@@ -174,7 +176,7 @@ export const Alkove = {
   // true when everything is already on the device: an input can start without network
   async cached(usage: Usage, opts: UsageOptions = {}): Promise<boolean> {
     try {
-      return await Native.cached(usageOf(usage), !!opts.voiceprint, !!opts.typedWords);
+      return await Native.cached(usageOf(usage), !!opts.voiceprint, !!opts.typedWords, opts.langs ?? []);
     } catch (e) {
       throw errorOf(e);
     }
