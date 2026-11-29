@@ -30,23 +30,24 @@ pub(crate) fn with<T>(n: usize, f: impl FnOnce() -> T) -> T {
 }
 
 pub fn max_threads() -> usize {
-    if cfg!(target_arch = "wasm32") {
+    if cfg!(any(target_arch = "wasm32", not(target_has_atomic = "64"))) {
         return 1;
     }
     std::thread::available_parallelism().map_or(1, |n| n.get()).min(4)
 }
 
-#[cfg(target_arch = "wasm32")]
+// no 64-bit atomics on the ESP32: one thread there, as on wasm
+#[cfg(any(target_arch = "wasm32", not(target_has_atomic = "64")))]
 pub fn run(_: usize, parts: usize, f: &(dyn Fn(usize) + Sync)) {
     for i in 0..parts {
         f(i);
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(not(any(target_arch = "wasm32", not(target_has_atomic = "64"))))]
 pub use native::run;
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(not(any(target_arch = "wasm32", not(target_has_atomic = "64"))))]
 mod native {
     use std::any::Any;
     use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
@@ -177,7 +178,7 @@ mod native {
     }
 }
 
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(all(test, not(any(target_arch = "wasm32", not(target_has_atomic = "64")))))]
 mod tests {
     use super::*;
 
