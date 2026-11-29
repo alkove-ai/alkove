@@ -148,7 +148,7 @@ vad = AlkoveVADAnalyzer()
 
 ### Home Assistant
 
-Typed wake words on an ESP32-S3, in place of `micro_wake_word` ([the ESPHome component](./integrations/esphome)):
+Typed wake words on an ESP32-S3, in place of `micro_wake_word`, in any of the 11 languages, one per device ([the ESPHome component](./integrations/esphome)):
 
 ```yaml
 alkove_spot:

@@ -75,7 +75,7 @@ Spot now starts from Cue's first layers, so a wake word loads `alkove-cue-1` bes
 All of it is off until you ask for it:
 
 - **Voice commands**, on every platform: give the phrases your app understands, with numbers and lists in them; each utterance tells which one was said. Nothing is trained. See [voice commands](/docs/guides/commands/).
-- **The language of each utterance**: with two languages or more loaded, a `language` event among the languages loaded.
+- **The language of each utterance**: a `language` event among the languages loaded, with `langs` or with words and commands in two languages or more. See [languages](/docs/guides/languages/).
 - **German, Dutch, Polish and Swedish** for wake words and commands, beside French, English, Spanish, Portuguese, Italian, Catalan and Romanian.
 
 ## What does not change

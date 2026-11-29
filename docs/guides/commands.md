@@ -66,9 +66,7 @@ A command is given when `gap` is 0.25 or more; nothing is given otherwise. For a
 
 ## Languages
 
-Load two languages or more and each utterance also gives a `language` event, `{ lang, p, start, end }`, with the language among the ones loaded. It comes from a small head on Spot's shared bottom (264 KB, `alkove-spot-1-lang.alk`), loaded with the second language: no other top runs for it. The commands of the language heard are decoded; when that language has none, the first language's are.
-
-The language only chooses among the languages loaded: load the ones your users speak.
+Load two languages or more and each utterance also gives a `language` event, `{ lang, p, start, end }`, among the languages loaded. The commands of the language heard are decoded; when that language has none, the first language's are. See [languages](/docs/guides/languages/) for the event on its own and how well it tells them apart.
 
 ## Other platforms
 
