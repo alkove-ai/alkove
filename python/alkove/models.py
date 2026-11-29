@@ -22,7 +22,7 @@ LANGS = tuple(n.split("-", 1)[1] for n in NAMES if n.startswith("lex-"))
 
 
 def expand(names: Iterable[str], langs: Iterable[str] = ()) -> List[str]:
-    """`spot` as Spot's bottom and a top per language (the bottom alone without langs), `lex` as a Lex per language; other names as they are."""
+    """`spot` as Spot's bottom and a top per language (the bottom alone without langs) and its language head for two languages or more, `lex` as a Lex per language; other names as they are."""
     names, langs = list(names), list(langs)
     out: List[str] = []
     for n in names:
@@ -32,6 +32,8 @@ def expand(names: Iterable[str], langs: Iterable[str] = ()) -> List[str]:
             if l not in LANGS:
                 raise AlkoveError("lang.unsupported", f"No {l}: {', '.join(LANGS)} only.")
         got = (["spot"] if n == "spot" else []) + [f"{n}-{l}" for l in langs] if n in ("spot", "lex") else [n]
+        if n == "spot" and len(langs) > 1 and "spot-lang" in NAMES:  # the language head, once Spot hears two languages or more
+            got.append("spot-lang")
         out += [g for g in got if g not in out]
     return out
 
@@ -114,7 +116,9 @@ class Models:
         if "spot" in self._models:
             self._spot = _alkove.SpotModels(self._models["spot"])
             for n, m in self._models.items():
-                if n.startswith("spot-"):
+                if n == "spot-lang":
+                    self._spot.set_lang(m)
+                elif n.startswith("spot-"):
                     self._spot.add(m)
 
     @classmethod

@@ -309,6 +309,28 @@ pub fn compile_spec(v: &Value, langs: &[String], lex: &mut Lex) -> Result<Vec<Co
     Ok(out)
 }
 
+// what an ended utterance gives the app: { type: 'language', lang, p, start, end } when the language head ran, { type: 'command', ... } when a command leads by GAP; times in seconds, `shift` taken from Spot's
+pub fn utterance_events(u: &super::Utterance, commands: &[Commands], shift: f64) -> Vec<Value> {
+    let mut out = Vec::new();
+    let (start, end) = (js::max(0.0, u.from as f64 * super::FRAME - shift), js::max(0.0, u.to as f64 * super::FRAME - shift));
+    let said = u.lang();
+    if let Some((l, p)) = said {
+        out.push(obj([("type", "language".into()), ("lang", l.into()), ("p", js::to_fixed(p, 3).into()), ("start", start.into()), ("end", end.into())]));
+    }
+    // the commands of the language heard, else of the first language that has some
+    let Some(c) = said.and_then(|(l, _)| commands.iter().find(|c| c.lang == l)).or_else(|| commands.first()) else { return out };
+    let Some((_, frames)) = u.frames.iter().find(|(l, _)| *l == c.lang) else { return out };
+    if let Some(h) = c.decode(frames, &u.speech).filter(|h| h.gap >= GAP) {
+        if let Value::Obj(mut f) = h.to_value(&c.lang) {
+            f.insert(0, ("type".into(), "command".into()));
+            f.push(("start".into(), start.into()));
+            f.push(("end".into(), end.into()));
+            out.push(Value::Obj(f));
+        }
+    }
+    out
+}
+
 impl Heard {
     pub fn to_value(&self, lang: &str) -> Value {
         let slots = self.slots.iter().map(|s| (s.name.clone(), s.number.map_or_else(|| s.value.as_str().into(), |n| (n as f64).into()))).collect::<Vec<(String, Value)>>();

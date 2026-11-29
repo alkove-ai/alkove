@@ -214,8 +214,9 @@ def test_streams_in_threads_give_what_they_give_alone(models):
 
 def test_without_models(tmp_path):
     langs = ("fr", "en", "es", "pt", "it", "ca", "ro", "de", "nl", "pl", "sv")
-    assert set(alkove.MANIFEST["models"]) == {"focus", "cue", "spot", "timbre", *(f"spot-{l}" for l in langs), *(f"lex-{l}" for l in langs)}
-    assert alkove.models.expand(["spot", "lex", "cue"], ["fr", "de"]) == ["spot", "spot-fr", "spot-de", "lex-fr", "lex-de", "cue"]
+    assert set(alkove.MANIFEST["models"]) == {"focus", "cue", "spot", "spot-lang", "timbre", *(f"spot-{l}" for l in langs), *(f"lex-{l}" for l in langs)}
+    assert alkove.models.expand(["spot", "lex", "cue"], ["fr", "de"]) == ["spot", "spot-fr", "spot-de", "spot-lang", "lex-fr", "lex-de", "cue"]
+    assert alkove.models.expand(["spot"], ["fr"]) == ["spot", "spot-fr"]
     assert alkove.models.expand(["spot"]) == ["spot"]
     with pytest.raises(ValueError):
         alkove.Models.load(["lex"], dir=tmp_path)

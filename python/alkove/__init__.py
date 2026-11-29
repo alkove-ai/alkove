@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import json
 import math
-from typing import Any, Iterable, List, Optional, Sequence, Tuple, Union
+from typing import Any, Iterable, List, Mapping, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
@@ -15,7 +15,7 @@ from . import models
 from .models import MANIFEST, Models, cache_dir, fetch
 
 __version__ = _alkove.VERSION
-__all__ = ["AlkoveError", "Chain", "Enroller", "Heard", "InterruptParams", "Lex", "Listener", "Live", "MANIFEST", "Models", "Part", "Processor", "RATE", "Resampler", "Speech", "SpeechParams", "SpeechTracker", "Timbre", "TurnParams", "Turns", "Voiceprint", "VoiceprintLearner", "Word", "cache_dir", "compile", "fetch", "process", "resample", "to_int16"]
+__all__ = ["AlkoveError", "Chain", "Enroller", "Heard", "InterruptParams", "Lex", "Listener", "Live", "MANIFEST", "Models", "Part", "Processor", "RATE", "Resampler", "Speech", "SpeechParams", "SpeechTracker", "Timbre", "TurnParams", "Turns", "Voiceprint", "VoiceprintLearner", "Word", "cache_dir", "commands", "compile", "fetch", "process", "resample", "to_int16"]
 
 RATE = 16000
 """The models' rate, and the rate of every output, in Hz."""
@@ -375,6 +375,15 @@ def compile(text: str, lang: Union[str, Sequence[str]] = (), *, lex: Optional[Le
     return Word(r["word"], r["warnings"])
 
 
+def commands(spec: Mapping[str, Any], lang: Union[str, Sequence[str]], *, lex: Lex) -> List[dict]:
+    """An app's commands compiled per language, for `Listener`: {"commands": [{"id", "phrases"}], "lists"?: {name: [...]}}; phrases hold {number} (1 to 99) and {list} slots, and come per language ({"fr": [...], "en": [...]}) when there are several."""
+    langs = [lang] if isinstance(lang, str) else list(lang)
+    for l in langs:
+        if l not in Lex.langs:
+            raise AlkoveError("lang.unsupported", f"No {l}: {', '.join(Lex.langs)} only.")
+    return _alkove.commands(lex._l, dict(spec), langs)
+
+
 @dataclass
 class Heard:
     """One of Spot's frames, every 30 ms: its step, the speech probability (None for the first), each word's score, the wakes."""
@@ -388,10 +397,10 @@ class Heard:
 class Listener:
     """Spot and the words it listens for, on 16 kHz audio of any block size: a wake word on a raw microphone."""
 
-    def __init__(self, models: Models, words: Iterable, context: str = "pause"):
+    def __init__(self, models: Models, words: Iterable = (), context: str = "pause", commands: Optional[List[dict]] = None):
         _needs(models, "spot")
         self._names: List[str] = []
-        self._l = _alkove.Listener(models.spot(), self._words(words, context))
+        self._l = _alkove.Listener(models.spot(), {**self._words(words, context), "commands": list(commands or [])})
 
     def _words(self, words: Iterable, context: str) -> dict:
         ws = [Word.of(w) for w in words]
@@ -402,9 +411,17 @@ class Listener:
         """Listen for other words from the next frame on, on the same clock."""
         self._l.set_words(self._words(words, context))
 
+    def set_commands(self, commands: Optional[List[dict]]) -> None:
+        """Commands compiled by `commands()`, decoded at the end of each utterance from the next frame on; None for none."""
+        self._l.set_commands({"commands": list(commands or [])})
+
     def push(self, pcm: Any) -> List[Heard]:
         """16 kHz audio, any length; one `Heard` per 30 ms frame it completes."""
         return [Heard(int(step), speech, list(zip(self._names, scores)), wakes) for step, speech, scores, wakes in self._l.push(_samples(pcm))]
+
+    def events(self) -> List[dict]:
+        """What the utterances that ended since the last call gave: {"type": "language", "lang", "p", ...} when two languages or more run, {"type": "command", "id", "phrase", "slots", ...}; times in seconds of audio pushed."""
+        return self._l.events()
 
 
 class Enroller:

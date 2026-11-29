@@ -8,7 +8,7 @@ use crate::math::log10;
 use crate::mine::{Mine, Told};
 use crate::resample::Resampler;
 use crate::spot::commands::{self, Commands};
-use crate::spot::{self, langs_of, Context, EnrollOptions, Enroller, Listener, Spot, SpotModels, Word, ENROLL};
+use crate::spot::{langs_of, Context, EnrollOptions, Enroller, Listener, Spot, SpotModels, Word, ENROLL};
 use crate::timbre::{dot, verify, Level, Timbre, Voiceprint, WINDOW};
 use crate::turn::{InterruptParams, TurnParams, Turns};
 use crate::value::{obj, Value};
@@ -814,24 +814,8 @@ impl Pipeline {
             }
         }
         for u in utterances {
-            let (start, end) = (js::max(0.0, u.from as f64 * spot::FRAME - shift), js::max(0.0, u.to as f64 * spot::FRAME - shift));
-            let said = u.lang();
-            if let Some((l, p)) = said {
-                self.outs.push(event(vec![("type", "language".into()), ("lang", l.into()), ("p", js::to_fixed(p, 3).into()), ("start", start.into()), ("end", end.into())]));
-            }
-            // the commands of the language heard, else of the first language that has some
-            let pick = said.and_then(|(l, _)| self.commands.iter().find(|c| c.lang == l)).or_else(|| self.commands.first());
-            let Some(c) = pick else { continue };
-            let Some((_, frames)) = u.frames.iter().find(|(l, _)| *l == c.lang) else { continue };
-            if let Some(h) = c.decode(frames, &u.speech).filter(|h| h.gap >= commands::GAP) {
-                let mut f = match h.to_value(&c.lang) {
-                    Value::Obj(f) => f,
-                    _ => unreachable!("an object"),
-                };
-                f.insert(0, ("type".into(), "command".into()));
-                f.push(("start".into(), start.into()));
-                f.push(("end".into(), end.into()));
-                self.outs.push(Out::Event(Value::Obj(f)));
+            for e in commands::utterance_events(&u, &self.commands, shift) {
+                self.outs.push(Out::Event(e));
             }
         }
     }

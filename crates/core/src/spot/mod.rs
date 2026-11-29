@@ -195,13 +195,15 @@ pub fn compile(text: &str, langs: &[String], chain: Option<&str>, lex: Option<&m
 pub struct SpotModels {
     pub bottom: Arc<Model>,
     pub tops: Vec<(String, Arc<Model>)>,
-    // the language head on the bottom's frame and speech head: it runs when two tops or more do
+    // the language head on the bottom's frame and speech head: it runs when two languages or more are loaded, and chooses among them
     pub lang: Option<Arc<Model>>,
+    // every language loaded, the tops `only` keeps or not
+    pub loaded: Vec<String>,
 }
 
 impl SpotModels {
     pub fn new(bottom: &Arc<Model>) -> SpotModels {
-        SpotModels { bottom: bottom.clone(), tops: Vec::new(), lang: None }
+        SpotModels { bottom: bottom.clone(), tops: Vec::new(), lang: None, loaded: Vec::new() }
     }
 
     pub fn set_lang(&mut self, head: &Arc<Model>) -> Result<(), Error> {
@@ -222,6 +224,9 @@ impl SpotModels {
             .to_string();
         self.tops.retain(|(l, _)| *l != lang);
         self.tops.push((lang.clone(), top.clone()));
+        if !self.loaded.contains(&lang) {
+            self.loaded.push(lang.clone());
+        }
         Ok(lang)
     }
 
@@ -237,7 +242,7 @@ impl SpotModels {
             return Err(Error::Alkove("models.missing", format!("Spot has no top for {what}: load it with the words' languages.")));
         }
         let tops = if langs.is_empty() { self.tops[..1].to_vec() } else { self.tops.iter().filter(|(k, _)| langs.contains(k)).cloned().collect() };
-        Ok(SpotModels { bottom: self.bottom.clone(), tops, lang: self.lang.clone() })
+        Ok(SpotModels { bottom: self.bottom.clone(), tops, lang: self.lang.clone(), loaded: self.loaded.clone() })
     }
 }
 
@@ -268,6 +273,8 @@ pub fn langs_of(words: &[Word]) -> Vec<String> {
 struct LangHead {
     session: Session,
     langs: Vec<String>,
+    // the loaded languages it chooses among
+    among: Vec<String>,
 }
 
 impl LangHead {
@@ -278,7 +285,7 @@ impl LangHead {
         if langs.is_empty() || sizes != (Some(HIDDEN), Some(1), Some(langs.len())) {
             return Err(Error::Model("the language head names its languages, one probability each, and reads the speech head"));
         }
-        Ok(LangHead { session, langs })
+        Ok(LangHead { session, langs, among: Vec::new() })
     }
 
     fn step(&mut self, h: &[f32], speech: f32) {
@@ -295,7 +302,7 @@ struct Kept {
     logp: Vec<Vec<f32>>,
 }
 
-// what Spot heard from 0.7 s before someone spoke to 0.5 s after: each top's frames with the speech head on the same frames, and the language head's probabilities over the tops' languages
+// what Spot heard from 0.7 s before someone spoke to 0.8 s after: each top's frames with the speech head on the same frames, and the language head's probabilities over the loaded languages
 #[derive(Debug, Clone, PartialEq)]
 pub struct Utterance {
     pub from: usize,
@@ -306,7 +313,7 @@ pub struct Utterance {
 }
 
 impl Utterance {
-    // the likeliest of the tops' languages, and its probability among them
+    // the likeliest of the loaded languages, and its probability among them
     pub fn lang(&self) -> Option<(&str, f64)> {
         let total: f64 = self.langs.iter().map(|(_, p)| p).sum();
         let (l, p) = self.langs.iter().fold(None::<&(String, f64)>, |a, x| if a.is_none_or(|b| x.1 > b.1) { Some(x) } else { a })?;
@@ -349,7 +356,7 @@ impl Spot {
         let mut blank = vec![-30.0; CLASSES];
         blank[0] = 0.0;
         let lang = match &models.lang {
-            Some(m) if models.tops.len() > 1 => Some(LangHead::new(m)?),
+            Some(m) if models.loaded.len() > 1 => Some(LangHead { among: models.loaded.clone(), ..LangHead::new(m)? }),
             _ => None,
         };
         Ok(Spot {
@@ -398,7 +405,7 @@ impl Spot {
             self.tops.iter().enumerate().map(|(i, (l, _))| (l.clone(), (from..last).map(|f| at(f + LAG_STEPS as usize).map_or_else(|| self.blank.clone(), |k| k.logp[i].clone())).collect())).collect();
         let langs = self.lang.as_ref().map_or_else(Vec::new, |h| {
             let p = h.session.output("lang").expect("checked");
-            self.tops.iter().filter_map(|(l, _)| h.langs.iter().position(|x| x == l).map(|i| (l.clone(), p[i] as f64))).collect()
+            h.among.iter().filter_map(|l| h.langs.iter().position(|x| x == l).map(|i| (l.clone(), p[i] as f64))).collect()
         });
         Utterance { from, to, frames, speech, langs }
     }
@@ -616,6 +623,7 @@ pub struct Heard {
 pub struct Listener {
     spot: Spot,
     pub spotter: Spotter,
+    commands: Vec<commands::Commands>,
 }
 
 impl Listener {
@@ -628,7 +636,7 @@ impl Listener {
     pub fn with_langs(models: &SpotModels, words: Vec<Word>, context: Context, langs: &[String]) -> Result<Listener, Error> {
         let mut need = langs_of(&words);
         need.extend(langs.iter().filter(|l| !need.contains(l)).cloned().collect::<Vec<_>>());
-        Ok(Listener { spot: Spot::new(&models.only(&need)?)?, spotter: Spotter::new(words, context) })
+        Ok(Listener { spot: Spot::new(&models.only(&need)?)?, spotter: Spotter::new(words, context), commands: Vec::new() })
     }
 
     // whether this Spot runs the tops of these languages
@@ -652,6 +660,22 @@ impl Listener {
 
     pub fn take_utterances(&mut self) -> Vec<Utterance> {
         self.spot.take_utterances()
+    }
+
+    // commands compiled per language, decoded at the end of each utterance; models.missing when this Spot runs no top for one of their languages
+    pub fn set_commands(&mut self, list: Vec<commands::Commands>) -> Result<(), Error> {
+        let langs: Vec<String> = list.iter().map(|c| c.lang.clone()).collect();
+        if !self.runs(&langs) {
+            return Err(Error::Alkove("models.missing", format!("This listener runs no Spot top for {}: start it again with the commands' languages.", langs.join(", "))));
+        }
+        self.spot.set_keep(!list.is_empty());
+        self.commands = list;
+        Ok(())
+    }
+
+    // the language and command events of the utterances that ended since the last call, on Spot's clock
+    pub fn events(&mut self) -> Vec<Value> {
+        self.spot.take_utterances().iter().flat_map(|u| commands::utterance_events(u, &self.commands, 0.0)).collect()
     }
 
     // whether these words are searched in tops this Spot runs, so the spotter can take them as they come

@@ -156,6 +156,11 @@ impl SpotModels {
     fn langs(&self) -> Vec<String> {
         self.get().langs()
     }
+
+    // the language head: it runs on the bottom when two tops or more do
+    fn set_lang(&self, head: &Model) -> PyResult<()> {
+        self.inner.lock().expect("unpoisoned").set_lang(&head.inner).map_err(error)
+    }
 }
 
 fn speech(s: (f64, f64, f64, f64)) -> SpeechParams {
@@ -597,6 +602,18 @@ fn compile<'py>(py: Python<'py>, lex: Option<PyRefMut<'_, Lex>>, text: &str, lan
     to_py(py, &alkove_core::value::obj([("word", w.to_value()), ("warnings", Value::Arr(w.warnings))]))
 }
 
+/// An app's commands { commands: [{ id, phrases }], lists? }, compiled for each language: [compiled commands].
+#[pyfunction]
+fn commands<'py>(py: Python<'py>, mut lex: PyRefMut<'_, Lex>, spec: &Bound<'_, PyAny>, langs: Vec<String>) -> PyResult<Bound<'py, PyAny>> {
+    let spec = from_py(spec)?;
+    let list = alkove_core::spot::commands::compile_spec(&spec, &langs, &mut lex.inner).map_err(error)?;
+    to_py(py, &Value::Arr(list.iter().map(|c| c.to_value()).collect()))
+}
+
+fn compiled(v: &Value) -> PyResult<Vec<alkove_core::spot::commands::Commands>> {
+    v.get("commands").and_then(Value::arr).unwrap_or(&[]).iter().map(alkove_core::spot::commands::Commands::from_value).collect::<Result<Vec<_>, _>>().map_err(error)
+}
+
 /// A word's JSON as this version reads it, or None when it was compiled for another Spot.
 #[pyfunction]
 fn word<'py>(py: Python<'py>, json: &Bound<'_, PyAny>) -> PyResult<Bound<'py, PyAny>> {
@@ -632,10 +649,27 @@ struct Listener {
 
 #[pymethods]
 impl Listener {
+    // options { words, context, commands? }: the commands' languages' tops run too
     #[new]
     fn new(spot: &SpotModels, options: &Bound<'_, PyDict>) -> PyResult<Self> {
         let (ws, context) = words(options)?;
-        Ok(Listener { inner: CoreListener::new(&spot.get(), ws, context).map_err(error)? })
+        let cmds = compiled(&from_py(options.as_any())?)?;
+        let langs: Vec<String> = cmds.iter().map(|c| c.lang.clone()).collect();
+        let mut inner = CoreListener::with_langs(&spot.get(), ws, context, &langs).map_err(error)?;
+        inner.set_commands(cmds).map_err(error)?;
+        Ok(Listener { inner })
+    }
+
+    // { commands: [compiled commands] }; models.missing when a language has no top in this listener
+    fn set_commands(&mut self, options: &Bound<'_, PyDict>) -> PyResult<()> {
+        let cmds = compiled(&from_py(options.as_any())?)?;
+        self.inner.set_commands(cmds).map_err(error)
+    }
+
+    // the language and command events of the utterances that ended since the last call
+    fn events<'py>(&mut self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        let evs = self.inner.events();
+        to_py(py, &Value::Arr(evs))
     }
 
     // models.missing when a word's language has no top in this listener
@@ -862,6 +896,7 @@ fn _alkove(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(voiceprint, m)?)?;
     m.add("LANGS", lex::LANGS.to_vec())?;
     m.add_function(wrap_pyfunction!(compile, m)?)?;
+    m.add_function(wrap_pyfunction!(commands, m)?)?;
     m.add_function(wrap_pyfunction!(word, m)?)?;
     m.add_function(wrap_pyfunction!(distance, m)?)?;
     m.add_function(wrap_pyfunction!(inventory, m)?)?;
