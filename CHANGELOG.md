@@ -4,6 +4,10 @@ The `alkove` npm package. Before 1.0, a minor version (0.2, 0.3) may break; a pa
 
 ## Unreleased
 
+Cue, Spot and Lex leave the preview, Spot and Lex in 11 languages. A minor version before 1.0, so it breaks: words compiled for the previous Spot must be compiled again, and a wake word now loads Cue; voiceprints stay. The [migration guide](https://alkove.ai/docs/guides/migration/) lists what to change.
+
+Every package moves to 0.6 (npm, Python, Android, Swift), with `livekit-plugins-alkove` and `pipecat-alkove` 2.1.0 and `wyoming-alkove` 0.3.0 on `alkove>=0.6.0,<0.7`, `alkove-esphome` 0.2.0 (alkove-spot-1 on the ESP32-S3 in 11 languages, one per device, with speech events and its task stack in PSRAM), and `@alkove/react-native` and `@alkove/react-native-livekit` 0.3.0 on the Swift package 0.6.0 and `ai.alkove:alkove` 0.6.0.
+
 - Cue, Spot and Lex leave the preview: `alkove-cue-1`, `alkove-spot-1` and `alkove-lex-1` are the models every SDK runs, Spot and Lex in 11 languages (French, English, Spanish, Portuguese, Italian, Catalan, Romanian, German, Dutch, Polish, Swedish).
 - Cue's file holds three plans: `speech` turns the audio into a frame, `vad` gives the speech probability from it, and `turn` the end of turn. The SDK runs all three; an app that runs the engine itself follows [the page](https://alkove.ai/docs/models/cue/#running-it-without-the-sdk).
 - Speech opens at 0.7 and may end under 0.4 by default (`confidence`, `exitConfidence`), where it was 0.5 / 0.1: the TV and other voices that leak through Focus open fewer phrases. For the end of turn, the user's phrase stays open until Cue falls under 0.1, and the pause restarts on any frame over 0.5, so a quiet syllable no longer ends the turn early. Interruptions keep the app's phrases.
