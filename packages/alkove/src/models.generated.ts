@@ -3,7 +3,7 @@ export const HF_ORG = 'alkove-ai'
 
 export const MODELS_JSON = {
   'focus': { name: 'alkove-focus-1', file: 'alkove-focus-1.alk', bytes: 2320032, sha256: '25028c1f9faf765ccab4076716b5e8a8e756cd7662babd2bc078951982df5ce4', revision: '69075e56ca39f9bc09bcf41c3f79288a2d753989' },
-  'cue': { name: 'alkove-cue-1', file: 'alkove-cue-1.alk', bytes: 1334468, sha256: 'e2b32076f5178b2454176166456ff775182d4b83ffd4350924fb33feff31cbcb' },
+  'cue': { name: 'alkove-cue-1', file: 'alkove-cue-1.alk', bytes: 1334468, sha256: 'b5b7b3e239203eac95bb4510ae7a9c057e79959926dfb64665f46eccc1e4d3de' },
   'spot': { name: 'alkove-spot-1', file: 'alkove-spot-1.alk', bytes: 553664, sha256: '946110dd1bd3ff9092d551c1f8d828dbe3e1f0cc9c1e00f63cfe7400ef6e66cd' },
   'spot-fr': { name: 'alkove-spot-1', file: 'alkove-spot-1-fr.alk', bytes: 339107, sha256: '4a203e4cc5499ff0f1dfa8741058a6313067faa919ea61b9455ee7b2d8be91b4' },
   'spot-en': { name: 'alkove-spot-1', file: 'alkove-spot-1-en.alk', bytes: 339107, sha256: '52bf84fbed6728cb2a604ad04fa00bc901c720774e6a9c7278bcf48e7e3225c7' },
