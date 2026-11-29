@@ -294,7 +294,7 @@ abstract class AlkoveInput internal constructor(context: Context, private val ec
         try {
             resolveVoice()
             if (spotWords == null) spotWords = startWords()
-            val m = Alkove.models(app, withSpot(models() + if (spotWords != null) listOf("spot") else emptyList()))
+            val m = Alkove.models(app, withSpot(models() + if (spotWords != null || spotCommands.isNotEmpty()) listOf("spot") else emptyList()))
             spotSets.add(m)
             if ("spot" in m) spotModel = m.spotPtr()
             startLearning()
