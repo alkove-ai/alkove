@@ -1,4 +1,4 @@
-group = "ai.alkove.alkove_flutter"
+group = "ai.alkove.flutter"
 version = "0.1.0"
 
 buildscript {
@@ -28,7 +28,7 @@ plugins {
 }
 
 android {
-    namespace = "ai.alkove.alkove_flutter"
+    namespace = "ai.alkove.flutter"
 
     compileSdk = 36
 

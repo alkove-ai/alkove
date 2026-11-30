@@ -1,1 +1,1 @@
-rootProject.name = "alkove_flutter"
+rootProject.name = "alkove"

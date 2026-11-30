@@ -1,0 +1,1 @@
+# the vendored SDK sources and XCFramework go out with the package (scripts/vendor.sh before pub publish)

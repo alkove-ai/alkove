@@ -1,9 +1,9 @@
-# alkove_flutter
+# alkove
 
 Alkove for Flutter, on the native SDKs: `ai.alkove:alkove` on Android, the `Alkove` Swift package on iOS. The surface of `@alkove/react-native` in Dart: `AgentInput` and `WakeListener` with their events as a `Stream`, `Spot.compile` and `Spot.commands`, `Alkove.configure`, `Alkove.preload` and `Alkove.cached`. Android and iOS, no Flutter web.
 
 ```dart
-import 'package:alkove_flutter/alkove_flutter.dart';
+import 'package:alkove/alkove.dart';
 
 final word = await Spot.compile('Hey Nova', lang: ['en']);
 final wake = await WakeListener.start(WakeOptions([word]));

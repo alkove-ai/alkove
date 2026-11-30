@@ -1,4 +1,4 @@
-name: alkove_flutter
+name: alkove
 description: "Alkove for Flutter: Focus, Cue, Spot, Timbre and Lex on the device, over the native Android and iOS SDKs."
 version: 0.1.0
 homepage: https://alkove.ai
@@ -35,10 +35,10 @@ flutter:
   plugin:
     platforms:
       android:
-        package: ai.alkove.alkove_flutter
-        pluginClass: AlkoveFlutterPlugin
+        package: ai.alkove.flutter
+        pluginClass: AlkovePlugin
       ios:
-        pluginClass: AlkoveFlutterPlugin
+        pluginClass: AlkovePlugin
 
   # To add assets to your plugin package, add an assets section, like this:
   # assets:

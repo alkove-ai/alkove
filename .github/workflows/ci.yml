@@ -120,7 +120,7 @@ jobs:
       - run: dart analyze --fatal-infos
       - run: flutter test
 
-  # the example's native code compiled against the plugin: ai.alkove:alkove from Maven on Android (arm64 only), the Alkove package beside it on iOS
+  # the example's native code compiled against the plugin: ai.alkove:alkove from Maven on Android (arm64 only), the Alkove SDK's sources compiled into it on iOS
   flutter-android:
     runs-on: ubuntu-latest
     steps:
@@ -144,6 +144,8 @@ jobs:
       - run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
       - uses: Swatinem/rust-cache@v2
       - run: ios/build.sh
+      # the SDK's Swift sources into the plugin's target, ios/build.sh's XCFramework for CocoaPods
+      - run: flutter/scripts/vendor.sh
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: 3.50.1

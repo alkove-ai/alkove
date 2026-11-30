@@ -1,12 +1,21 @@
 import 'dart:async';
 
-import 'package:alkove_flutter/alkove_flutter.dart';
+import 'package:alkove/alkove.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
 // the native inputs on the device's microphone, the models from Hugging Face: the microphone granted beforehand (scripts/integration.sh)
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  // the host grants the microphone once the app is installed: no input asks for it before, so no system dialog waits for a tap
+  setUpAll(() async {
+    const plugin = MethodChannel('ai.alkove/alkove');
+    for (var i = 0; i < 600 && await plugin.invokeMethod<bool>('micGranted') != true; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+  });
 
   Future<List<AlkoveEvent>> run(AlkoveInput input, bool Function(List<AlkoveEvent>) enough) async {
     final seen = <AlkoveEvent>[];

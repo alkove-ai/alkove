@@ -6,18 +6,18 @@ sidebar:
 ---
 
 ```sh
-flutter pub add alkove_flutter
+flutter pub add alkove
 ```
 
 or in `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  alkove_flutter: ^0.1.0
+  alkove: ^0.1.0
 ```
 
 ```dart
-import 'package:alkove_flutter/alkove_flutter.dart';
+import 'package:alkove/alkove.dart';
 
 final input = await AgentInput.start(const AgentOptions(utterances: true));
 input.events.listen((e) {

@@ -1,0 +1,3 @@
+# what pub publishes despite .gitignore: the SDK vendored by scripts/vendor.sh
+.dart_tool/
+build/

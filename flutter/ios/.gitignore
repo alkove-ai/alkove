@@ -1,3 +1,5 @@
+/vendor/
+/alkove/Sources/alkove/Alkove/
 .idea/
 .vagrant/
 .sconsign.dblite
@@ -36,4 +38,4 @@ Icon?
 /Flutter/Generated.xcconfig
 /Flutter/ephemeral/
 /Flutter/flutter_export_environment.sh
-/vendor/
+/alkove/AlkoveFFI.xcframework/

@@ -1,4 +1,4 @@
-package ai.alkove.alkove_flutter
+package ai.alkove.flutter
 
 import ai.alkove.AgentInput
 import ai.alkove.AgentOptions
@@ -49,7 +49,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 // the native inputs behind the Dart side, by the ids it gives them: the React Native module's protocol, JSON strings both ways
-class AlkoveFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, EventChannel.StreamHandler, ActivityAware, PluginRegistry.RequestPermissionsResultListener {
+class AlkovePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, EventChannel.StreamHandler, ActivityAware, PluginRegistry.RequestPermissionsResultListener {
     // nothing thrown in a coroutine may end the app
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, _ -> })
     private val main = Handler(Looper.getMainLooper())
@@ -108,6 +108,8 @@ class AlkoveFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Even
             when (call.method) {
                 "configure" -> configure(call.arg("config")).also { r.ok(null) }
                 "mic" -> mic(result)
+                // whether the microphone is granted, asking nothing: for tests that grant it from the host
+                "micGranted" -> result.success(context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
                 "compile" -> compile(call.arg("text"), call.arg("langs"), r)
                 "commands" -> commands(call.arg("spec"), call.arg("langs"), r)
                 "preload" -> preload(call.id(), call.arg("usage"), call.arg("voiceprint"), call.arg("typedWords"), call.arg("langs"), call.arg("wake"), r)

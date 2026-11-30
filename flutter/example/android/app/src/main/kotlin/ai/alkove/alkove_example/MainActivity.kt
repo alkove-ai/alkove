@@ -1,4 +1,4 @@
-package ai.alkove.alkove_flutter_example
+package ai.alkove.alkove_example
 
 import io.flutter.embedding.android.FlutterActivity
 

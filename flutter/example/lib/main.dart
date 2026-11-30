@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:alkove_flutter/alkove_flutter.dart';
+import 'package:alkove/alkove.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() => runApp(const MaterialApp(home: Demo()));

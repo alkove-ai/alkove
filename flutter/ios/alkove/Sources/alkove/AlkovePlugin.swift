@@ -2,14 +2,14 @@ import Flutter
 import UIKit
 
 // the method and event channels in front of AlkoveBridge, as React Native's module is
-public final class AlkoveFlutterPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
+public final class AlkovePlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
   private var sink: FlutterEventSink?
   private lazy var bridge = AlkoveBridge { [weak self] id, type, json in
     DispatchQueue.main.async { self?.sink?(["id": Int(id), "type": type, "json": json]) }
   }
 
   public static func register(with registrar: FlutterPluginRegistrar) {
-    let instance = AlkoveFlutterPlugin()
+    let instance = AlkovePlugin()
     registrar.addMethodCallDelegate(instance, channel: FlutterMethodChannel(name: "ai.alkove/alkove", binaryMessenger: registrar.messenger()))
     FlutterEventChannel(name: "ai.alkove/events", binaryMessenger: registrar.messenger()).setStreamHandler(instance)
   }
@@ -42,7 +42,7 @@ public final class AlkoveFlutterPlugin: NSObject, FlutterPlugin, FlutterStreamHa
       bridge.configure(str("config"))
       result(nil)
     // the system asks for the microphone when an input opens it
-    case "mic": result(true)
+    case "mic", "micGranted": result(true)
     case "compile": bridge.compile(str("text"), langs: strs("langs"), done: done)
     case "commands": bridge.commands(str("spec"), langs: strs("langs"), done: done)
     case "preload": bridge.preload(id, usage: str("usage"), voiceprint: flag("voiceprint"), typedWords: flag("typedWords"), langs: strs("langs"), wake: str("wake")) { _, code, message in
