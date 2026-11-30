@@ -84,6 +84,7 @@ for e in listener.events():
 - Android: `lex.commands(spec, langs)`, `input.setCommands(commands)`, `Event.Command` and `Event.Language`; `Listener(models, words, commands = ...)` and `listener.events()`.
 - iOS: `lex.commands(spec, langs:)` with a `Value` spec, `input.setCommands(_:)`, `.command(CommandEvent)` and `.language(LanguageEvent)`; `Listener(models:words:commands:)` and `listener.events()`.
 - React Native: `Spot.commands(spec, { langs })`, `input.setCommands(commands)`, `on.command` and `on.language`.
+- Flutter: `Spot.commands(spec, langs: [...])`, `input.setCommands(commands)`, the `Command` and `Language` events.
 
 ## Limits
 

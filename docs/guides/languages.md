@@ -26,13 +26,14 @@ The languages of an input's wake words and [commands](/docs/guides/commands/) co
 
 - **Web**: `langs` on `createAgentInput`, `createCallInput` and `createWakeListener`; `input.on('language', …)`.
 - **React Native**: `langs` on the agent input and the wake listener; `on.language`.
+- **Flutter**: `langs` in `AgentOptions` and `WakeOptions`; the `Language` event.
 - **Android**: `langs` in `AgentOptions` and `WakeOptions`; `Event.Language`. For a `Listener` on your own audio, `Models.load(context, listOf("cue", "spot-lang"), langs = listOf("fr", "en"))`.
 - **iOS**: `langs` in `AgentOptions` and `WakeOptions`; `.language(LanguageEvent)`. For a `Listener` on your own audio, `Models.load(["cue", "spot-lang"], langs: ["fr", "en"])`.
 - **Python**: `Models.load(["cue", "spot-lang"], langs=["fr", "en"])`; `Live` and `Listener` on those models give `language` events. `Processor` and `process()` do not.
 
 On an agent or a call input, the head hears the audio after Focus; on a wake listener, the microphone.
 
-`Alkove.preload('agent', { langs: ['fr', 'en'] })` and `Alkove.cached` count the head and Spot's bottom in, on the web, in React Native, on Android and on iOS, as they do for a call.
+`Alkove.preload('agent', { langs: ['fr', 'en'] })` and `Alkove.cached` count the head and Spot's bottom in, on the web, in React Native, in Flutter, on Android and on iOS, as they do for a call.
 
 ## How well
 
