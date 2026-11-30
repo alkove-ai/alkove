@@ -43,7 +43,7 @@ On iOS, say why the app uses the microphone:
 <string>Your voice, kept on this device.</string>
 ```
 
-The plugin brings a `Package.swift` for Swift Package Manager and a podspec for CocoaPods: nothing more to set.
+The plugin brings a `Package.swift` for Swift Package Manager and a podspec for CocoaPods: nothing more to set. The plugin embeds the iOS SDK itself: the app must not also depend on the `Alkove` Swift package, as Swift Package Manager refuses two packages that both bring `AlkoveFFI`.
 
 ## A voice agent
 

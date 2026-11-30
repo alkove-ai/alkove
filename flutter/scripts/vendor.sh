@@ -3,7 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 repo=..
-version=0.6.0
+# the release whose zip CocoaPods takes when ios/build.sh has not run: the one SwiftPM takes
+version=$(sed -n 's/^let version = "\(.*\)"/\1/p' ios/alkove/Package.swift)
 into=ios/alkove/Sources/alkove/Alkove
 rm -rf "$into" && mkdir -p "$into"
 cp "$repo"/ios/Sources/Alkove/*.swift "$into"/
