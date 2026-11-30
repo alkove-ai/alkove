@@ -4,7 +4,7 @@ import { PermissionsAndroid, Platform } from 'react-native';
 import Native, { type NativeEvent } from './NativeAlkove';
 import { same } from './same';
 
-export type Lang = 'fr' | 'en' | 'es' | 'pt' | 'it' | 'ca' | 'ro';
+export type Lang = 'fr' | 'en' | 'es' | 'pt' | 'it' | 'ca' | 'ro' | 'de' | 'nl' | 'pl' | 'sv';
 export type Mode = 'raw' | 'focus' | 'focus+print' | 'spot' | 'spot+print';
 export type Status = 'starting' | 'running' | 'interrupted' | 'disposed';
 export type Context = 'pause' | 'anywhere' | 'both';
