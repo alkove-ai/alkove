@@ -2,7 +2,7 @@ import { Spot, type Lang, type Word } from 'alkove'
 import { useWakeListener } from 'alkove/react'
 import { useState } from 'react'
 
-const LANGS: Lang[] = ['en', 'fr', 'es', 'it', 'pt', 'ca', 'ro']
+const LANGS: Lang[] = ['en', 'fr', 'es', 'it', 'pt', 'ca', 'ro', 'de', 'nl', 'pl', 'sv']
 
 export function App() {
   const [text, setText] = useState('Hey Nova')

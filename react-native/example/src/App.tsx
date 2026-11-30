@@ -5,7 +5,7 @@ import { Button, FlatList, SafeAreaView, StyleSheet, Text, TextInput, View } fro
 import { Agent } from './Agent';
 import { LiveKit } from './LiveKit';
 
-const LANGS: Lang[] = ['en', 'fr', 'es', 'it', 'pt', 'ca', 'ro'];
+const LANGS: Lang[] = ['en', 'fr', 'es', 'it', 'pt', 'ca', 'ro', 'de', 'nl', 'pl', 'sv'];
 
 export default function App() {
   const [screen, setScreen] = useState<'wake' | 'agent' | 'livekit'>('wake');

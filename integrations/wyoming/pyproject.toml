@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "wyoming-alkove"
 dynamic = ["version"]
-description = "Wyoming server for Alkove's Spot: typed wake words for Home Assistant, in 7 languages, with no training"
+description = "Wyoming server for Alkove's Spot: typed wake words for Home Assistant, in 11 languages, with no training"
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
