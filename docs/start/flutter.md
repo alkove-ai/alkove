@@ -2,11 +2,18 @@
 title: "Quick start: Flutter"
 description: "Alkove in a Flutter app on iOS and Android, on the native SDKs: AgentInput, WakeListener, Spot.compile, commands and languages, Alkove.configure, Alkove.preload."
 sidebar:
-  hidden: true
+  order: 8.6
 ---
 
 ```sh
 flutter pub add alkove_flutter
+```
+
+or in `pubspec.yaml`:
+
+```yaml
+dependencies:
+  alkove_flutter: ^0.1.0
 ```
 
 ```dart
