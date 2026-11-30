@@ -15,7 +15,7 @@ Alkove 0.6 brings Cue, Spot and Lex out of preview: `alkove-cue-1`, `alkove-spot
 | Python | `alkove>=0.6,<0.7` |
 | Android | `implementation("ai.alkove:alkove:0.6.0")`, and `ai.alkove:alkove-livekit:0.6.0` for LiveKit |
 | iOS and macOS | `.package(url: "https://github.com/alkove-ai/alkove.git", from: "0.6.0")`, and `alkove-livekit-swift` `from: "0.6.0"` for LiveKit |
-| React Native | `@alkove/react-native` and `@alkove/react-native-livekit` 0.3.1 |
+| React Native | `@alkove/react-native` 0.3.2 and `@alkove/react-native-livekit` 0.3.1 |
 | Flutter | `alkove` 0.1.1 (new: `flutter pub add alkove`) |
 | LiveKit Agents | `livekit-plugins-alkove` 2.1.0 |
 | Pipecat | `pipecat-alkove` 2.1.0 |

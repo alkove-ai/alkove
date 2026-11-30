@@ -1,6 +1,6 @@
 {
   "name": "@alkove/react-native-livekit",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Focus in LiveKit React Native's microphone path: keeps the user's voice, removes the other voices and the noise. On the device.",
   "main": "./lib/module/index.js",
   "types": "./lib/typescript/src/index.d.ts",
