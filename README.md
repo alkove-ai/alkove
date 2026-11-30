@@ -26,6 +26,7 @@
   <a href="https://alkove.ai/docs/start/android/">Android</a> ·
   <a href="https://alkove.ai/docs/start/ios/">iOS</a> ·
   <a href="https://alkove.ai/docs/start/react-native/">React Native</a> ·
+  <a href="https://alkove.ai/docs/start/flutter/">Flutter</a> ·
   <a href="./integrations/livekit">LiveKit Agents</a> ·
   <a href="./integrations/pipecat">Pipecat</a> ·
   <a href="./integrations/esphome">Home Assistant</a>
@@ -113,6 +114,19 @@ const { status } = useAgentInput({ enabled: talking, on: { utterance: ({ pcm }) 
 ```
 
 The hooks of `alkove/react` on the native SDKs, Expo plugin included. Wake words, a LiveKit room (`@alkove/react-native-livekit`): [the React Native quick start](https://alkove.ai/docs/start/react-native/).
+
+### On Flutter
+
+```sh
+flutter pub add alkove
+```
+
+```dart
+final input = await AgentInput.start(const AgentOptions(utterances: true));
+input.events.listen((e) => switch (e) { Utterance(:final pcm) => transcribe(pcm), _ => null });
+```
+
+`AgentInput`, `WakeListener` and `Spot.compile` on the native SDKs, Android and iOS: [the Flutter quick start](https://alkove.ai/docs/start/flutter/).
 
 ### LiveKit Agents
 
