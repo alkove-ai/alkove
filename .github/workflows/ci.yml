@@ -153,6 +153,12 @@ jobs:
       - run: flutter build ios --simulator --debug
         working-directory: flutter/example
 
+  licenses:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh scripts/check-licenses.sh
+
   wasm:
     runs-on: ubuntu-latest
     env:

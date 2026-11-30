@@ -1,6 +1,6 @@
 name: alkove
 description: "Alkove for Flutter: Focus, Cue, Spot, Timbre and Lex on the device, over the native Android and iOS SDKs."
-version: 0.1.0
+version: 0.1.1
 homepage: https://alkove.ai
 repository: https://github.com/alkove-ai/alkove/tree/main/flutter
 
