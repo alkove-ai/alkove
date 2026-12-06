@@ -2,7 +2,7 @@ import Alkove
 import Foundation
 import LiveKit
 
-/// Focus in LiveKit's microphone path: keeps the user's voice, the closest one or the voice of a print, removes the others and the noise. `AudioManager.shared.capturePostProcessingDelegate = try AlkoveFocus(models: models)`, with Focus and Cue loaded. Each 10 ms frame comes back about 37 ms behind; `onEvent` gets Cue's speech start and end on WebRTC's audio thread.
+/// Focus in LiveKit's microphone path: keeps the user's voice, from a print it learns or the one given, removes the others and the noise. `AudioManager.shared.capturePostProcessingDelegate = try AlkoveFocus(models: models)`, with Focus and Cue loaded. Each 10 ms frame comes back about 37 ms behind; `onEvent` gets Cue's speech start and end on WebRTC's audio thread.
 public final class AlkoveFocus: NSObject, AudioCustomProcessingDelegate, @unchecked Sendable {
     private let processor: CallProcessor
     private let onEvent: (@Sendable (Event) -> Void)?
@@ -65,7 +65,7 @@ public final class AlkoveFocus: NSObject, AudioCustomProcessingDelegate, @unchec
         if let cb = onEvent { events.forEach(cb) }
     }
 
-    /// Applied at the user's next silence; nil goes back to the closest voice; a recording of the user at 16 kHz gives the print and Focus's sample.
+    /// Applied at the user's next silence; nil learns the print from the call again; a recording of the user at 16 kHz gives the print and Focus's sample.
     public func setVoiceprint(_ p: VoiceprintSource?) throws { try processor.setVoiceprint(p) }
 
     /// How much of Focus goes out, 0 to 1, the rest being the raw microphone.

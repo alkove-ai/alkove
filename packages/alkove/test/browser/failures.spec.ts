@@ -202,7 +202,7 @@ test.describe('failures', () => {
     expect(r.mode).toEqual({ mode: 'raw', last: { mode: 'raw', reason: 'failed' } })
     expect(r.failed.error).toContain('sha256')
     expect(r.error).toMatchObject({ name: 'AlkoveError', code: 'models.hash' })
-    expect(r.error.message).toMatch(new RegExp(`alkove-cue-1-preview: sha256 [0-9a-f]{64}, expected ${MODELS.cue.sha256}`))
+    expect(r.error.message).toMatch(new RegExp(`${MODELS.cue.name}: sha256 [0-9a-f]{64}, expected ${MODELS.cue.sha256}`))
     expect(r.cached).toBe(false)
   })
 

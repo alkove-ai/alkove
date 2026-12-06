@@ -28,13 +28,13 @@ Stereo is mixed down to mono.
 
 ```ts
 const r = await Alkove.process(file, {
-  focus: { voiceprint: userAlone }, // or true: keep the closest voice
+  focus: { voiceprint: userAlone }, // or true: a print learned from the recording
   cue: true, // speech segments in r.speech
   spot: { words: [word] }, // detections in r.wakes
 })
 ```
 
-- `focus`: `true` keeps the closest voice. `{ voiceprint }` keeps one person: their print, or a few seconds of them alone at 16 kHz, which also lets Focus tell them apart from another voice at once (from a print alone, it takes its own sample from the recording); `{ strength }` mixes Focus with the original (1 by default). Without `focus`, `r.audio` is the input, resampled.
+- `focus`: `true` learns a print from the recording first, from the closest voice heard long enough, and keeps that voice from the first second. `{ voiceprint }` keeps one person: their print, or a few seconds of them alone at 16 kHz, which also lets Focus tell them apart from another voice at once (from a print alone, it takes its own sample from the recording); `{ strength }` mixes Focus with the original (1 by default); `{ lowPower: true }` runs Focus without its separator, as a slower device would. Without `focus`, `r.audio` is the input, resampled.
 - `cue`: speech segments. `true`, or the speech parameters to tune ([`SpeechParams`](/docs/reference/interfaces/speechparams/)). With `focus`, Cue listens to Focus's output.
 - `spot`: `{ words, context }`, the words to find. With `focus`, Spot listens behind Focus. `context` is `'anywhere'` by default here.
 - `normalize`: level the voice as a call input does. Off by default for files.
@@ -82,10 +82,10 @@ Without a folder as `modelBaseUrl`, Node downloads the models on every run (ther
 The package ships one command, to copy what your installed version loads into a folder:
 
 ```sh
-npx alkove models <dir> [focus cue spot timbre lex]
+npx alkove models <dir> [focus cue spot timbre lex | spot-<lang> lex-<lang>]
 ```
 
-It downloads the models at the revision pinned by your version, checks their sha256, and copies `alkove-engine.wasm`, `alkove-worker.js` and `alkove-worklet.js` next to them. Name models to copy only those (Focus needs Timbre beside it); with none, it copies all five. Give the folder as `modelBaseUrl` in Node, or serve it and set `modelBaseUrl` and `assetBaseUrl` in the browser (see [Self-hosting the models](/docs/guides/self-hosting/)).
+It downloads the models at the revision pinned by your version, checks their sha256, and copies `alkove-engine.wasm`, `alkove-worker.js` and `alkove-worklet.js` next to them. Name models to copy only those (Focus brings Timbre, `spot-fr` brings Cue and Spot's bottom); with none, it copies every model in every language. Give the folder as `modelBaseUrl` in Node, or serve it and set `modelBaseUrl` and `assetBaseUrl` in the browser (see [Self-hosting the models](/docs/guides/self-hosting/)).
 
 ## Voiceprints and words for files
 

@@ -1,14 +1,14 @@
 import type { ChainEvent } from './core/chain'
 import { type SpeechParams, SPEECH_DEFAULTS } from './core/cue'
 import type { Engine } from './core/engine'
-import type { NativeProcessor } from './core/native'
+import type { NativeProcessor, Value } from './core/native'
 import { type Context, type WakeEvent, type Word, type WordJSON, wordOf } from './core/spot/spot'
 import { Voiceprint, type VoiceprintJSON } from './core/timbre'
 import { encodeWav } from './dsp/wav'
 import { RATE } from './manifest'
 
 export interface ProcessOptions {
-  focus?: boolean | { voiceprint?: VoiceprintInput; strength?: number }
+  focus?: boolean | { voiceprint?: VoiceprintInput; strength?: number; lowPower?: boolean }
   cue?: boolean | Partial<SpeechParams>
   spot?: { words: readonly (Word | WordJSON | string)[]; context?: Context }
   normalize?: boolean
@@ -49,7 +49,7 @@ export interface ProcessPart {
 }
 
 // the focus options on their way to the core: a recording given as the voiceprint becomes its print and this sample
-type FocusWire = { voiceprint?: VoiceprintInput; strength?: number; sample?: Float32Array }
+type FocusWire = { voiceprint?: VoiceprintInput; strength?: number; sample?: Float32Array; lowPower?: boolean }
 
 // the core's options for these: { focus, cue, speech, normalize, trace, rate, spot }
 export function coreOptions(opts: Omit<ProcessOptions, 'onProgress' | 'signal'>, rate = RATE) {
@@ -58,7 +58,7 @@ export function coreOptions(opts: Omit<ProcessOptions, 'onProgress' | 'signal'>,
   const print = printOf(f.voiceprint)?.embedding
   const words = opts.spot?.words.map(wordOf) ?? []
   return {
-    focus: focus ? { print: print ? Array.from(print) : null, strength: f.strength ?? 1, ...(f.sample ? { sample: Array.from(f.sample) } : {}) } : null,
+    focus: focus ? { print: print ? Array.from(print) : null, strength: f.strength ?? 1, lowPower: !!f.lowPower, ...(f.sample ? { sample: Array.from(f.sample) } : {}) } : null,
     // an object of settings turns Cue on, as true does
     cue: opts.cue === undefined || opts.cue === null ? null : opts.cue !== false,
     speech: { ...SPEECH_DEFAULTS, ...(typeof opts.cue === 'object' ? opts.cue : {}) },
@@ -101,8 +101,9 @@ export class Processor {
   constructor(
     engine: Engine,
     readonly opts: Omit<ProcessOptions, 'onProgress' | 'signal'> = {},
+    wire = coreOptions(opts),
   ) {
-    this.core = engine.processor(coreOptions(opts))
+    this.core = engine.processor(wire)
   }
 
   push(pcm: Float32Array): ProcessPart {
@@ -131,7 +132,10 @@ const BLOCK = 16000
 
 export function processPcm(engine: Engine, pcm: Float32Array, opts: ProcessOptions = {}): ProcessResult {
   const { onProgress, signal, ...rest } = opts
-  const p = new Processor(engine, rest)
+  const wire = coreOptions(rest)
+  // without a print, Focus runs the whole recording with the one it learns from it first
+  if (wire.focus && !wire.focus.print && !wire.focus.sample) wire.focus.print = engine.recordingPrint(pcm, wire as unknown as Value)
+  const p = new Processor(engine, rest, wire)
   const parts: ProcessPart[] = []
   try {
     for (let i = 0; i < pcm.length; i += BLOCK) {

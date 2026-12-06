@@ -11,6 +11,7 @@ pub mod learner;
 mod level;
 pub mod lex;
 mod live;
+mod load;
 pub mod math;
 mod mine;
 mod near;
@@ -24,16 +25,18 @@ pub mod turn;
 pub mod value;
 
 use std::fmt;
+use std::sync::Arc;
 
-use alkove_engine::Session;
+use alkove_engine::{Model, Session};
 
 pub use chain::{Chain, ChainEvent, ChainOptions, Why};
 pub use cue::{Cue, SpeechEvent, SpeechParams, SpeechTracker, SPEECH_DEFAULTS};
 pub use focus::Focus;
 pub use level::{Chunker, Delay, Gate, Level};
 pub use live::Live;
+pub use load::Mode;
 pub use near::NEAR_GAP_DB;
-pub use process::{process, FocusOptions, Models, Part, ProcessOptions, Processor, Speech, Trace, TraceRow};
+pub use process::{process, recording_print, FocusOptions, Models, Part, ProcessOptions, Processor, Speech, Trace, TraceRow};
 pub use resample::Resampler;
 pub use turn::{CueTurns, InterruptParams, TurnParams, Turns};
 pub use value::Value;
@@ -54,12 +57,12 @@ pub struct FocusSpec {
 pub struct CueSpec {
     pub chunk: usize,
     pub lag_steps: usize,
-    // the end of turn head's GRU, last in the flat state
-    pub turn_state: usize,
+    // the frame of the block the speech head reads: what the end of turn head and Spot's bottom read
+    pub frame: usize,
 }
 
 pub const FOCUS: FocusSpec = FocusSpec { chunk: 256, print: 192, lag: 256 };
-pub const CUE: CueSpec = CueSpec { chunk: 480, lag_steps: 1, turn_state: 128 };
+pub const CUE: CueSpec = CueSpec { chunk: 480, lag_steps: 1, frame: 192 };
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Error {
@@ -104,6 +107,12 @@ pub fn rate(r: f64) -> Result<f64, Error> {
     } else {
         Err(Error::Range("audio.rate: expected 1000 to 768000 Hz".into()))
     }
+}
+
+// a session on a model's plan of this name
+fn plan(model: &Arc<Model>, name: &str, missing: &'static str) -> Result<Session, Error> {
+    let i = model.plans().iter().position(|p| p.name == name).ok_or(Error::Model(missing))?;
+    Ok(Session::of(model.clone(), i)?)
 }
 
 // a streaming model's input and output, of the sizes the core feeds and reads

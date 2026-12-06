@@ -11,12 +11,13 @@ jest.mock('../NativeAlkove', () => ({
   __esModule: true,
   default: {
     configure: jest.fn((config: string) => mockCalls.push(`configure ${config}`)),
-    preload: jest.fn(async (id: number, usage: string, voiceprint: boolean, typedWords: boolean) => void mockCalls.push(`preload ${id} ${usage} ${voiceprint} ${typedWords}`)),
-    cached: jest.fn(async (usage: string, voiceprint: boolean, typedWords: boolean) => (mockCalls.push(`cached ${usage} ${voiceprint} ${typedWords}`), usage === 'wake')),
+    preload: jest.fn(async (id: number, usage: string, voiceprint: boolean, typedWords: boolean, langs: string[], wake: string) => void mockCalls.push(`preload ${id} ${usage} ${voiceprint} ${typedWords} ${langs.join(',') || '-'}${wake ? ` ${wake}` : ''}`)),
+    cached: jest.fn(async (usage: string, voiceprint: boolean, typedWords: boolean, langs: string[], wake: string) => (mockCalls.push(`cached ${usage} ${voiceprint} ${typedWords} ${langs.join(',') || '-'}${wake ? ` ${wake}` : ''}`), usage === 'wake')),
     recent: jest.fn(async () => ''),
     record: jest.fn(async () => ''),
     stats: jest.fn(async () => 'null'),
     compile: jest.fn(async (text: string, langs: string[]) => JSON.stringify({ word: { alkove: 'word', text, lang: langs }, warnings: [{ code: 'word.too-short', message: 'short' }] })),
+    commands: jest.fn(async (spec: string, langs: string[]) => JSON.stringify(langs.map((lang) => ({ alkove: 'commands', lang, commands: JSON.parse(spec).commands })))),
     start: jest.fn(async (id: number, kind: string, options: string) => {
       mockCalls.push(`start ${id} ${kind} ${options}`);
       if (mockGate) await mockGate;
@@ -218,18 +219,28 @@ test("Alkove.preload sends the usage and what it adds, gives its own download's 
   let id = 0;
   Native.preload.mockImplementationOnce(async (i: number, ...rest: unknown[]) => {
     id = i;
-    mockCalls.push(`preload ${i} ${rest.join(' ')}`);
+    mockCalls.push(`preload ${i} ${rest.filter((x) => x !== '').join(' ')}`);
     mockEmit({ id: i, type: 'progress', json: JSON.stringify({ loaded: 1, total: 4 }) });
     mockEmit({ id: i + 1000, type: 'progress', json: JSON.stringify({ loaded: 9, total: 9 }) });
     mockEmit({ id: i, type: 'progress', json: JSON.stringify({ loaded: 4, total: 4 }) });
   });
-  await Alkove.preload('wake', { voiceprint: true, typedWords: true, onProgress: (p: unknown) => seen.push(p) });
-  expect(mockCalls).toEqual([`preload ${id} wake true true`]);
+  await Alkove.preload('wake', { voiceprint: true, typedWords: true, langs: ['fr', 'en'], onProgress: (p: unknown) => seen.push(p) });
+  expect(mockCalls).toEqual([`preload ${id} wake true true fr,en`]);
   expect(seen).toEqual([{ loaded: 1, total: 4 }, { loaded: 4, total: 4 }]);
   mockEmit({ id, type: 'progress', json: JSON.stringify({ loaded: 5, total: 4 }) });
   expect(seen).toHaveLength(2);
   await Alkove.preload('call');
-  expect(mockCalls[1]).toMatch(/^preload \d+ call false false$/);
+  expect(mockCalls[1]).toMatch(/^preload \d+ call false false -$/);
+});
+
+test("an agent's langs go to the native count of preload and cached: the bottom and the language head there", async () => {
+  await Alkove.cached('agent', { langs: ['fr', 'en'] });
+  expect(mockCalls).toContain('cached agent false false fr,en');
+});
+
+test("an agent's wake words go to the native count of preload and cached as the input takes them", async () => {
+  await Alkove.cached('agent', { wake: { words: ['hey alkove'], lang: 'fr' } });
+  expect(mockCalls).toContain('cached agent false false - {"words":["hey alkove"],"lang":["fr"]}');
 });
 
 test('Alkove.preload: a native rejection gives an AlkoveError, an unknown usage a TypeError', async () => {
@@ -244,9 +255,9 @@ test('Alkove.preload: a native rejection gives an AlkoveError, an unknown usage 
 });
 
 test("Alkove.cached sends the usage and what it adds, and gives the native side's answer", async () => {
-  expect(await Alkove.cached('wake', { typedWords: true })).toBe(true);
+  expect(await Alkove.cached('wake', { typedWords: true, langs: ['fr'] })).toBe(true);
   expect(await Alkove.cached('agent')).toBe(false);
-  expect(mockCalls).toEqual(['cached wake false true', 'cached agent false false']);
+  expect(mockCalls).toEqual(['cached wake false true fr', 'cached agent false false -']);
 });
 
 test('a recording as the voiceprint goes to the native side as numbers, at the start and live', async () => {
@@ -266,6 +277,12 @@ test('onlyMyVoice goes to the native side as it is', async () => {
   mount(() => useAgentInput({ onlyMyVoice: true }));
   await flush();
   expect(JSON.parse(mockCalls[0]!.split(' agent ')[1]!)).toEqual({ onlyMyVoice: true, audio: false, utterances: false });
+});
+
+test('langs go to the native side as they are: the language of each utterance', async () => {
+  mount(() => useAgentInput({ langs: ['fr', 'en'] }));
+  await flush();
+  expect(JSON.parse(mockCalls[0]!.split(' agent ')[1]!)).toEqual({ langs: ['fr', 'en'], audio: false, utterances: false });
 });
 
 test('an event the input sends after the cleanup changes nothing: switched off while opening, it stays off', async () => {
@@ -345,4 +362,18 @@ test('a native rejection with a code gives an AlkoveError and status off', async
   await flush();
   expect(out.current.status).toBe('off');
   expect(out.current.error).toMatchObject({ name: 'AlkoveError', code: 'mic.denied' });
+});
+
+test('commands compile per language and a running input takes them', async () => {
+  const { Spot: S } = require('../index');
+  const spec = { commands: [{ id: 'timer', phrases: { fr: ['mets un minuteur de {number} minutes'], en: ['set a timer for {number} minutes'] } }] };
+  const compiled = await S.commands(spec, { langs: ['fr', 'en'] });
+  expect(compiled.map((c: { lang: string }) => c.lang)).toEqual(['fr', 'en']);
+  const m = mount(() => useWakeListener({ words: [], on: {} }));
+  await flush();
+  act(() => m.out.current.input.setCommands(compiled));
+  act(() => m.out.current.input.setCommands(null));
+  expect(mockCalls.filter((c) => c.includes('setCommands'))).toEqual([expect.stringMatching(/^call \d+ setCommands \[\{"alkove":"commands","lang":"fr"/), expect.stringMatching(/^call \d+ setCommands \[\]$/)]);
+  act(() => m.r.unmount());
+  await flush();
 });

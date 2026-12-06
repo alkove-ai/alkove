@@ -61,9 +61,16 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: gradle
+      - run: rustup target add aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo install cargo-ndk --version 4.1.2 --locked
+      - run: echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+      # the bridges against the Android SDK beside them, not the one on Maven
+      - run: ./gradlew --no-daemon -Pversion=0.0.0-local -Palkove.abis=arm64-v8a :alkove:publishReleasePublicationToStagingRepository
+        working-directory: android
       - run: corepack enable && yarn install --immutable
         working-directory: react-native
-      - run: ./gradlew --no-daemon assembleRelease -PreactNativeArchitectures=arm64-v8a
+      - run: ./gradlew --no-daemon -I local-sdk.gradle assembleRelease -PreactNativeArchitectures=arm64-v8a
         working-directory: react-native/example/android
 
   # the example through CocoaPods on this repo's XCFramework, then the packed module in a blank Expo app with its config plugin
@@ -96,6 +103,61 @@ jobs:
           /usr/libexec/PlistBuddy -c "Print :NSMicrophoneUsageDescription" ios/ExpoCheck/Info.plist
           cd ios && pod install
           xcodebuild build -quiet -workspace ExpoCheck.xcworkspace -scheme ExpoCheck -configuration Release -destination "generic/platform=iOS Simulator" CODE_SIGNING_ALLOWED=NO
+
+  # the Flutter plugin's Dart: analysis and its tests (its native code runs in the emulator and the simulator, scripts/integration.sh; compiled below)
+  flutter:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: flutter
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.1
+          channel: stable
+      - run: flutter pub get
+      - run: dart analyze --fatal-infos
+      - run: flutter test
+
+  # the example's native code compiled against the plugin: ai.alkove:alkove from Maven on Android (arm64 only), the Alkove SDK's sources compiled into it on iOS
+  flutter-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.1
+          channel: stable
+      - run: flutter build apk --debug --target-platform android-arm64
+        working-directory: flutter/example
+
+  flutter-ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+      - run: ios/build.sh
+      # the SDK's Swift sources into the plugin's target, ios/build.sh's XCFramework for CocoaPods
+      - run: flutter/scripts/vendor.sh
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.1
+          channel: stable
+      - run: flutter build ios --simulator --debug
+        working-directory: flutter/example
+
+  licenses:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh scripts/check-licenses.sh
 
   wasm:
     runs-on: ubuntu-latest
@@ -165,7 +227,9 @@ jobs:
           working-directory: python
           args: --profile python --out dist
           manylinux: auto
-      - run: pip install python/dist/*.whl "livekit-agents==1.8.13" "pipecat-ai==1.16.0" "wyoming[zeroconf]==1.10.2" pyyaml pytest
+      - run: pip install python/dist/*.whl "livekit-agents==1.9.0" "pipecat-ai==1.17.0" "wyoming[zeroconf]==1.11.0" pyyaml pytest
+      # each integration's own alkove range against this wheel, dependencies resolved
+      - run: pip install --dry-run python/dist/*.whl ./integrations/livekit ./integrations/pipecat ./integrations/wyoming ./integrations/esphome
       - run: pip install --no-deps -e integrations/livekit -e integrations/pipecat -e integrations/wyoming -e integrations/esphome
       - uses: actions/cache@v4
         with:

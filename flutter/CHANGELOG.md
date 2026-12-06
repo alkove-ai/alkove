@@ -1,0 +1,7 @@
+## 0.1.1
+
+- The package's LICENSE is Apache-2.0, as the rest of Alkove, with its NOTICE (0.1.0 carried an MIT text by mistake).
+
+## 0.1.0
+
+- First version, on the native SDKs 0.6.0: `AgentInput`, `WakeListener`, their events as a `Stream` of sealed classes, `Spot.compile`, `Spot.commands`, `Alkove.configure`, `Alkove.preload` and `Alkove.cached` with `langs` and `wake`, voiceprints, `farEndActive`, `lowPower`, `AlkoveError` with the SDK's codes.

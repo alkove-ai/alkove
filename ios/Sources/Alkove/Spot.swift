@@ -82,20 +82,40 @@ public final class Word: WordSource, CustomStringConvertible, @unchecked Sendabl
     }
 }
 
-private func checkLangs(_ langs: [String]) throws {
+// the languages whose Spot tops search these words, as the core picks them: each variant's language, else its word's first
+func searchLangs(_ words: [Value]) -> [String] {
+    var out: [String] = []
+    for w in words {
+        for v in w["phonemes"]?.arr ?? [] {
+            let own = v["lang"]?.str ?? ""
+            if let l = own.isEmpty ? w["lang"]?.arr.first?.str : own, !out.contains(l) { out.append(l) }
+        }
+    }
+    return out
+}
+
+// Cue's file (Spot reads its speech plan), Spot's bottom, these languages' tops and the language head for two languages or more; no top when no language is known (the core then says which is missing)
+func spotNames(_ langs: [String]) -> [String] { ["cue", "spot"] + langs.map { "spot-\($0)" } + (Set(langs).count > 1 ? ["spot-lang"] : []) }
+
+func checkLangs(_ langs: [String]) throws {
     for l in langs where !Lex.langs.contains(l) {
         throw AlkoveError(code: "lang.unsupported", message: "No \(l): \(Lex.langs.joined(separator: ", ")) only.")
     }
 }
 
-/// Text to phonemes in fr, en, es, pt, it, ca, ro: Lex's beam search, word by word.
+/// Text to phonemes in fr, en, es, pt, it, ca, ro, de, nl, pl, sv: Lex's beam search, word by word, in the languages loaded.
 public final class Lex: @unchecked Sendable {
     let handle: Handle
     let lock = Lock()
 
     public init(models: Models) throws {
-        try models.need("lex")
-        handle = try models.pinned { try Handle(Native.call { alk_lex_new(models.ptr("lex"), $0) }) { alk_lex_free($0) } }
+        let names = models.lexNames
+        guard let first = names.first else { throw AlkoveError(.argument, "", "lex not loaded: Models.load([\"lex\"], langs: [...])") }
+        handle = try models.pinned {
+            let h = try Handle(Native.call { alk_lex_new(models.ptr(first), $0) }) { alk_lex_free($0) }
+            for n in names.dropFirst() { try Native.call { alk_lex_add(h.ptr, models.ptr(n), $0) } }
+            return h
+        }
     }
 
     /// The likeliest pronunciations first.
@@ -116,6 +136,9 @@ public final class Lex: @unchecked Sendable {
     public func compile(_ text: String, lang: [String]) throws -> Word { try compileWord(text, lang: lang, lex: self) }
 
     public func compile(_ text: String, lang: String) throws -> Word { try compile(text, lang: [lang]) }
+
+    /// `commands(_:langs:lex:)` with this Lex.
+    public func commands(_ spec: Value, langs: [String]) throws -> [Value] { try compileCommands(spec, langs: langs, lex: self) }
 
     /// The languages Lex reads.
     public static var langs: [String] { Alkove.info["langs"]?.arr.compactMap(\.str) ?? [] }
@@ -144,6 +167,18 @@ func compileWord(_ text: String, lang: [String], lex: Lex?) throws -> Word {
         v = try Native.value(args) { p, n, e in alk_compile(nil, p, n, e) }
     }
     return Word(v?["word"] ?? .null, warnings: v?["warnings"]?.arr.map(Warning.init) ?? [])
+}
+
+/// An app's commands compiled per language, for `Listener` and the inputs: `{ commands: [{ id, phrases }], lists? }`; phrases hold {number} (1 to 99) and {list} slots, and come per language (`{ fr: [...], en: [...] }`) when there are several.
+public func commands(_ spec: Value, langs: [String], lex: Lex) throws -> [Value] {
+    try compileCommands(spec, langs: langs, lex: lex)
+}
+
+func compileCommands(_ spec: Value, langs: [String], lex: Lex) throws -> [Value] {
+    try checkLangs(langs)
+    let args = Value.obj([("spec", spec), ("langs", .arr(langs.map(Value.str)))])
+    let v = try lex.lock { try Native.value(args) { p, n, e in alk_commands(lex.handle.ptr, p, n, e) } }
+    return v?.arr ?? []
 }
 
 /// A word heard: its score against its threshold, in seconds from the stream's start; a wake listener's carries the word's raw audio (16 kHz), and with a `voiceprint` the likeness to the print.
@@ -189,12 +224,14 @@ public final class Listener: @unchecked Sendable {
     private let lock = Lock()
     private var names: [String] = []
 
-    public init(models: Models, words: [WordSource], context: String = "pause") throws {
+    public init(models: Models, words: [WordSource], context: String = "pause", commands: [Value] = []) throws {
         try models.need("spot")
-        let (a, ns) = try Listener.args(words, context)
+        var (a, ns) = try Listener.args(words, context)
+        if case let .obj(f) = a { a = .obj(f + [("commands", .arr(commands))]) }
         names = ns
+        let spot = try models.spotPtr()
         handle = try models.pinned {
-            try Handle(Native.bytes(a.encoded()) { p, n in try Native.call { alk_listener_new(models.ptr("spot"), p, n, $0) } }) { alk_listener_free($0) }
+            try Handle(Native.bytes(a.encoded()) { p, n in try Native.call { alk_listener_new(spot, p, n, $0) } }) { alk_listener_free($0) }
         }
     }
 
@@ -214,6 +251,16 @@ public final class Listener: @unchecked Sendable {
 
     func pushValue(_ pcm: [Float]) throws -> Value {
         try lock { try Native.floats(pcm) { p, n in try Native.needed(Native.call { alk_listener_push(handle.ptr, p, n, $0) }) } }
+    }
+
+    /// Commands compiled by `commands(_:langs:lex:)`, decoded at the end of each utterance from the next frame on; empty for none.
+    public func setCommands(_ commands: [Value]) throws {
+        try lock { try Native.bytes(Value.obj([("commands", .arr(commands))]).encoded()) { p, n in try Native.call { alk_listener_commands(handle.ptr, p, n, $0) } } }
+    }
+
+    /// What the utterances that ended since the last call gave: `{ type: "language", lang, p, start, end }` when two languages or more are loaded, `{ type: "command", id, phrase, slots, score, gap, lang, start, end }`; times in seconds of audio pushed.
+    public func events() throws -> [Value] {
+        try lock { try Native.needed(Native.call { alk_listener_events(handle.ptr, $0) }).arr }
     }
 
     /// 16 kHz audio, any length; one `Heard` per 30 ms frame it completes.
@@ -261,8 +308,9 @@ public final class Enroller: @unchecked Sendable {
     public init(models: Models, word: WordSource, takes: Int = 3, chain: String = "raw") throws {
         try models.need("spot")
         let a = Value.obj([("word", try word.word().value), ("takes", .num(Double(takes))), ("chain", .str(chain))])
+        let spot = try models.spotPtr()
         handle = try models.pinned {
-            try Handle(Native.bytes(a.encoded()) { p, n in try Native.call { alk_enroller_new(models.ptr("spot"), p, n, $0) } }) { alk_enroller_free($0) }
+            try Handle(Native.bytes(a.encoded()) { p, n in try Native.call { alk_enroller_new(spot, p, n, $0) } }) { alk_enroller_free($0) }
         }
     }
 

@@ -69,10 +69,6 @@
       "sisdr": 10.7,
       "other_db": -33.82
      },
-     "alkove-focus-1": {
-      "sisdr": 3.51,
-      "other_db": -1.44
-     },
      "alkove-focus-1-preview, print given": {
       "sisdr": 7.14,
       "other_db": -22.56
@@ -106,10 +102,6 @@
      "alkove-focus-1, print given": {
       "sisdr": 9.12,
       "other_db": -31.15
-     },
-     "alkove-focus-1": {
-      "sisdr": 3.1,
-      "other_db": -3.4
      },
      "alkove-focus-1-preview, print given": {
       "sisdr": 4.98,
@@ -205,6 +197,40 @@
    }
   },
   {
+   "id": "another-voice-learnt-print",
+   "data": [
+    {
+     "name": "Common Voice test sets",
+     "license": "CC0-1.0"
+    },
+    {
+     "name": "DEMAND",
+     "license": "CC-BY-SA-3.0"
+    }
+   ],
+   "protocol": "The another-voice recipe on new draws (harder than the scenes above: raw 2.79 dB against 3.1 over 11 languages), so compare these rows only with each other. 10 s scenes, 11 languages (fr, en, es, it, pt, ca, ro, de, nl, pl, sv), 30 per language: the target speaks, both speak at the same level, the other voice speaks alone. Without a print, Focus learns one from a first pass over the recording; with a print, Timbre's print and Focus's sample from 3 other clips of the target.",
+   "metrics": {
+    "sisdr": "SI-SDR of the target, dB, higher is better",
+    "other_db": "level of the other voice while it speaks alone, dB, lower is better"
+   },
+   "results": {
+    "voice": {
+     "raw": {
+      "sisdr": 2.79,
+      "other_db": 0.0
+     },
+     "alkove-focus-1": {
+      "sisdr": 8.53,
+      "other_db": -28.85
+     },
+     "alkove-focus-1, print given": {
+      "sisdr": 10.19,
+      "other_db": -30.52
+     }
+    }
+   }
+  },
+  {
    "id": "ami-headset",
    "data": [
     {
@@ -213,24 +239,24 @@
      "cite": "Carletta et al., 2005"
     }
    ],
-   "protocol": "VoxLock's protocol, same draws: 134 windows of the wearer's headset while others talk. Transcribed with Whisper large-v3 turbo. Print given: another turn of the wearer, up to 8 s.",
+   "protocol": "VoxLock's protocol, same draws: 134 windows of the wearer's headset while others talk. Transcribed with Whisper large-v3 turbo. Print given: another turn of the wearer, up to 8 s. The raw and alkove-focus-1 rows: the same Whisper weights on CUDA (openai-whisper, 2026-11-29); the other rows: MLX Whisper, which gives the raw headset 20.8 %.",
    "metrics": {
     "wer": "word error rate on the wearer's words, %",
     "leak_wpm": "words of the other voices that get through, per minute"
    },
    "results": {
     "raw": {
-     "wer": 20.8,
+     "wer": 20.91,
      "leak_wpm": 16.98,
      "windows": 134
     },
     "alkove-focus-1": {
-     "wer": 16.17,
-     "leak_wpm": 2.39,
+     "wer": 17.73,
+     "leak_wpm": 3.58,
      "windows": 134
     },
     "alkove-focus-1, print given": {
-     "wer": 16.83,
+     "wer": 16.38,
      "leak_wpm": 2.26,
      "windows": 134
     },
@@ -295,7 +321,7 @@
      "cite": "Valentini-Botinhao, C. (2017). Noisy speech database for training speech enhancement algorithms and TTS models. University of Edinburgh, CSTR. https://doi.org/10.7488/ds/2117"
     }
    ],
-   "protocol": "824 test clips, no print given, VoxLock enrolled on the noisy clip. DNSMOS (Reddy et al., ICASSP 2021 and 2022); WER: Whisper large-v3 turbo.",
+   "protocol": "824 test clips, no print given, VoxLock enrolled on the noisy clip. DNSMOS (Reddy et al., ICASSP 2021 and 2022); WER: Whisper large-v3 turbo. The raw and alkove-focus-1 rows: the same Whisper weights on CUDA (openai-whisper, 2026-11-29); the other rows: MLX Whisper, which gives the raw clips 2.72 %.",
    "metrics": {
     "stoi": "STOI",
     "sisdr": "SI-SDR, dB",
@@ -311,16 +337,16 @@
      "ovr": 2.697,
      "p808": 3.054,
      "bak": 3.126,
-     "wer": 2.72,
+     "wer": 2.75,
      "n": 824
     },
     "alkove-focus-1": {
-     "stoi": 0.892,
-     "sisdr": 13.258,
-     "ovr": 3.07,
-     "p808": 3.423,
-     "bak": 4.108,
-     "wer": 5.62,
+     "stoi": 0.893,
+     "sisdr": 13.448,
+     "ovr": 3.073,
+     "p808": 3.427,
+     "bak": 4.11,
+     "wer": 5.0,
      "n": 824
     },
     "GTCRN": {
@@ -409,10 +435,10 @@
      "n": 600
     },
     "alkove-focus-1": {
-     "p808": 3.312,
-     "bak": 3.92,
-     "sig": 2.98,
-     "ovr": 2.695,
+     "p808": 3.342,
+     "bak": 3.966,
+     "sig": 2.976,
+     "ovr": 2.706,
      "n": 600
     },
     "GTCRN": {

@@ -1,43 +1,88 @@
 {
- "model": "alkove-cue-1-preview",
- "file": "alkove-cue-1-preview.alk",
- "bytes": 1199892,
- "sha256": "19e8b6c66ee9ce23bba3b8011f03827c5ba4bb2fe8bec25fe07558a78950190a",
+ "model": "alkove-cue-1",
+ "file": "alkove-cue-1.alk",
+ "bytes": 1334468,
+ "sha256": "b5b7b3e239203eac95bb4510ae7a9c057e79959926dfb64665f46eccc1e4d3de",
  "benchmarks": [
   {
    "id": "streams-behind-focus",
    "data": [
     {
-     "name": "Common Voice French dev",
+     "name": "Common Voice test sets (fr, en)",
      "license": "CC0-1.0"
-    },
-    {
-     "name": "LibriTTS-R dev-clean",
-     "license": "CC-BY-4.0"
     },
     {
      "name": "MUSAN",
      "license": "CC-BY-4.0"
     }
    ],
-   "protocol": "24 test streams of one minute behind alkove-focus: a voice between -45 and -25 dBFS over noise or music, another voice alone in 40 % of the gaps. Cue at 0.5 / 0.1, Silero VAD v6 at 0.65 / 0.5.",
+   "protocol": "192 streams of one minute: a voice from the Common Voice French or English test sets between -45 and -25 dBFS over noise or music, another voice alone in 40 % of the gaps; Focus as the SDK runs it. Measured on the 96 streams not used to tune the decisions. Cue at 0.7 / 0.4, Silero VAD v6 at 0.65 / 0.5, alkove-cue-1-preview at 0.5 / 0.1.",
    "metrics": {
     "miss": "missed speech, %",
-    "fa": "false starts over the 24 minutes",
+    "fa": "false starts over the 96 minutes",
     "open_while_silent_pct": "open during the speaker's silences, %",
     "onset_vs_silero_ms": "speech onset, ms after Silero"
    },
    "results": {
-    "Cue": {
-     "miss": 2.93,
-     "fa": 4,
-     "open_while_silent_pct": 6.4,
-     "onset_vs_silero_ms": 10.0
+    "behind alkove-focus-1 with a print": {
+     "Cue": {
+      "miss": 7.75,
+      "fa": 10,
+      "open_while_silent_pct": 4.46,
+      "onset_vs_silero_ms": 10.0
+     },
+     "Silero VAD v6": {
+      "miss": 8.0,
+      "fa": 5,
+      "open_while_silent_pct": 4.12,
+      "onset_vs_silero_ms": 0.0
+     },
+     "alkove-cue-1-preview": {
+      "miss": 7.7,
+      "fa": 14,
+      "open_while_silent_pct": 4.93,
+      "onset_vs_silero_ms": 10.0
+     }
     },
-    "Silero VAD v6": {
-     "miss": 2.96,
-     "fa": 4,
-     "open_while_silent_pct": 5.9
+    "behind alkove-focus-1 without a print": {
+     "Cue": {
+      "miss": 8.24,
+      "fa": 7,
+      "open_while_silent_pct": 4.25,
+      "onset_vs_silero_ms": 0.0
+     },
+     "Silero VAD v6": {
+      "miss": 8.82,
+      "fa": 5,
+      "open_while_silent_pct": 3.99,
+      "onset_vs_silero_ms": 0.0
+     },
+     "alkove-cue-1-preview": {
+      "miss": 8.55,
+      "fa": 9,
+      "open_while_silent_pct": 4.57,
+      "onset_vs_silero_ms": 10.0
+     }
+    },
+    "raw microphone": {
+     "Cue": {
+      "miss": 6.95,
+      "fa": 15,
+      "open_while_silent_pct": 7.35,
+      "onset_vs_silero_ms": 10.0
+     },
+     "Silero VAD v6": {
+      "miss": 7.21,
+      "fa": 17,
+      "open_while_silent_pct": 7.3,
+      "onset_vs_silero_ms": 0.0
+     },
+     "alkove-cue-1-preview": {
+      "miss": 3.8,
+      "fa": 51,
+      "open_while_silent_pct": 27.24,
+      "onset_vs_silero_ms": 0.0
+     }
     }
    }
   },
@@ -49,12 +94,26 @@
      "license": "CC-BY-4.0"
     }
    ],
-   "protocol": "Noise, music or TV voices alone behind alkove-focus.",
+   "protocol": "Noise, music or TV voices alone (MUSAN, 80 clips of 30 s per kind, -45 to -25 dBFS) behind alkove-focus-1 with a print. Same decisions as above.",
    "metrics": {
     "false_starts_per_min": "false starts per minute",
     "open_pct": "time open, %"
    },
    "results": {
+    "Cue": {
+     "noise": {
+      "false_starts_per_min": 0.0,
+      "open_pct": 0.0
+     },
+     "music": {
+      "false_starts_per_min": 0.4,
+      "open_pct": 1.0
+     },
+     "tv": {
+      "false_starts_per_min": 2.0,
+      "open_pct": 12.0
+     }
+    },
     "Silero VAD v6": {
      "noise": {
       "false_starts_per_min": 0.0,
@@ -65,22 +124,22 @@
       "open_pct": 1.0
      },
      "tv": {
-      "false_starts_per_min": 8.9,
-      "open_pct": 81.0
+      "false_starts_per_min": 2.3,
+      "open_pct": 15.0
      }
     },
-    "Cue": {
+    "alkove-cue-1-preview": {
      "noise": {
       "false_starts_per_min": 0.0,
       "open_pct": 0.0
      },
      "music": {
-      "false_starts_per_min": 0.1,
+      "false_starts_per_min": 0.2,
       "open_pct": 0.0
      },
      "tv": {
-      "false_starts_per_min": 7.5,
-      "open_pct": 50.0
+      "false_starts_per_min": 1.8,
+      "open_pct": 11.0
      }
     }
    }
@@ -88,19 +147,29 @@
   {
    "id": "speed-native",
    "data": [],
-   "protocol": "crates/engine/examples/bench.rs on the published file, alkove-engine 0.4.0: one thread, 3000 runs of the plan back to back on fixed random inputs, the median of 5 passes; the outputs' fingerprints are the same on both machines. Measured 2026-10-31. Cue runs once per 480 samples (30 ms).",
+   "protocol": "crates/engine/examples/bench.rs on the published file, release build of alkove-next 2441ea5: one thread pinned to the fastest core on the phone, 3000 runs of each plan back to back on fixed random inputs, the median of 5 passes. Cue runs its three plans (speech, vad, turn) once per 480 samples (30 ms). On the Mac (Apple M1 Max), one thread unpinned, counted only when alkove-cue-1-preview gave back its published 90 \u00b5s before and after (90.9 / 90.1). Measured 2026-11-29.",
    "metrics": {
-    "us_per_run": "µs per run",
+    "us_per_run": "\u00b5s per 30 ms step, the three plans",
     "ms_per_second": "ms per second of audio"
    },
    "results": {
-    "Galaxy Z Fold8 (SM-F971B, Snapdragon SM8850), Android 17, native arm64": {
-     "us_per_run": 58,
-     "ms_per_second": 1.9
+    "Galaxy Z Fold8 (SM-F971B, Snapdragon SM8850), Android 17, native arm64, one thread on cpu7 (4.74 GHz)": {
+     "us_per_run": 71.8,
+     "ms_per_second": 2.4,
+     "plans_us": {
+      "speech": 58.4,
+      "vad": 6.6,
+      "turn": 6.8
+     }
     },
-    "Apple M1 Max, macOS, native arm64": {
-     "us_per_run": 90,
-     "ms_per_second": 3.0
+    "Apple M1 Max, macOS, native arm64, one thread": {
+     "us_per_run": 99.5,
+     "ms_per_second": 3.3,
+     "plans_us": {
+      "speech": 80.7,
+      "vad": 9.2,
+      "turn": 9.6
+     }
     }
    }
   },
@@ -121,52 +190,52 @@
    },
    "results": {
     "Cue": {
-     "cut_300ms": 35.4,
-     "cut_600ms": 12.4,
-     "latency_at_5pct": 891.9,
-     "latency_at_10pct": 660.9,
+     "cut_300ms": 31.5,
+     "cut_600ms": 11.0,
+     "latency_at_5pct": 904.6,
+     "latency_at_10pct": 634.6,
      "languages": {
       "en": {
-       "cut_300ms": 37.9,
-       "cut_600ms": 14.5,
-       "latency_at_5pct": 1038.0,
-       "latency_at_10pct": 726.0
+       "cut_300ms": 33.5,
+       "cut_600ms": 12.8,
+       "latency_at_5pct": 1040.0,
+       "latency_at_10pct": 711.0
       },
       "fr": {
-       "cut_300ms": 32.8,
-       "cut_600ms": 10.8,
-       "latency_at_5pct": 834.0,
-       "latency_at_10pct": 637.0
+       "cut_300ms": 25.6,
+       "cut_600ms": 9.1,
+       "latency_at_5pct": 799.0,
+       "latency_at_10pct": 561.0
       },
       "es": {
-       "cut_300ms": 34.5,
-       "cut_600ms": 13.8,
-       "latency_at_5pct": 906.0,
-       "latency_at_10pct": 692.0
+       "cut_300ms": 33.4,
+       "cut_600ms": 13.0,
+       "latency_at_5pct": 980.0,
+       "latency_at_10pct": 696.0
       },
       "it": {
-       "cut_300ms": 33.5,
-       "cut_600ms": 10.9,
-       "latency_at_5pct": 896.0,
-       "latency_at_10pct": 614.0
+       "cut_300ms": 31.6,
+       "cut_600ms": 9.2,
+       "latency_at_5pct": 870.0,
+       "latency_at_10pct": 581.0
       },
       "pt": {
-       "cut_300ms": 41.3,
-       "cut_600ms": 13.6,
-       "latency_at_5pct": 819.0,
-       "latency_at_10pct": 674.0
+       "cut_300ms": 39.3,
+       "cut_600ms": 12.4,
+       "latency_at_5pct": 839.0,
+       "latency_at_10pct": 661.0
       },
       "de": {
-       "cut_300ms": 34.8,
-       "cut_600ms": 13.2,
-       "latency_at_5pct": 947.0,
-       "latency_at_10pct": 685.0
+       "cut_300ms": 29.3,
+       "cut_600ms": 10.9,
+       "latency_at_5pct": 950.0,
+       "latency_at_10pct": 638.0
       },
       "nl": {
-       "cut_300ms": 33.3,
+       "cut_300ms": 27.7,
        "cut_600ms": 9.8,
-       "latency_at_5pct": 803.0,
-       "latency_at_10pct": 598.0
+       "latency_at_5pct": 854.0,
+       "latency_at_10pct": 594.0
       }
      }
     },
@@ -388,254 +457,234 @@
    },
    "results": {
     "Cue, defaults (threshold 0.6, minPause 0.3 s, maxPause 1.5 s)": {
-     "cut_pct": 26.1,
-     "median_ms": 587,
-     "p90_ms": 1392,
+     "cut_pct": 21.6,
+     "median_ms": 552,
+     "p90_ms": 1340,
      "languages": {
       "en": {
-       "cut_pct": 23.5,
-       "median_ms": 544,
-       "p90_ms": 1344
+       "cut_pct": 21.0,
+       "median_ms": 454
       },
       "fr": {
-       "cut_pct": 20.5,
-       "median_ms": 819,
-       "p90_ms": 1585
+       "cut_pct": 15.5,
+       "median_ms": 654
       },
       "es": {
-       "cut_pct": 30.0,
-       "median_ms": 494,
-       "p90_ms": 1205
+       "cut_pct": 26.5,
+       "median_ms": 494
       },
       "it": {
-       "cut_pct": 24.8,
-       "median_ms": 574,
-       "p90_ms": 1492
+       "cut_pct": 20.5,
+       "median_ms": 554
       },
       "pt": {
-       "cut_pct": 38.8,
-       "median_ms": 514,
-       "p90_ms": 1215
+       "cut_pct": 31.5,
+       "median_ms": 504
       },
       "de": {
-       "cut_pct": 25.0,
-       "median_ms": 574,
-       "p90_ms": 1536
+       "cut_pct": 21.0,
+       "median_ms": 599
       },
       "nl": {
-       "cut_pct": 20.2,
-       "median_ms": 589,
-       "p90_ms": 1370
+       "cut_pct": 15.0,
+       "median_ms": 604
       }
      }
     },
     "Cue, threshold 0.4 (minPause 0, maxPause 1.5 s)": {
-     "cut_pct": 42.6,
-     "median_ms": 305,
-     "p90_ms": 1141,
+     "cut_pct": 40.8,
+     "median_ms": 290,
+     "p90_ms": 958,
      "languages": {
       "en": {
-       "cut_pct": 39.8,
-       "median_ms": 209,
-       "p90_ms": 1127
+       "cut_pct": 42.2,
+       "median_ms": 164
       },
       "fr": {
-       "cut_pct": 40.2,
-       "median_ms": 424,
-       "p90_ms": 1425
+       "cut_pct": 34.2,
+       "median_ms": 364
       },
       "es": {
-       "cut_pct": 45.8,
-       "median_ms": 274,
-       "p90_ms": 977
+       "cut_pct": 47.0,
+       "median_ms": 264
       },
       "it": {
-       "cut_pct": 42.2,
-       "median_ms": 284,
-       "p90_ms": 1125
+       "cut_pct": 38.8,
+       "median_ms": 284
       },
       "pt": {
-       "cut_pct": 54.2,
-       "median_ms": 294,
-       "p90_ms": 1035
+       "cut_pct": 51.2,
+       "median_ms": 294
       },
       "de": {
-       "cut_pct": 39.8,
-       "median_ms": 314,
-       "p90_ms": 1214
+       "cut_pct": 38.2,
+       "median_ms": 334
       },
       "nl": {
-       "cut_pct": 36.5,
-       "median_ms": 334,
-       "p90_ms": 1085
+       "cut_pct": 34.0,
+       "median_ms": 329
       }
      }
     },
     "Smart Turn v3.2 as Pipecat runs it (0.5, else 3 s of silence)": {
-     "cut_pct": 43.0,
-     "median_ms": 341,
-     "p90_ms": 2843,
+     "cut_pct": 41.3,
+     "median_ms": 343,
+     "p90_ms": 2853,
      "languages": {
       "en": {
-       "cut_pct": 34.2,
-       "median_ms": 244,
-       "p90_ms": 3500
+       "cut_pct": 33.8,
+       "median_ms": 244
       },
       "fr": {
-       "cut_pct": 43.0,
-       "median_ms": 354,
-       "p90_ms": 3187
+       "cut_pct": 39.0,
+       "median_ms": 354
       },
       "es": {
-       "cut_pct": 49.5,
-       "median_ms": 334,
-       "p90_ms": 644
+       "cut_pct": 48.8,
+       "median_ms": 334
       },
       "it": {
-       "cut_pct": 40.0,
-       "median_ms": 354,
-       "p90_ms": 3204
+       "cut_pct": 39.8,
+       "median_ms": 354
       },
       "pt": {
-       "cut_pct": 53.5,
-       "median_ms": 354,
-       "p90_ms": 3114
+       "cut_pct": 50.2,
+       "median_ms": 354
       },
       "de": {
-       "cut_pct": 41.0,
-       "median_ms": 384,
-       "p90_ms": 3194
+       "cut_pct": 39.2,
+       "median_ms": 384
       },
       "nl": {
-       "cut_pct": 39.8,
-       "median_ms": 364,
-       "p90_ms": 3056
+       "cut_pct": 38.2,
+       "median_ms": 374
       }
      }
     },
     "silence 0.5 s": {
-     "cut_pct": 39.6,
+     "cut_pct": 37.4,
      "median_ms": 621,
-     "p90_ms": 822,
+     "p90_ms": 827,
      "languages": {
       "en": {
-       "cut_pct": 40.5,
-       "median_ms": 474,
-       "p90_ms": 664
+       "cut_pct": 40.2,
+       "median_ms": 474
       },
       "fr": {
-       "cut_pct": 48.5,
-       "median_ms": 624,
-       "p90_ms": 855
+       "cut_pct": 45.0,
+       "median_ms": 624
       },
       "es": {
-       "cut_pct": 42.0,
-       "median_ms": 634,
-       "p90_ms": 794
+       "cut_pct": 40.5,
+       "median_ms": 624
       },
       "it": {
-       "cut_pct": 34.0,
-       "median_ms": 654,
-       "p90_ms": 916
+       "cut_pct": 31.5,
+       "median_ms": 654
       },
       "pt": {
-       "cut_pct": 42.2,
-       "median_ms": 644,
-       "p90_ms": 844
+       "cut_pct": 39.0,
+       "median_ms": 644
       },
       "de": {
-       "cut_pct": 36.2,
-       "median_ms": 664,
-       "p90_ms": 844
+       "cut_pct": 34.5,
+       "median_ms": 664
       },
       "nl": {
-       "cut_pct": 33.8,
-       "median_ms": 654,
-       "p90_ms": 834
+       "cut_pct": 30.8,
+       "median_ms": 664
       }
      }
     },
     "silence 0.7 s": {
-     "cut_pct": 25.8,
-     "median_ms": 833,
-     "p90_ms": 1047,
+     "cut_pct": 24.2,
+     "median_ms": 835,
+     "p90_ms": 1052,
      "languages": {
       "en": {
-       "cut_pct": 27.0,
-       "median_ms": 684,
-       "p90_ms": 874
+       "cut_pct": 25.5,
+       "median_ms": 684
       },
       "fr": {
-       "cut_pct": 33.5,
-       "median_ms": 834,
-       "p90_ms": 1074
+       "cut_pct": 29.5,
+       "median_ms": 834
       },
       "es": {
-       "cut_pct": 24.0,
-       "median_ms": 844,
-       "p90_ms": 1014
+       "cut_pct": 26.5,
+       "median_ms": 834
       },
       "it": {
-       "cut_pct": 24.0,
-       "median_ms": 864,
-       "p90_ms": 1155
+       "cut_pct": 20.2,
+       "median_ms": 864
       },
       "pt": {
-       "cut_pct": 29.0,
-       "median_ms": 854,
-       "p90_ms": 1084
+       "cut_pct": 26.8,
+       "median_ms": 859
       },
       "de": {
-       "cut_pct": 23.5,
-       "median_ms": 884,
-       "p90_ms": 1075
+       "cut_pct": 22.5,
+       "median_ms": 884
       },
       "nl": {
-       "cut_pct": 19.8,
-       "median_ms": 864,
-       "p90_ms": 1054
+       "cut_pct": 18.2,
+       "median_ms": 884
       }
      }
     },
-    "silence 0.8 s": {
-     "cut_pct": 21.1,
-     "median_ms": 923,
-     "p90_ms": 1139,
+    "silence 1.0 s": {
+     "cut_pct": 11.6,
+     "median_ms": 1137,
+     "p90_ms": 1363,
      "languages": {
       "en": {
-       "cut_pct": 22.2,
-       "median_ms": 774,
-       "p90_ms": 964
+       "cut_pct": 12.2,
+       "median_ms": 984
       },
       "fr": {
-       "cut_pct": 26.8,
-       "median_ms": 924,
-       "p90_ms": 1165
+       "cut_pct": 13.8,
+       "median_ms": 1134
       },
       "es": {
-       "cut_pct": 20.8,
-       "median_ms": 934,
-       "p90_ms": 1104
+       "cut_pct": 15.5,
+       "median_ms": 1144
       },
       "it": {
-       "cut_pct": 20.0,
-       "median_ms": 954,
-       "p90_ms": 1234
+       "cut_pct": 10.5,
+       "median_ms": 1164
       },
       "pt": {
-       "cut_pct": 23.0,
-       "median_ms": 944,
-       "p90_ms": 1174
+       "cut_pct": 11.2,
+       "median_ms": 1164
       },
       "de": {
-       "cut_pct": 18.2,
-       "median_ms": 974,
-       "p90_ms": 1185
+       "cut_pct": 9.5,
+       "median_ms": 1184
       },
       "nl": {
-       "cut_pct": 17.0,
-       "median_ms": 954,
-       "p90_ms": 1144
+       "cut_pct": 8.8,
+       "median_ms": 1184
+      }
+     }
+    }
+   },
+   "notes": {
+    "same_share_as_silence": {
+     "rule": "Cue's threshold swept from 0.3 to 0.9 (maxPause 1.5 s) on the same turns; its median latency interpolated linearly at each silence rule's share of turns cut off",
+     "points": {
+      "Silence alone, 0.7 s": {
+       "cut_pct": 24.2,
+       "silence_median_ms": 835,
+       "cue_median_ms": 547
+      },
+      "silence 0.5 s": {
+       "cut_pct": 37.4,
+       "silence_median_ms": 621,
+       "cue_median_ms": 324
+      },
+      "silence 1.0 s": {
+       "cut_pct": 11.6,
+       "silence_median_ms": 1137,
+       "cue_median_ms": 1044
       }
      }
     }

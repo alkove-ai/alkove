@@ -63,13 +63,14 @@ internal fun checkLangs(langs: List<String>) {
     for (l in langs) if (l !in Lex.langs) throw AlkoveException("lang.unsupported", "No $l: ${Lex.langs.joinToString()} only.")
 }
 
-/** Text to phonemes in fr, en, es, pt, it, ca, ro: Lex's beam search, word by word. */
+/** Text to phonemes in fr, en, es, pt, it, ca, ro, de, nl, pl, sv: Lex's beam search, word by word, in the languages loaded. */
 class Lex(models: Models) : AutoCloseable {
     private val handle: Handle
 
     init {
-        models.need("lex")
-        handle = models.pinned { Handle(Native.lexNew(models.ptr("lex")), Native::lexFree) }
+        val names = models.lexNames
+        require(names.isNotEmpty()) { "lex not loaded: Models.load(listOf(\"lex\"), langs = listOf(...))" }
+        handle = models.pinned { Handle(Native.lexNew(models.ptr(names[0])), Native::lexFree).also { h -> names.drop(1).forEach { Native.lexAdd(h.value, models.ptr(it)) } } }
     }
 
     internal val ptr: Long
@@ -88,6 +89,9 @@ class Lex(models: Models) : AutoCloseable {
 
     /** [compile] with this Lex: a typed word in one or more of its languages. */
     fun compile(text: String, lang: List<String>): Word = compile(text, lang, this)
+
+    /** [commands] with this Lex. */
+    fun commands(spec: Map<String, Any?>, langs: List<String>): List<Map<String, Any?>> = commands(spec, langs, this)
 
     fun compile(text: String, lang: String): Word = compile(text, listOf(lang))
 
@@ -113,12 +117,26 @@ class Lex(models: Models) : AutoCloseable {
 
 /** A typed word in one or more languages (needs `lex`), or phonemes between slashes like "/kamij/" (does not). */
 @JvmOverloads
+// the languages whose Spot tops search these words, as the core picks them: each variant's language, else its word's first
+internal fun searchLangs(words: List<Map<String, Any?>>): List<String> =
+    words.flatMap { w -> (w["phonemes"] as? List<*>).orEmpty().mapNotNull { v -> ((v as? Map<*, *>)?.get("lang") as? String)?.ifEmpty { null } ?: ((w["lang"] as? List<*>)?.firstOrNull() as? String) } }.distinct()
+
+// Cue's file (Spot reads its speech plan), Spot's bottom, these languages' tops and the language head for two languages or more; no top when no language is known (the core then says which is missing)
+internal fun spotNames(langs: List<String>): List<String> = listOf("cue", "spot") + langs.map { "spot-$it" } + (if (langs.distinct().size > 1) listOf("spot-lang") else emptyList())
+
 fun compile(text: String, lang: List<String> = emptyList(), lex: Lex? = null): Word {
     checkLangs(lang)
     val args = Values.encode(mapOf("text" to text, "lang" to lang))
     val r = if (lex == null) Native.compile(0, args) else synchronized(lex) { Native.compile(lex.ptr, args) }
     val v = Values.decode(r).obj()
     return Word(v["word"].obj(), v["warnings"].arr().map(Warning::of))
+}
+
+/** An app's commands compiled per language, for [Listener] and the inputs: `{ commands: [{ id, phrases }], lists? }`; phrases hold {number} (1 to 99) and {list} slots, and come per language (`{ fr: [...], en: [...] }`) when there are several. */
+fun commands(spec: Map<String, Any?>, langs: List<String>, lex: Lex): List<Map<String, Any?>> {
+    checkLangs(langs)
+    val r = synchronized(lex) { Native.commands(lex.ptr, Values.encode(mapOf("spec" to spec, "langs" to langs))) }
+    return Values.decode(r).arr().map { it.obj() }
 }
 
 /** A word heard: its score against its threshold, in seconds from the stream's start; a wake listener's carries the word's raw audio (16 kHz), and with a `voiceprint` the likeness to the print. */
@@ -150,21 +168,30 @@ data class Wake(
 data class Heard(val step: Long, val speech: Double?, val scores: List<Pair<String, Double>>, val wakes: List<Wake>)
 
 /** Spot and the words it listens for, on 16 kHz audio of any block size: a wake word on a raw microphone. `words` are [Word]s or their JSON. */
-class Listener @JvmOverloads constructor(models: Models, words: List<Any>, context: String = "pause") : AutoCloseable {
+class Listener @JvmOverloads constructor(models: Models, words: List<Any>, context: String = "pause", commands: List<Map<String, Any?>> = emptyList()) : AutoCloseable {
     private val handle: Handle
     private var names: List<String> = emptyList()
 
     init {
         models.need("spot")
-        val a = args(words, context)
-        handle = models.pinned { Handle(Native.listenerNew(models.ptr("spot"), a), Native::listenerFree) }
+        val a = args(words, context, commands)
+        val spot = models.spotPtr()
+        handle = models.pinned { Handle(Native.listenerNew(spot, a), Native::listenerFree) }
     }
 
-    private fun args(words: List<Any>, context: String): ByteArray {
+    private fun args(words: List<Any>, context: String, commands: List<Map<String, Any?>> = emptyList()): ByteArray {
         val ws = words.map(Word::of)
         names = ws.map { it.text }
-        return Values.encode(mapOf("words" to ws.map { it.value }, "context" to context))
+        return Values.encode(mapOf("words" to ws.map { it.value }, "context" to context, "commands" to commands))
     }
+
+    /** Commands compiled by [commands], decoded at the end of each utterance from the next frame on; empty for none. */
+    @Synchronized
+    fun setCommands(commands: List<Map<String, Any?>>) = Native.listenerCommands(handle.value, Values.encode(mapOf("commands" to commands)))
+
+    /** What the utterances that ended since the last call gave: `{ type: "language", lang, p, start, end }` when two languages or more are loaded, `{ type: "command", id, phrase, slots, score, gap, lang, start, end }`; times in seconds of audio pushed. */
+    @Synchronized
+    fun events(): List<Map<String, Any?>> = Values.decode(Native.listenerEvents(handle.value)).arr().map { it.obj() }
 
     /** Listen for other words from the next frame on, on the same clock. */
     @Synchronized
@@ -207,7 +234,8 @@ class Enroller @JvmOverloads constructor(models: Models, word: Any, takes: Int =
     init {
         models.need("spot")
         val a = Values.encode(mapOf("word" to Word.of(word).value, "takes" to takes, "chain" to chain))
-        handle = models.pinned { Handle(Native.enrollerNew(models.ptr("spot"), a), Native::enrollerFree) }
+        val spot = models.spotPtr()
+        handle = models.pinned { Handle(Native.enrollerNew(spot, a), Native::enrollerFree) }
     }
 
     /** True once `takes` takes with the word were heard. */

@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use alkove_core::spot::{context_of, EnrollOptions, Enroller as CoreEnroller, Listener as CoreListener, Spot, Word, ENROLL};
+use alkove_core::spot::{context_of, langs_of, EnrollOptions, Enroller as CoreEnroller, Listener as CoreListener, Spot, SpotModels as CoreSpotModels, Word, ENROLL};
 use alkove_core::turn::{FarClock, InterruptParams, TurnParams, Turns};
 use alkove_core::{fp, lex, ChainEvent, ChainOptions, Models, Part, ProcessOptions, SpeechEvent, SpeechParams, Value};
 use pyo3::exceptions::{PyRuntimeError, PyTypeError, PyValueError};
@@ -102,6 +102,7 @@ fn record(e: &ChainEvent) -> (u8, f64, f64, f64) {
         ChainEvent::Level { voice_db, noise_db, ref_db } => (7, voice_db, noise_db, ref_db),
         ChainEvent::Far { start, end } => (8, start, end, 0.0),
         ChainEvent::Cancel { start } => (9, start, 0.0, 0.0),
+        ChainEvent::Mode { focus, separator, threads } => (10, b(focus), b(separator), threads as f64),
     }
 }
 
@@ -125,6 +126,46 @@ impl Model {
     #[getter]
     fn name(&self) -> &str {
         &self.inner.name
+    }
+}
+
+/// Cue's file, Spot's shared bottom and the tops of the languages added to it.
+#[pyclass(frozen, module = "alkove._alkove")]
+struct SpotModels {
+    inner: std::sync::Mutex<CoreSpotModels>,
+}
+
+impl SpotModels {
+    fn get(&self) -> CoreSpotModels {
+        self.inner.lock().expect("unpoisoned").clone()
+    }
+}
+
+#[pymethods]
+impl SpotModels {
+    #[new]
+    fn new(cue: &Model, bottom: &Model) -> Self {
+        SpotModels { inner: std::sync::Mutex::new(CoreSpotModels::new(&cue.inner, &bottom.inner)) }
+    }
+
+    // a language's top; its language
+    fn add(&self, top: &Model) -> PyResult<String> {
+        self.inner.lock().expect("unpoisoned").add(&top.inner).map_err(error)
+    }
+
+    #[getter]
+    fn langs(&self) -> Vec<String> {
+        self.get().langs()
+    }
+
+    // the language head: it runs on the bottom when two tops or more do
+    fn set_lang(&self, head: &Model) -> PyResult<()> {
+        self.inner.lock().expect("unpoisoned").set_lang(&head.inner).map_err(error)
+    }
+
+    // languages the language head chooses among without a top
+    fn add_langs(&self, langs: Vec<String>) -> PyResult<()> {
+        self.inner.lock().expect("unpoisoned").add_langs(&langs).map_err(error)
     }
 }
 
@@ -159,7 +200,7 @@ struct Chain {
 #[pymethods]
 impl Chain {
     #[new]
-    #[pyo3(signature = (focus, cue, gate, normalize, strength, sleep, speech_params, print=None, levels=false, near=None, turn=None, interrupt=None, timbre=None))]
+    #[pyo3(signature = (focus, cue, gate, normalize, strength, sleep, speech_params, print=None, levels=false, near=None, turn=None, interrupt=None, timbre=None, low_power=None))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         focus: &Model,
@@ -175,8 +216,9 @@ impl Chain {
         turn: Option<&Bound<'_, PyAny>>,
         interrupt: Option<&Bound<'_, PyAny>>,
         timbre: Option<&Model>,
+        low_power: Option<bool>,
     ) -> PyResult<Self> {
-        let opts = ChainOptions { gate, normalize, strength, print: print.map(floats).transpose()?, sample: None, speech: speech(speech_params), sleep, levels, near };
+        let opts = ChainOptions { gate, normalize, strength, print: print.map(floats).transpose()?, sample: None, speech: speech(speech_params), sleep, levels, near, low_power };
         let turns = turns(turn, interrupt, &opts.speech)?;
         let mut inner = alkove_core::Chain::new(&focus.inner, &cue.inner, opts).map_err(error)?;
         if let Some(t) = timbre {
@@ -198,6 +240,7 @@ impl Chain {
         turned.clear();
         let out = py.detach(|| {
             fp::exact(|| {
+                inner.far_end(far_quiet_ms <= 0.0);
                 let out = inner.step(&hop, events).to_vec();
                 if turns.as_mut().is_some_and(|t| t.hop(events, far_quiet_ms, turned)) {
                     inner.reset_turn();
@@ -311,8 +354,8 @@ impl CueTurns {
     }
 }
 
-fn models(focus: Option<&Model>, cue: Option<&Model>, spot: Option<&Model>, timbre: Option<&Model>) -> Models {
-    Models { focus: focus.map(|m| m.inner.clone()), cue: cue.map(|m| m.inner.clone()), spot: spot.map(|m| m.inner.clone()), timbre: timbre.map(|m| m.inner.clone()) }
+fn models(focus: Option<&Model>, cue: Option<&Model>, spot: Option<&SpotModels>, timbre: Option<&Model>) -> Models {
+    Models { focus: focus.map(|m| m.inner.clone()), cue: cue.map(|m| m.inner.clone()), spot: spot.map(SpotModels::get), timbre: timbre.map(|m| m.inner.clone()) }
 }
 
 fn options(o: &Bound<'_, PyDict>) -> PyResult<ProcessOptions> {
@@ -329,7 +372,7 @@ struct Live {
 #[pymethods]
 impl Live {
     #[new]
-    #[pyo3(signature = (focus, cue, rate, gate, normalize, strength, sleep, speech_params, print=None, levels=false, near=None, turn=None, interrupt=None, timbre=None))]
+    #[pyo3(signature = (focus, cue, rate, gate, normalize, strength, sleep, speech_params, print=None, levels=false, near=None, turn=None, interrupt=None, timbre=None, low_power=None, spot=None))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         focus: &Model,
@@ -346,18 +389,23 @@ impl Live {
         turn: Option<&Bound<'_, PyAny>>,
         interrupt: Option<&Bound<'_, PyAny>>,
         timbre: Option<&Model>,
+        low_power: Option<bool>,
+        spot: Option<&SpotModels>,
     ) -> PyResult<Self> {
-        let opts = ChainOptions { gate, normalize, strength, print: print.map(floats).transpose()?, sample: None, speech: speech(speech_params), sleep, levels, near };
+        let opts = ChainOptions { gate, normalize, strength, print: print.map(floats).transpose()?, sample: None, speech: speech(speech_params), sleep, levels, near, low_power };
         let turns = turns(turn, interrupt, &opts.speech)?;
         let mut inner = alkove_core::Live::new(&focus.inner, &cue.inner, rate, opts).map_err(error)?;
         if let Some(t) = timbre {
             inner.attach_timbre(&t.inner).map_err(error)?;
         }
         inner.set_turns(turns);
+        if let Some(s) = spot {
+            inner.attach_spot(&s.get()).map_err(error)?;
+        }
         Ok(Live { inner, events: Vec::new() })
     }
 
-    // the samples ready, the events in order, the turns' and interruptions' events
+    // the samples ready, the events in order, then the turns', interruptions' and learned print's events
     fn push<'py>(&mut self, py: Python<'py>, pcm: &[u8]) -> PyResult<(Bound<'py, PyByteArray>, Records, Bound<'py, PyAny>)> {
         let pcm = floats(pcm)?;
         let (inner, events) = (&mut self.inner, &mut self.events);
@@ -369,7 +417,9 @@ impl Live {
                 out
             })
         });
-        let turned = to_py(py, &Value::Arr(self.inner.take_turned()))?;
+        let mut turned = self.inner.take_turned();
+        turned.extend(self.inner.take_learned());
+        let turned = to_py(py, &Value::Arr(turned))?;
         Ok((bytes(py, &out), self.events.iter().map(record).collect(), turned))
     }
 
@@ -381,7 +431,7 @@ impl Live {
     #[pyo3(signature = (print=None))]
     fn set_print(&mut self, print: Option<&[u8]>) -> PyResult<()> {
         let p = print.map(floats).transpose()?;
-        self.inner.chain_mut().set_print(p.as_deref()).map_err(error)
+        self.inner.set_print(p.as_deref()).map_err(error)
     }
 
     #[pyo3(signature = (sample=None))]
@@ -478,7 +528,7 @@ fn part(py: Python<'_>, mut p: Part) -> PyResult<(Bound<'_, PyByteArray>, Bound<
 impl Processor {
     #[new]
     #[pyo3(signature = (focus_model, cue_model, spot_model, options, timbre_model=None))]
-    fn new(focus_model: Option<&Model>, cue_model: Option<&Model>, spot_model: Option<&Model>, options: &Bound<'_, PyDict>, timbre_model: Option<&Model>) -> PyResult<Self> {
+    fn new(focus_model: Option<&Model>, cue_model: Option<&Model>, spot_model: Option<&SpotModels>, options: &Bound<'_, PyDict>, timbre_model: Option<&Model>) -> PyResult<Self> {
         let inner = alkove_core::Processor::new(&models(focus_model, cue_model, spot_model, timbre_model), self::options(options)?).map_err(error)?;
         Ok(Processor { inner })
     }
@@ -504,7 +554,7 @@ fn process<'py>(
     py: Python<'py>,
     focus_model: Option<&Model>,
     cue_model: Option<&Model>,
-    spot_model: Option<&Model>,
+    spot_model: Option<&SpotModels>,
     pcm: &[u8],
     options: &Bound<'_, PyDict>,
     timbre_model: Option<&Model>,
@@ -527,6 +577,11 @@ impl Lex {
     #[new]
     fn new(model: &Model) -> PyResult<Self> {
         Ok(Lex { inner: lex::Lex::new(&model.inner).map_err(error)? })
+    }
+
+    // another language's Lex
+    fn add(&mut self, model: &Model) -> PyResult<()> {
+        self.inner.add(&model.inner).map_err(error)
     }
 
     // each text's pronunciations, the likeliest first: [{ ids, ipa, p }]
@@ -562,6 +617,18 @@ fn compile<'py>(py: Python<'py>, lex: Option<PyRefMut<'_, Lex>>, text: &str, lan
     to_py(py, &alkove_core::value::obj([("word", w.to_value()), ("warnings", Value::Arr(w.warnings))]))
 }
 
+/// An app's commands { commands: [{ id, phrases }], lists? }, compiled for each language: [compiled commands].
+#[pyfunction]
+fn commands<'py>(py: Python<'py>, mut lex: PyRefMut<'_, Lex>, spec: &Bound<'_, PyAny>, langs: Vec<String>) -> PyResult<Bound<'py, PyAny>> {
+    let spec = from_py(spec)?;
+    let list = alkove_core::spot::commands::compile_spec(&spec, &langs, &mut lex.inner).map_err(error)?;
+    to_py(py, &Value::Arr(list.iter().map(|c| c.to_value()).collect()))
+}
+
+fn compiled(v: &Value) -> PyResult<Vec<alkove_core::spot::commands::Commands>> {
+    v.get("commands").and_then(Value::arr).unwrap_or(&[]).iter().map(alkove_core::spot::commands::Commands::from_value).collect::<Result<Vec<_>, _>>().map_err(error)
+}
+
 /// A word's JSON as this version reads it, or None when it was compiled for another Spot.
 #[pyfunction]
 fn word<'py>(py: Python<'py>, json: &Bound<'_, PyAny>) -> PyResult<Bound<'py, PyAny>> {
@@ -577,7 +644,7 @@ fn distance(a: &str, b: &str) -> f64 {
     lex::distance_ipa(a, b)
 }
 
-/// Spot's 58 phonemes, in the order of its classes.
+/// Spot's 65 phonemes, in the order of its classes.
 #[pyfunction]
 fn inventory() -> Vec<String> {
     alkove_core::spot::phones::inventory().phones.iter().map(|p| alkove_core::text::nfc(p)).collect()
@@ -597,16 +664,33 @@ struct Listener {
 
 #[pymethods]
 impl Listener {
+    // options { words, context, commands? }: the commands' languages' tops run too
     #[new]
-    fn new(spot: &Model, options: &Bound<'_, PyDict>) -> PyResult<Self> {
+    fn new(spot: &SpotModels, options: &Bound<'_, PyDict>) -> PyResult<Self> {
         let (ws, context) = words(options)?;
-        Ok(Listener { inner: CoreListener::new(&spot.inner, ws, context).map_err(error)? })
+        let cmds = compiled(&from_py(options.as_any())?)?;
+        let langs: Vec<String> = cmds.iter().map(|c| c.lang.clone()).collect();
+        let mut inner = CoreListener::with_langs(&spot.get(), ws, context, &langs).map_err(error)?;
+        inner.set_commands(cmds).map_err(error)?;
+        Ok(Listener { inner })
     }
 
+    // { commands: [compiled commands] }; models.missing when a language has no top in this listener
+    fn set_commands(&mut self, options: &Bound<'_, PyDict>) -> PyResult<()> {
+        let cmds = compiled(&from_py(options.as_any())?)?;
+        self.inner.set_commands(cmds).map_err(error)
+    }
+
+    // the language and command events of the utterances that ended since the last call
+    fn events<'py>(&mut self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        let evs = self.inner.events();
+        to_py(py, &Value::Arr(evs))
+    }
+
+    // models.missing when a word's language has no top in this listener
     fn set_words(&mut self, options: &Bound<'_, PyDict>) -> PyResult<()> {
         let (ws, context) = words(options)?;
-        self.inner.spotter.set(ws, context);
-        Ok(())
+        self.inner.set(ws, context).map_err(error)
     }
 
     // [[step, speech or None, [scores], [wakes]]] per frame of 30 ms
@@ -642,10 +726,11 @@ struct Enroller {
 impl Enroller {
     #[new]
     #[pyo3(signature = (spot, word, takes, chain))]
-    fn new(spot: &Model, word: &Bound<'_, PyAny>, takes: usize, chain: &str) -> PyResult<Self> {
+    fn new(spot: &SpotModels, word: &Bound<'_, PyAny>, takes: usize, chain: &str) -> PyResult<Self> {
         let w = Word::of(&from_py(word)?).map_err(error)?;
         let opts = EnrollOptions { takes, ..ENROLL };
-        Ok(Enroller { spot: Spot::new(&spot.inner).map_err(error)?, inner: CoreEnroller::new(&w.text, &w.lang, w.phonemes, chain, opts) })
+        let models = spot.get().only(&langs_of(std::slice::from_ref(&w))).map_err(error)?.without_lang();
+        Ok(Enroller { spot: Spot::new(&models).map_err(error)?, inner: CoreEnroller::new(&w.text, &w.lang, w.phonemes, chain, opts) })
     }
 
     // { takes, done }: the takes heard in this block
@@ -655,7 +740,7 @@ impl Enroller {
         let takes = py.detach(|| {
             fp::exact(|| {
                 let mut takes = Vec::new();
-                spot.push(&pcm, |_, logp, speech| inner.frame(logp, speech, |t| takes.push(t.to_value())));
+                spot.push(&pcm, |_, frames, speech| inner.frame(frames, speech, |t| takes.push(t.to_value())));
                 takes
             })
         });
@@ -812,6 +897,7 @@ fn _alkove(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("VERSION", env!("CARGO_PKG_VERSION"))?;
     m.add("NEAR_GAP_DB", alkove_core::NEAR_GAP_DB)?;
     m.add_class::<Model>()?;
+    m.add_class::<SpotModels>()?;
     m.add_class::<Chain>()?;
     m.add_class::<Processor>()?;
     m.add_class::<Live>()?;
@@ -825,6 +911,7 @@ fn _alkove(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(voiceprint, m)?)?;
     m.add("LANGS", lex::LANGS.to_vec())?;
     m.add_function(wrap_pyfunction!(compile, m)?)?;
+    m.add_function(wrap_pyfunction!(commands, m)?)?;
     m.add_function(wrap_pyfunction!(word, m)?)?;
     m.add_function(wrap_pyfunction!(distance, m)?)?;
     m.add_function(wrap_pyfunction!(inventory, m)?)?;

@@ -1,39 +1,114 @@
 {
- "model": "alkove-lex-1-preview",
- "file": "alkove-lex-1-preview.alk",
- "bytes": 1818020,
- "sha256": "1e64ca9f5c2281cadae0f9c4a944cd1b1b433f0c0c29760c36340c97f7308957",
+ "model": "alkove-lex-1",
+ "files": [
+  {
+   "file": "alkove-lex-1-fr.alk",
+   "bytes": 1252088,
+   "sha256": "280f64fa48509f44893ec13a7000ebf321c54fd4d732f0bffd173777bc8847b5"
+  },
+  {
+   "file": "alkove-lex-1-en.alk",
+   "bytes": 1465760,
+   "sha256": "37029e330b7afc3984784a39e4577f6a0e0cb33037adb8070cbd283d06cbabe0"
+  },
+  {
+   "file": "alkove-lex-1-es.alk",
+   "bytes": 386680,
+   "sha256": "01ba0aeb04b7d4cfe216e620d65f009849ef4ab841f8ce98b9a20e35df07dcf1"
+  },
+  {
+   "file": "alkove-lex-1-pt.alk",
+   "bytes": 1470971,
+   "sha256": "1af83d0d607c16972e05c990ea7c803ce614a6df4ea93a001cbc55748c4a4c85"
+  },
+  {
+   "file": "alkove-lex-1-it.alk",
+   "bytes": 1190010,
+   "sha256": "0a88b0616927675f588ae7a81a3b25813a642d10534ff5dc475d796c57e7387b"
+  },
+  {
+   "file": "alkove-lex-1-ca.alk",
+   "bytes": 1157080,
+   "sha256": "4b6f0bb9dcbadfd0efaf4065acde4b974b59e5502f1ecd8818332d0189253b8a"
+  },
+  {
+   "file": "alkove-lex-1-ro.alk",
+   "bytes": 369425,
+   "sha256": "6c49c0bfb3b9ac55f6483b0ec0e05cd62ba975a32923dff794a4a76a0dfa7d45"
+  },
+  {
+   "file": "alkove-lex-1-de.alk",
+   "bytes": 1356248,
+   "sha256": "64ed6add4fb369f1b1a9a43c1028d570d1ae740e37a2163417bbe6d9fa997d88"
+  },
+  {
+   "file": "alkove-lex-1-nl.alk",
+   "bytes": 1147472,
+   "sha256": "5e05ffd8ac66047cd1049dc1aa98c1b9ef086eb94fc575eb8440a5beef1db683"
+  },
+  {
+   "file": "alkove-lex-1-pl.alk",
+   "bytes": 395038,
+   "sha256": "f4250c033c1555d8076bd7b15884741accde3f88a751ae44f08972de88e89de4"
+  },
+  {
+   "file": "alkove-lex-1-sv.alk",
+   "bytes": 1171030,
+   "sha256": "58fd5c019711e2604f204618d79bd0c744bb31acda6af45cd758699a7b945f56"
+  }
+ ],
  "benchmarks": [
   {
    "id": "held-out-words",
    "data": [],
-   "protocol": "300 held-out words across the 7 languages.",
+   "protocol": "21011 dictionary words held out of training across the 11 languages, the model alone without the exception list; English on American and British English, Spanish on Spain's and Latin America's, Portuguese on Brazil's and Portugal's.",
    "metrics": {
-    "first_right": "first pronunciation right, %"
+    "first_right": "first pronunciation right, %",
+    "words": "held-out words"
    },
    "results": {
-    "first_right": 86.0
+    "first_right": {
+     "fr": 87.1,
+     "en": 75.1,
+     "es": 97.3,
+     "pt": 82.4,
+     "it": 92.7,
+     "ca": 94.0,
+     "ro": 93.9,
+     "de": 85.5,
+     "nl": 88.7,
+     "pl": 98.4,
+     "sv": 83.5,
+     "mean": 89.0
+    },
+    "words": {
+     "fr": 2112,
+     "en": 2296,
+     "es": 2850,
+     "pt": 2646,
+     "it": 1745,
+     "ca": 955,
+     "ro": 425,
+     "de": 2786,
+     "nl": 943,
+     "pl": 3171,
+     "sv": 1082
+    }
    }
   },
   {
    "id": "speed-native",
    "data": [],
-   "protocol": "crates/core/examples/lex.rs on the published file: Lex's beam search (3 beams) on 43 words and phrases of the seven languages, 20 rounds, one thread, the median of several passes; with the engine's own time per run of each plan (crates/engine/examples/bench.rs, 3000 runs). Measured 2026-10-20.",
+   "protocol": "crates/core/examples/lex.rs: the core's beam search (3 beams) on its 860 words of seven languages, one thread, median of 3 runs; on the phone pinned to a 4.74 GHz core (taskset 80); on the Mac only when alkove-cue-1-preview gave back its published 90 us before and after. Measured 2026-11-29 on alkove-next 2441ea5.",
    "metrics": {
-    "ms_per_word": "ms per word, the beam search whole",
-    "encoder_us": "µs per run of the encoder (once per word)",
-    "decoder_us": "µs per run of the decoder (once per step)"
+    "ms_per_word": "ms per word, the beam search whole"
    },
    "results": {
     "Galaxy Z Fold8 (SM-F971B, Snapdragon SM8850), Android 17, native arm64": {
-     "ms_per_word": 2.9,
-     "encoder_us": 1110,
-     "decoder_us": 188
+     "ms_per_word": 0.9
     },
     "Apple M1 Max, macOS, native arm64": {
-     "ms_per_word": 4.1,
-     "encoder_us": 1598,
-     "decoder_us": 269
+     "ms_per_word": 1.1
     }
    }
   }

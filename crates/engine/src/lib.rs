@@ -5,9 +5,12 @@ mod gemm;
 mod kernels;
 pub mod math;
 mod ops;
+mod pool;
 mod simd;
 
-use std::collections::{HashMap, HashSet};
+pub use pool::{max_threads, set_threads, threads};
+
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
 
@@ -27,7 +30,7 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Error::Format(m) => write!(f, "bad .alk file: {m}"),
-            Error::Version(v) => write!(f, ".alk version {v}, this engine reads {}", format::VERSION),
+            Error::Version(v) => write!(f, ".alk version {v}, this engine reads 1 to {}", format::VERSION),
             Error::Op(i, m) => write!(f, "bad .alk file: instruction {i}: {m}"),
             Error::Length(n) => write!(f, "input of {n} samples: out of the model's range"),
             Error::Plan(i) => write!(f, "no plan {i} in this model"),
@@ -87,6 +90,7 @@ pub struct Model {
     pub name: String,
     weights: Vec<Vec<f32>>,
     plans: Vec<Plan>,
+    data: BTreeMap<String, Vec<u8>>,
 }
 
 impl Model {
@@ -107,15 +111,36 @@ impl Model {
         if plans.is_empty() {
             return Err(Error::Format("no plan"));
         }
+        let mut data = BTreeMap::new();
+        if h.version >= 2 {
+            for _ in 0..r.usize()? {
+                let (name, off, len) = (r.str()?, r.usize()?, r.usize()?);
+                let bytes = h.blobs.get(off..format::add(off, len)?).ok_or(Error::Format("data past the end"))?;
+                if name.is_empty() {
+                    return Err(Error::Format("data with no name"));
+                }
+                if data.insert(name, bytes.to_vec()).is_some() {
+                    return Err(Error::Format("two data of the same name"));
+                }
+            }
+        }
         if !r.done() {
-            return Err(Error::Format("trailing bytes after the plans"));
+            return Err(Error::Format("trailing bytes in the model section"));
         }
         let weights = pack(weights, &mut plans);
-        Ok(Model { name, weights, plans })
+        Ok(Model { name, weights, plans, data })
     }
 
     pub fn plans(&self) -> &[Plan] {
         &self.plans
+    }
+
+    pub fn data(&self, name: &str) -> Option<&[u8]> {
+        self.data.get(name).map(Vec::as_slice)
+    }
+
+    pub fn data_names(&self) -> impl Iterator<Item = &str> {
+        self.data.keys().map(String::as_str)
     }
 }
 
@@ -260,6 +285,7 @@ pub struct Session {
     plan: usize,
     arena: Vec<f32>,
     frames: usize,
+    threads: usize,
 }
 
 impl Session {
@@ -272,7 +298,7 @@ impl Session {
         let p = model.plans.get(plan).ok_or(Error::Plan(plan))?;
         let arena = zeros(p.arena)?;
         let frames = p.frames.map_or(0, |f| f.of(f.max_len));
-        Ok(Session { model, plan, arena, frames })
+        Ok(Session { model, plan, arena, frames, threads: 0 })
     }
 
     pub fn plan(&self) -> &Plan {
@@ -305,13 +331,24 @@ impl Session {
         Some(&self.arena[io.off..io.off + io.len])
     }
 
+    // this session's thread count, whatever `set_threads` says; 0 follows it
+    pub fn set_threads(&mut self, n: usize) {
+        self.threads = n;
+    }
+
     pub fn run(&mut self) {
-        for i in 0..self.plan().ops.len() {
-            self.step(i);
-        }
+        pool::with(self.threads, || {
+            for i in 0..self.plan().ops.len() {
+                self.exec(i);
+            }
+        })
     }
 
     pub fn step(&mut self, i: usize) {
+        pool::with(self.threads, || self.exec(i))
+    }
+
+    fn exec(&mut self, i: usize) {
         let m = &*self.model;
         // Safety: every instruction was checked against this arena's size at load.
         unsafe { kernels::exec(self.arena.as_mut_ptr(), &m.plans[self.plan].ops[i], &m.weights, self.frames) }

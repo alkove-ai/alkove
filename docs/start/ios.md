@@ -7,7 +7,7 @@ sidebar:
 
 ```swift
 // Package.swift, or File > Add Package Dependencies in Xcode
-.package(url: "https://github.com/alkove-ai/alkove.git", from: "0.5.0")
+.package(url: "https://github.com/alkove-ai/alkove.git", from: "0.6.0")
 // the target
 .product(name: "Alkove", package: "alkove")
 ```
@@ -104,7 +104,7 @@ When the device cannot keep up, the input does not stutter: it sends the raw mic
 ## A wake word
 
 ```swift
-let word = try Lex(models: try await Alkove.models(["lex"])).compile("Camille", lang: "fr")
+let word = try Lex(models: try await Models.load(["lex"], langs: ["fr"])).compile("Camille", lang: "fr")
 UserDefaults.standard.set(try word.toJson(), forKey: "word")
 
 let listener = try await WakeListener.start(WakeOptions(words: [word]))   // after a pause by default
@@ -135,7 +135,7 @@ let s = try Processor(models: models, voiceprint: userAlone)   // or a few secon
 ## In a LiveKit room
 
 ```swift
-.package(url: "https://github.com/alkove-ai/alkove-livekit-swift.git", from: "0.5.0")
+.package(url: "https://github.com/alkove-ai/alkove-livekit-swift.git", from: "0.6.0")
 .product(name: "AlkoveLiveKit", package: "alkove-livekit-swift")
 ```
 

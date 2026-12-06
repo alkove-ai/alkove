@@ -14,12 +14,12 @@ object Fixtures {
     val golden: Map<String, Any?> by lazy { Json.parse(File(dir, "core.json").readText()).obj() }
 
     // the SDK's test models when they are there, else Hugging Face into a temporary cache
-    fun load(vararg names: String): Models {
-        val local = names.all { File(modelDir, Models.MANIFEST["models"].obj()[it].obj().str("file")).exists() }
-        if (local) return Models.load(names.toList(), dir = modelDir)
+    fun load(vararg names: String, langs: List<String> = emptyList()): Models {
+        val local = Models.expand(names.toList(), langs).all { File(modelDir, Models.MANIFEST["models"].obj()[it].obj().str("file")).exists() }
+        if (local) return Models.load(names.toList(), langs, dir = modelDir)
         check(System.getenv("ALKOVE_MODELS_REQUIRED") == null) { "no models in packages/alkove/.cache/models, and CI requires them" }
         assumeTrue("no models in packages/alkove/.cache/models", System.getenv("ALKOVE_FETCH") != null)
-        return Models.load(names.toList(), cache = File(System.getProperty("java.io.tmpdir"), "alkove-test"))
+        return Models.load(names.toList(), langs, cache = File(System.getProperty("java.io.tmpdir"), "alkove-test"))
     }
 
     fun rng(seed: Long): () -> Double {

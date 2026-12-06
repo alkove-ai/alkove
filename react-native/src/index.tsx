@@ -4,7 +4,7 @@ import { PermissionsAndroid, Platform } from 'react-native';
 import Native, { type NativeEvent } from './NativeAlkove';
 import { same } from './same';
 
-export type Lang = 'fr' | 'en' | 'es' | 'pt' | 'it' | 'ca' | 'ro';
+export type Lang = 'fr' | 'en' | 'es' | 'pt' | 'it' | 'ca' | 'ro' | 'de' | 'nl' | 'pl' | 'sv';
 export type Mode = 'raw' | 'focus' | 'focus+print' | 'spot' | 'spot+print';
 export type Status = 'starting' | 'running' | 'interrupted' | 'disposed';
 export type Context = 'pause' | 'anywhere' | 'both';
@@ -63,6 +63,36 @@ export interface InputEvents {
   status: Status;
   diag: Diag;
   mic: { state: 'muted' | 'unmuted' | 'lost' | 'reopened' | 'denied' };
+  command: CommandEvent;
+  language: LanguageEvent;
+}
+
+// an app's commands: { id, phrases }, phrases with {number} (1 to 99) and {list} slots, per language ({ fr: [...] }) when there are several
+export interface CommandSpec {
+  commands: readonly { id: string; phrases: readonly string[] | Partial<Record<Lang, readonly string[]>> }[];
+  lists?: Record<string, readonly string[] | Partial<Record<Lang, readonly string[]>>>;
+}
+
+// the compiled commands of one language, as Spot.commands gives them: kept as is, passed to input.setCommands
+export type CommandsJSON = Record<string, unknown>;
+
+export interface CommandEvent {
+  id: string;
+  phrase: string;
+  slots: Record<string, string | number>;
+  score: number;
+  // how far it led the best phrase of another command, per frame: 0.25 at least
+  gap: number;
+  lang: Lang;
+  start: number;
+  end: number;
+}
+
+export interface LanguageEvent {
+  lang: Lang;
+  p: number;
+  start: number;
+  end: number;
 }
 
 export class AlkoveError extends Error {
@@ -111,6 +141,10 @@ let config: Config = {};
 export interface UsageOptions {
   voiceprint?: boolean;
   typedWords?: boolean;
+  // a wake listener's: the languages of its words, Spot's top for each; an agent's: its `langs`, Spot's bottom and language head for two or more; Lex for each with typedWords
+  langs?: Lang[];
+  // an agent's wake words, as useAgentInput takes them: their tops, the head with two languages, Lex for a typed word
+  wake?: { words: readonly (Word | Record<string, unknown> | string)[]; lang?: Lang | Lang[] };
 }
 
 export interface Progress {
@@ -132,6 +166,8 @@ function listen(id: number, fn: (e: NativeEvent) => void): () => void {
 }
 
 const langsOf = (lang: Lang | readonly Lang[] | undefined): Lang[] => (lang === undefined ? [] : typeof lang === 'string' ? [lang] : [...lang]);
+
+const wakeOf = (o: UsageOptions): string => (o.wake ? JSON.stringify({ words: o.wake.words.map(wordJSON), lang: langsOf(o.wake.lang) }) : '');
 
 function usageOf(usage: Usage): Usage {
   if (usage !== 'call' && usage !== 'agent' && usage !== 'wake') throw new TypeError(`usage: 'call', 'agent' or 'wake', not ${String(usage)}`);
@@ -163,7 +199,7 @@ export const Alkove = {
     const onProgress = opts.onProgress;
     const off = onProgress ? listen(id, (e) => e.type === 'progress' && onProgress(JSON.parse(e.json))) : null;
     try {
-      await Native.preload(id, usageOf(usage), !!opts.voiceprint, !!opts.typedWords);
+      await Native.preload(id, usageOf(usage), !!opts.voiceprint, !!opts.typedWords, opts.langs ?? [], wakeOf(opts));
     } catch (e) {
       throw errorOf(e);
     } finally {
@@ -174,7 +210,7 @@ export const Alkove = {
   // true when everything is already on the device: an input can start without network
   async cached(usage: Usage, opts: UsageOptions = {}): Promise<boolean> {
     try {
-      return await Native.cached(usageOf(usage), !!opts.voiceprint, !!opts.typedWords);
+      return await Native.cached(usageOf(usage), !!opts.voiceprint, !!opts.typedWords, opts.langs ?? [], wakeOf(opts));
     } catch (e) {
       throw errorOf(e);
     }
@@ -187,6 +223,15 @@ export const Spot = {
     try {
       const r = JSON.parse(await Native.compile(text, langsOf(opts.lang)));
       return new Word(r.word, r.warnings);
+    } catch (e) {
+      throw errorOf(e);
+    }
+  },
+
+  // an app's commands compiled per language, for input.setCommands
+  async commands(spec: CommandSpec, opts: { langs: readonly Lang[] }): Promise<CommandsJSON[]> {
+    try {
+      return JSON.parse(await Native.commands(JSON.stringify(spec), [...opts.langs]));
     } catch (e) {
       throw errorOf(e);
     }
@@ -206,17 +251,23 @@ export interface WakeOptions {
   // only this voice wakes it: a print's JSON, or a few seconds of the user alone at 16 kHz
   voiceprint?: VoiceprintJSON | number[] | null;
   trace?: boolean;
+  // a `language` event per utterance among these and the words' languages
+  langs?: Lang[];
 }
 
 export interface AgentOptions {
   voiceprint?: VoiceprintJSON | number[] | null;
   output?: Partial<{ format: 'f32' | 's16'; rate: number; chunkMs: number }>;
   near?: boolean;
+  // true: Focus without its separator; false: never cut; unset: adapts to the device (diag `focus.mode`)
+  lowPower?: boolean;
   turn?: Partial<{ threshold: number; minPause: number; maxPause: number }>;
   wake?: { words: readonly (Word | Record<string, unknown> | string)[]; lang?: Lang | Lang[]; context?: Context };
   onlyMyVoice?: boolean;
   keepRecent?: number;
   trace?: boolean;
+  // a `language` event per utterance among these, the wake words' and the commands' languages: Spot's bottom and its language head, no top
+  langs?: Lang[];
 }
 
 // what a running input takes from the app, as the web input's methods
@@ -231,6 +282,8 @@ export interface InputHandle {
   record(seconds: number): Promise<ArrayBuffer>;
   // since the models started, null before
   stats(): Promise<{ speechSeconds: number; seconds: number; noiseRemovedDb: number | null } | null>;
+  // commands compiled by Spot.commands: each utterance's 'command', and with two languages its 'language'; null for none
+  setCommands(commands: readonly CommandsJSON[] | null): void;
 }
 
 export interface InputState {
@@ -338,7 +391,7 @@ function useInput(kind: 'wake' | 'agent', options: object & HookOptions, live: r
         }
       };
       const stats = async () => JSON.parse(await Native.stats(id));
-      setInput({ listen: (on) => call('listen', on), hold: () => call('hold'), release: () => call('release'), farEndActive: (on) => call('farEndActive', on), recent, record, stats });
+      setInput({ listen: (on) => call('listen', on), hold: () => call('hold'), release: () => call('release'), farEndActive: (on) => call('farEndActive', on), recent, record, stats, setCommands: (c) => call('setCommands', c ?? []) });
       setStatus(r.status);
       setMode(r.mode);
     });

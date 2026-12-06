@@ -85,12 +85,13 @@ impl Enroller {
         self.takes.iter().filter(|t| t.ok).count() >= self.opts.takes
     }
 
-    pub fn frame(&mut self, logp: &[f32], speech: Option<f32>, mut on_take: impl FnMut(&Take)) {
+    pub fn frame(&mut self, frames: &super::Frames, speech: Option<f32>, mut on_take: impl FnMut(&Take)) {
         let t = self.t;
         self.t += 1;
         let mut best = NEG;
         let mut which = 0;
-        for (i, s) in self.searches.iter_mut().enumerate() {
+        for (i, (s, v)) in self.searches.iter_mut().zip(&self.phonemes).enumerate() {
+            let Some(logp) = super::frame_of(frames, &v.lang, &self.lang) else { continue };
             let r = s.step(logp, t);
             if r.score > best {
                 best = r.score;

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import type { WordJSON } from '../src/core/spot/spot'
-import { MODELS, type ModelName } from '../src/manifest'
+import { MODELS, spotModels, type ModelName } from '../src/manifest'
 import { modelBytes, noise, wav } from './helpers'
 
 // the built worker fed messages on a simulated clock: every channel gives what the worker before the core gave (compared side by side, then kept as digests)
@@ -98,7 +98,7 @@ async function run(file: string, s: Scenario) {
   await rt.send({ type: 'boot', module })
   await bg.send({ type: 'boot', module })
   // as the SDK does: Focus comes with Timbre
-  await rt.send({ type: 'models', id: 1, models: bytes([...s.models, 'spot', ...(s.models.includes('focus') ? (['timbre'] as ModelName[]) : [])]) })
+  await rt.send({ type: 'models', id: 1, models: bytes([...new Set([...s.models, ...spotModels(['fr']), ...(s.models.includes('focus') ? (['timbre'] as ModelName[]) : [])])]) })
   await bg.send({ type: 'models', id: 1, models: bytes(['timbre']) })
   const [rtSide, bgSide] = channel()
   const [appOut, workerOut] = channel()
@@ -313,6 +313,45 @@ describe('the workers, before the core and on it', () => {
     const events = rt.posted.filter((m) => (m as { type: string }).type === 'events').flatMap((m) => (m as { list: { code?: string; data?: { print?: boolean } }[] }).list)
     expect(events.some((e) => e.code === 'focus.print' && e.data?.print)).toBe(true)
   }, 600_000)
+
+  it('commands set on a running call: Spot loaded on the way, the command told behind Focus on the page clock', async () => {
+    const { WasmEngine } = await import('../src/core/engine')
+    const { Alk } = await import('../src/engine/alk')
+    const spec = { commands: [{ id: 'amend', phrases: ['cet amendement porte sur la composition du haut conseil'] }, { id: 'light', phrases: ['allume la lumière du salon'] }] }
+    const commands = new WasmEngine(await Alk.create(module), modelBytes).commands(spec, ['fr'])
+    const clock = { now: 0 }
+    const rt = worker(join(root, 'dist/alkove-worker.js'), clock)
+    await rt.send({ type: 'boot', module })
+    await rt.send({ type: 'models', id: 1, models: bytes(['focus', 'cue', 'timbre', 'spot', 'spot-fr']) })
+    await rt.send({ type: 'realtime', id: 2, input: 1, opts: { pipeline: 'call', chain: { gate: true, normalize: true, strength: 1, print: null } }, bg: null, out: null })
+    const [worklet, workerHops] = channel()
+    await rt.send({ type: 'worklet', input: 1, port: workerHops })
+    // the page's clock 10 s ahead of the stream's
+    worklet.postMessage({ clock: 10 * 16000 })
+    workerHops.deliver()
+    await rt.send({ type: 'set', input: 1, commands })
+    const s = wav('speech.wav')
+    const audio = new Float32Array(16000 + s.length + 32000)
+    audio.set(s, 16000)
+    for (let k = 0; (k + 1) * HOP <= audio.length; k++) {
+      clock.now = (k + 1) * 16
+      const wire = new Float32Array(WIRE)
+      wire.set(audio.subarray(k * HOP, (k + 1) * HOP))
+      wire[HOP] = 3000
+      wire[HOP + 1] = 1
+      worklet.postMessage(wire.buffer)
+      workerHops.deliver()
+      if (k % 6 === 5) rt.tick()
+    }
+    rt.tick()
+    const events = rt.posted.filter((m) => (m as { type: string }).type === 'events').flatMap((m) => (m as { list: Record<string, unknown>[] }).list)
+    expect(events.filter((e) => e.code === 'worker.error')).toEqual([])
+    const told = events.filter((e) => e.type === 'command')
+    expect(told).toHaveLength(1)
+    expect(told[0]).toMatchObject({ id: 'amend', lang: 'fr', slots: {} })
+    // the voice starts 1.5 s into the stream
+    expect(Math.abs((told[0]!.start as number) - 11.5)).toBeLessThan(0.3)
+  }, 120_000)
 
   it('a print that comes back after its input closed is dropped', async () => {
     const rt = worker(join(root, 'dist/alkove-worker.js'), { now: 0 })

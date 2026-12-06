@@ -48,6 +48,8 @@ Cue has a second head that hears the end of a turn in the voice: a finished sent
 | `minPause` | 0.3 s | no turn ends on a shorter pause |
 | `maxPause` | 1.5 s | the turn ends after this much silence anyway |
 
+The head also reads when your agent talks (`farEnd` or `farEndActive()`, [below](#your-agents-voice-farend)): tell the input when it does. Without it, the head reads that the agent is silent.
+
 The head listens to the sound, not to the words: it does not know that "my number is" asks for more.
 
 ## When the user cuts in: `interrupt`
@@ -69,7 +71,7 @@ const input = await createAgentInput({ near: true })
 input.on('diag', (d) => d.code === 'speech.far' && console.log('kept out', d))
 ```
 
-Without a voiceprint, Focus keeps the closest voice. When the user is silent, the closest voice can be a video on another device or a colleague across the room. With `near: true`, a voice 10 dB under the session's main voice opens no phrase: no `speechstart`, no `utterance`, but a diag `speech.far` with its times and levels. It measures loudness, not a person: no voiceprint is made.
+Until Focus has a print, every voice goes through it: a video on another device or a colleague across the room can open phrases. With `near: true`, a voice 10 dB under the session's main voice opens no phrase: no `speechstart`, no `utterance`, but a diag `speech.far` with its times and levels. It measures loudness, not a person: no voiceprint is made.
 
 - The session's voice is learned from its phrases: the median of the last ones within the gap of the loudest. Until it has heard two phrases, nothing is far.
 - A far voice right after the user ends the phrase on the user's last near frame. The user right after a far voice starts a phrase where their voice comes near.
@@ -137,6 +139,8 @@ Spot listens for the words on the raw microphone, after a pause by default (`con
 
 - **Whose voice.** Without a `voiceprint`, the voice that said the word becomes Focus's print, made again 4 s after the word's start from the word and the request (diag `wake.print`). The next wake word makes it anew, and its audio starts Focus's sample.
 - **Near or far.** Focus's output is compared with the microphone over the word. When Focus kept 10 dB less of the word than the microphone, the user is too far for Focus, and the raw microphone passes until the next wake word (diag `wake.far`, with `far` and `gapDb`).
+
+To have the wake words ready offline, give the same `wake` to `Alkove.preload('agent', { wake: { words: ['Hey Nova'], lang: 'en' } })` and `Alkove.cached('agent', { wake })`: they count the words' models in (`wake` in `Alkove.preload` and `Alkove.cached` on Android and iOS too).
 
 `wake` reads the raw microphone, before Focus: a user too far for Focus still wakes the agent. To listen for words inside the conversation, behind Focus, use `input.spot()`.
 

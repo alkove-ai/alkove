@@ -44,11 +44,11 @@ final class NearTests: XCTestCase {
     func testLevelsAndNearGiveTheWebsEvents() throws {
         let m = try models()
         let levels = ends(try run(try Chain(models: m), audio))
-        XCTAssertEqual(levels.map { $0?.voiceDb }, [-18.6, -18.1, -38.9, -18.1])
-        XCTAssertEqual(levels.map { $0?.refDb }, [nil, nil, -18.6, -18.6])
+        XCTAssertEqual(levels.map { $0?.voiceDb }, [-18.5, -18.1, -38.9, -18])
+        XCTAssertEqual(levels.map { $0?.refDb }, [nil, nil, -18.1, -18.1])
         let near = try run(try Chain(models: m, near: true), audio)
         let far = near.compactMap { if case let .diag(d) = $0, d.code == "speech.far" { return d.data } else { return nil } }
-        XCTAssertEqual(far.map { [$0["start"]?.num, $0["voiceDb"]?.num, $0["refDb"]?.num] }, [[16.814, -38.9, -18.6]])
+        XCTAssertEqual(far.map { [$0["start"]?.num, $0["voiceDb"]?.num, $0["refDb"]?.num] }, [[16.814, -38.9, -18.1]])
         XCTAssertEqual(starts(near), [2.264, 9.524, 24.074])
     }
 

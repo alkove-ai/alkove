@@ -40,12 +40,12 @@ async def entrypoint(ctx):
 
 ## Focus
 
-- It keeps the closest voice; with `voiceprint=` (an `alkove.Voiceprint`, or a few seconds of the user alone at 16 kHz), the voice of that print, even when someone else talks at the same time or louder: Focus takes a sample of that voice from the recording, or from the stream by itself. `strength=` and `normalize=` work as in the web library.
+- Without `voiceprint=`, it learns the user's print from their first seconds of speech, as the web library's call inputs do, and keeps every voice until then; with `voiceprint=` (an `alkove.Voiceprint`, or a few seconds of the user alone at 16 kHz), the voice of that print, even when someone else talks at the same time or louder: Focus takes a sample of that voice from the recording, or from the stream by itself. `strength=` and `normalize=` work as in the web library.
 - It works at the session's sample rate (24 kHz by default) and gives each frame back at the size it came in, about 37 ms behind: whole 10 ms frames, as LiveKit's gain control needs. The chain is the one the web library's inputs run.
 - It starts a fresh stream on another track and when it is enabled again.
 - In `console` mode LiveKit reads the microphone itself, without `RoomIO`: Focus is not applied there, Cue is. Test Focus in a room (`dev`).
 
-To keep one person's voice rather than the closest one, make their print with Timbre, from 1.5 s of their voice or more at 16 kHz:
+To keep one known person's voice from the start, make their print with Timbre, from 1.5 s of their voice or more at 16 kHz:
 
 ```python
 from alkove import Models, Timbre
@@ -57,7 +57,7 @@ focus = alkove.Focus(models=models, voiceprint=me)
 
 ## Cue as the VAD
 
-- One speech probability every 30 ms, with `speech=alkove.SpeechParams(confidence=0.5, exit_confidence=0.1, start_secs=0.2, stop_secs=0.6)` by default.
+- One speech probability every 30 ms, with `speech=alkove.SpeechParams(confidence=0.7, exit_confidence=0.4, start_secs=0.2, stop_secs=0.6)` by default.
 - Speech starts and ends where the web library and `alkove.Processor` say so. `stop_secs` is the turn detector's `min_silence_duration`.
 - Behind Focus, it hears only the user: a television or a colleague does not open a turn.
 

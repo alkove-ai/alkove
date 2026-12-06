@@ -49,7 +49,7 @@ class WordEnrollment internal constructor(context: Context, private val text: St
     private suspend fun run(): Enrolled {
         val typed = withContext(Dispatchers.IO) {
             if (text.trim().startsWith("/")) compile(text, lang)
-            else Lex(Alkove.models(app, listOf("lex"))).use { compile(text, lang, it) }
+            else Lex(Alkove.models(app, lang.map { "lex-$it" })).use { compile(text, lang, it) }
         }
         typed.warnings.forEach(::warn)
         val i = EnrollInput(app, typed)

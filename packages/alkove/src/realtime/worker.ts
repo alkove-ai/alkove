@@ -2,9 +2,9 @@ import type { InterruptOptions, TurnOptions } from '../core/cue'
 import type { ChainOptions } from '../core/chain'
 import { WasmEngine } from '../core/engine'
 import type { NativeCoach, NativePipeline } from '../core/native'
-import { type Context, type WordJSON, wordOf } from '../core/spot/spot'
+import { type Context, searchLangs, type WordJSON, wordOf } from '../core/spot/spot'
 import { Alk } from '../engine/alk'
-import { type ModelName, RATE } from '../manifest'
+import { type Lang, type ModelName, RATE } from '../manifest'
 import { makeCalls } from '../runtime/calls'
 import { HOP, RAW_HOP } from './core'
 import type { OutputOptions } from './packer'
@@ -47,6 +47,8 @@ export interface RealtimeOptions {
   output?: OutputOptions & { audio: boolean; utterance: boolean }
   turn?: boolean | Partial<TurnOptions>
   interrupt?: boolean | Partial<InterruptOptions>
+  // the languages the language head chooses among without a top
+  langs?: Lang[]
 }
 
 interface Realtime {
@@ -99,6 +101,7 @@ function realtime(id: number, opts: RealtimeOptions, bg: MessagePort | null, out
     enroll: enrolling(opts.enroll),
     turn: opts.turn ?? false,
     interrupt: opts.interrupt ?? false,
+    langs: opts.langs ?? [],
   })
   const r: Realtime = { id, port: null, closed: false, timer: setInterval(() => flush(r), EVENT_MS), opts, p, events: [], shift: 0, timing: { n: 0, sum: 0, max: 0, slow: 0 }, bg: null, out, recordId: null }
   if (bg) attach(r, bg)
@@ -173,6 +176,7 @@ function onHop(r: Realtime, buf: ArrayBuffer, port: MessagePort): void {
   const t0 = performance.now()
   const out = r.p.step(hop, f[HOP]!)
   const ms = performance.now() - t0
+  r.p.spent(ms)
   f.set(out)
   port.postMessage(buf, [buf])
   drain(r)
@@ -238,6 +242,7 @@ function call({ id, method, args, progress }: Rpc): unknown {
     case 'learnerClose':
     case 'phonemize':
     case 'compile':
+    case 'compileCommands':
     case 'streamOpen':
     case 'streamPush':
     case 'streamEnd':
@@ -343,9 +348,11 @@ self.onmessage = async (e: MessageEvent) => {
         if ('enroll' in m) change.enroll = enrolling(m.enroll)
         if ('listen' in m) change.listen = m.listen
         if ('hold' in m) change.hold = m.hold
-        if ('words' in m || ('enroll' in m && m.enroll))
+        if ('commands' in m) change.commands = m.commands ?? []
+        const commandLangs = ((change.commands ?? []) as { lang: Lang }[]).map((c) => c.lang)
+        if ('words' in m || ('enroll' in m && m.enroll) || commandLangs.length)
           withSpot(r, () => {
-            r.p.spot(engine!.model('spot'))
+            r.p.spot(engine!.spot([...searchLangs([...((change.words as unknown[]) ?? []), ...(m.enroll?.word ? [m.enroll.word] : [])]), ...commandLangs]))
             r.p.set(change)
           })
         else r.p.set(change)

@@ -80,7 +80,7 @@ class SpotHandler(AsyncEventHandler):
             wake=[
                 WakeProgram(
                     name="alkove",
-                    description="Alkove's Spot: any word you type is a wake word, in 7 languages, with no training",
+                    description="Alkove's Spot: any word you type is a wake word, in 11 languages, with no training",
                     attribution=ALKOVE,
                     installed=True,
                     version=__version__,

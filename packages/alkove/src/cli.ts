@@ -1,15 +1,18 @@
-import { copyFile, mkdir, writeFile } from 'node:fs/promises'
+import { copyFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { copyModels, modelsFor } from './copy-models'
 import { configure, loadModel } from './loader'
-import { ENGINE_WASM, type ModelName, MODELS } from './manifest'
+import { ENGINE_WASM } from './manifest'
 
-const USAGE = `alkove models <dir> [focus cue spot timbre lex]
+const USAGE = `alkove models <dir> [focus cue spot timbre lex | spot-<lang> lex-<lang>]
 
 Copies what the installed version of alkove loads into <dir>, for self-hosting:
 the models (downloaded from Hugging Face at the pinned revision, sha256 checked),
-alkove-engine.wasm, alkove-worker.js and alkove-worklet.js.
+alkove-engine.wasm, alkove-worker.js and alkove-worklet.js. spot brings Cue and
+every language's top, lex every language; spot-fr brings Cue, Spot's bottom and
+French only, a second spot-<lang> the language head, focus brings Timbre.
 
 Then: Alkove.configure({ modelBaseUrl: '/<dir>/', assetBaseUrl: '/<dir>/' })`
 
@@ -20,17 +23,9 @@ async function main(argv: string[]): Promise<void> {
     process.exitCode = command ? 1 : 0
     return
   }
-  const wanted = (names.length ? names : Object.keys(MODELS)) as ModelName[]
-  // Focus takes its user's voice through Timbre: it comes along
-  if (wanted.includes('focus') && !wanted.includes('timbre')) wanted.push('timbre')
-  for (const n of wanted) if (!(n in MODELS)) throw new Error(`unknown model ${n}`)
-  await mkdir(dir, { recursive: true })
+  const wanted = modelsFor(names)
   configure({})
-  for (const n of wanted) {
-    const bytes = await loadModel(n)
-    await writeFile(join(dir, MODELS[n].file), bytes)
-    console.log(`${MODELS[n].file}  ${(bytes.length / 1e6).toFixed(2)} MB  sha256 ok`)
-  }
+  await copyModels(dir, wanted, loadModel)
   const here = dirname(fileURLToPath(import.meta.url))
   for (const f of [ENGINE_WASM.file, 'alkove-worker.js', 'alkove-worklet.js']) {
     await copyFile(join(here, f), join(dir, f))

@@ -1,12 +1,12 @@
 # alkove
 
-On-device voice input for Python: keep the user's voice and drop the rest (Focus), find where they speak (Cue), hear a wake word typed in 7 languages (Spot, Lex), know who is speaking (Timbre). It runs natively on the CPU, one thread per stream. No server, no key, no telemetry.
+On-device voice input for Python: keep the user's voice and drop the rest (Focus), find where they speak (Cue), hear a wake word typed in 11 languages (Spot, Lex), know who is speaking (Timbre). It runs natively on the CPU, one thread per stream. No server, no key, no telemetry.
 
 The core is the one the web SDK runs in WebAssembly: for the same 16 kHz audio, the output is the same to the bit.
 
 > **Preview (0.x).** A minor version may break the API until 1.0; a patch never does.
 
-**Read this first.** Alkove is made for **a near microphone and one person**: a phone, a headset, a laptop, a caller on a line. It keeps the closest voice (or the voice of a print) and removes the others. Audio is processed at 16 kHz: the output carries speech up to 8 kHz.
+**Read this first.** Alkove is made for **a near microphone and one person**: a phone, a headset, a laptop, a caller on a line. It keeps the user's voice, from a print it learns or one you give, and removes the others. Audio is processed at 16 kHz: the output carries speech up to 8 kHz.
 
 ## Install
 
@@ -45,7 +45,7 @@ Options, the same as the web SDK's `Alkove.process`:
 
 | | |
 |---|---|
-| `focus=True` | keep the closest voice |
+| `focus=True` | Focus with a print learned from the audio: `process` takes it from the recording first, `Processor` as the audio comes |
 | `voiceprint=` | keep that voice, Focus on without `focus=True`: an `alkove.Voiceprint`, or a few seconds of the user alone at 16 kHz (its print, and Focus's sample) |
 | `strength=` | 0 gives the raw mic back, 1 Focus's output (default) |
 | `cue=` | `None` (default): speech found behind Focus; `True`: Cue on its own without Focus; `False`: no speech |
@@ -58,9 +58,9 @@ Options, the same as the web SDK's `Alkove.process`:
 ## A wake word
 
 ```python
-models = alkove.Models.load(["spot", "lex"])
+models = alkove.Models.load(["spot", "lex"], langs=["fr"])   # Spot's top and Lex for each language of the words
 lex = alkove.Lex(models)
-word = lex.compile("Camille", "fr")          # any word in fr, en, es, it, pt, ca, ro; or alkove.compile("/kamij/") without Lex
+word = lex.compile("Camille", "fr")          # any word in fr, en, es, it, pt, ca, ro, de, nl, pl, sv; or alkove.compile("/kamij/") without Lex
 store(word.to_json())                        # bound to this version's Spot: alkove.Word.from_json gives None for another one
 
 listener = alkove.Listener(models, [word])   # after a pause, by default; context="anywhere" or "both"
@@ -79,7 +79,7 @@ models = alkove.Models.load(["timbre", "focus", "cue"])
 timbre = alkove.Timbre(models)
 me = timbre.embed(pcm)                                   # 1.5 s of voice or more
 same, score = alkove.Timbre.verify(me, timbre.embed(other))
-p = alkove.Processor(models, voiceprint=me)              # Focus keeps that voice, not just the closest one
+p = alkove.Processor(models, voiceprint=me)              # Focus keeps that voice from the start, instead of learning a print
 ```
 
 `alkove.VoiceprintLearner(models).offer(pcm)` learns a print from the user's speech, window by window, as the web SDK's inputs do: a window joins only if it sounds like the others. A print is bound to this version's Timbre: `alkove.Voiceprint.from_json` gives None for another one.

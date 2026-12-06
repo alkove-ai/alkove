@@ -25,7 +25,7 @@ import Alkove
   @objc public func compile(_ text: String, langs: [String], done: @escaping Done) {
     Task {
       do {
-        let word = try Lex(models: try await Alkove.models(["lex"])).compile(text, lang: langs)
+        let word = try Lex(models: try await Alkove.models(langs.map { "lex-\($0)" })).compile(text, lang: langs)
         let warnings = word.warnings.map { ["code": $0.code, "message": $0.message] }
         done(try Self.json(["word": try Self.parse(word.toJson()), "warnings": warnings]), nil, nil)
       } catch {
@@ -34,11 +34,22 @@ import Alkove
     }
   }
 
-  @objc public func preload(_ id: Double, usage: String, voiceprint: Bool, typedWords: Bool, done: @escaping Done) {
+  @objc public func commands(_ spec: String, langs: [String], done: @escaping Done) {
+    Task {
+      do {
+        let compiled = try Lex(models: try await Alkove.models(langs.map { "lex-\($0)" })).commands(Self.value(try Self.parse(spec)), langs: langs)
+        done(try Self.json(compiled.map(Self.any)), nil, nil)
+      } catch {
+        Self.fail(error, done)
+      }
+    }
+  }
+
+  @objc public func preload(_ id: Double, usage: String, voiceprint: Bool, typedWords: Bool, langs: [String], wake: String, done: @escaping Done) {
     let sent = Sent()
     Task {
       do {
-        try await Alkove.preload(try Self.usage(usage), voiceprint: voiceprint, typedWords: typedWords) { [weak self] p in
+        try await Alkove.preload(try Self.usage(usage), voiceprint: voiceprint, typedWords: typedWords, langs: langs, wake: Self.wakeWords(Self.object(wake))) { [weak self] p in
           if sent.next(p) { self?.emit(id, "progress", ["loaded": p.loaded, "total": p.total]) }
         }
         done("null", nil, nil)
@@ -48,9 +59,19 @@ import Alkove
     }
   }
 
-  @objc public func cached(_ usage: String, voiceprint: Bool, typedWords: Bool) -> Bool {
+  @objc public func cached(_ usage: String, voiceprint: Bool, typedWords: Bool, langs: [String], wake: String) -> Bool {
     guard let u = try? Self.usage(usage) else { return false }
-    return Alkove.cached(u, voiceprint: voiceprint, typedWords: typedWords)
+    return Alkove.cached(u, voiceprint: voiceprint, typedWords: typedWords, langs: langs, wake: Self.wakeWords(Self.object(wake)))
+  }
+
+  // a JSON object, nil for '' or anything else
+  private static func object(_ json: String) -> [String: Any]? {
+    json.isEmpty ? nil : (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any]
+  }
+
+  // an agent's wake words { words, lang, context? }
+  static func wakeWords(_ w: [String: Any]?) -> WakeWords? {
+    w.map { WakeWords(words: $0["words"] as? [String] ?? [], lang: $0["lang"] as? [String] ?? ($0["lang"] as? String).map { [$0] } ?? [], context: $0["context"] as? String ?? "pause") }
   }
 
   @objc public func start(_ id: Double, kind: String, options: String, done: @escaping Done) {
@@ -84,7 +105,7 @@ import Alkove
     switch kind {
     case "wake":
       let words = try (o["words"] as? [String] ?? []).map { try Self.word($0) }
-      return try await WakeListener.start(WakeOptions(words: words, context: o["context"] as? String ?? "pause", voiceprint: Self.voice(o["voiceprint"]), trace: o["trace"] as? Bool ?? false))
+      return try await WakeListener.start(WakeOptions(words: words, context: o["context"] as? String ?? "pause", voiceprint: Self.voice(o["voiceprint"]), trace: o["trace"] as? Bool ?? false, langs: o["langs"] as? [String] ?? []))
     case "agent":
       if o["utterances"] as? Bool ?? true { _ = lock.withLock { utterances.insert(Int(id)) } }
       var audio: (@Sendable (Data) -> Void)?
@@ -106,6 +127,7 @@ import Alkove
     case "release": input.release()
     case "farEndActive": input.farEndActive(v as? Bool ?? false)
     case "setVoiceprint": if let r = Self.recording(v) { input.setVoiceprint(r) } else { input.setVoiceprint(Self.voiceprint(v)) }
+    case "setCommands": input.setCommands((v as? [Any])?.map(Self.value))
     default: break
     }
   }
@@ -178,6 +200,19 @@ import Alkove
   // an Optional inside Any is no JSON value either: JSONSerialization raises on it as on NaN
   private static func orNull<T>(_ v: T?) -> Any { v.map { $0 as Any } ?? NSNull() }
 
+  // JSONSerialization's objects as the SDK's values
+  private static func value(_ a: Any) -> Value {
+    switch a {
+    case is NSNull: return .null
+    case let n as NSNumber where CFGetTypeID(n) == CFBooleanGetTypeID(): return .bool(n.boolValue)
+    case let n as NSNumber: return .num(n.doubleValue)
+    case let s as String: return .str(s)
+    case let xs as [Any]: return .arr(xs.map(value))
+    case let o as [String: Any]: return .obj(o.keys.sorted().map { ($0, value(o[$0]!)) })
+    default: return .null
+    }
+  }
+
   private static func any(_ v: Value) -> Any {
     switch v {
     case .null: return NSNull()
@@ -193,6 +228,10 @@ import Alkove
 
   private func forward(_ id: Double, _ e: Event) {
     switch e {
+    case let .command(c):
+      emit(id, "command", ["id": c.id, "phrase": c.phrase, "slots": Self.any(c.slots), "score": c.score, "gap": c.gap, "lang": c.lang, "start": c.start, "end": c.end])
+    case let .language(l):
+      emit(id, "language", ["lang": l.lang, "p": l.p, "start": l.start, "end": l.end])
     case let .wake(w):
       var o: [String: Any] = ["word": w.word, "score": w.score, "threshold": w.threshold, "context": w.context, "start": w.start, "end": w.end]
       o["audio"] = w.audio.map(Self.f32)
@@ -231,9 +270,7 @@ import Alkove
     func num(_ d: [String: Any]?, _ k: String, _ v: Double) -> Double { (d?[k] as? NSNumber)?.doubleValue ?? v }
     let out = o["output"] as? [String: Any]
     let turn = (o["turn"] as? [String: Any]).map { TurnParams(threshold: num($0, "threshold", 0.6), minPause: num($0, "minPause", 0.3), maxPause: num($0, "maxPause", 1.5)) }
-    let wake = (o["wake"] as? [String: Any]).map { w in
-      WakeWords(words: w["words"] as? [String] ?? [], lang: w["lang"] as? [String] ?? (w["lang"] as? String).map { [$0] } ?? [], context: w["context"] as? String ?? "pause")
-    }
+    let wake = wakeWords(o["wake"] as? [String: Any])
     return AgentOptions(
       voiceprint: voice(o["voiceprint"]),
       onlyMyVoice: o["onlyMyVoice"] as? Bool ?? false,
@@ -242,7 +279,9 @@ import Alkove
       trace: o["trace"] as? Bool ?? false,
       near: o["near"] as? Bool ?? false,
       turn: turn ?? TurnParams(),
-      wake: wake
+      wake: wake,
+      lowPower: o["lowPower"] as? Bool,
+      langs: o["langs"] as? [String] ?? []
     )
   }
 

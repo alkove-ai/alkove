@@ -1,8 +1,79 @@
 {
- "model": "alkove-spot-1-preview",
- "file": "alkove-spot-1-preview.alk",
- "bytes": 2774380,
- "sha256": "fef6b59f0c31c5c742db17d758621f778b23cff5a04834e0c6ec47b313d2ce3d",
+ "model": "alkove-spot-1",
+ "files": [
+  {
+   "file": "alkove-cue-1.alk",
+   "bytes": 1334468,
+   "sha256": "b5b7b3e239203eac95bb4510ae7a9c057e79959926dfb64665f46eccc1e4d3de",
+   "use": "its speech plan, the layers Spot shares with Cue"
+  },
+  {
+   "file": "alkove-spot-1.alk",
+   "bytes": 553664,
+   "sha256": "946110dd1bd3ff9092d551c1f8d828dbe3e1f0cc9c1e00f63cfe7400ef6e66cd"
+  },
+  {
+   "file": "alkove-spot-1-fr.alk",
+   "bytes": 339107,
+   "sha256": "4a203e4cc5499ff0f1dfa8741058a6313067faa919ea61b9455ee7b2d8be91b4"
+  },
+  {
+   "file": "alkove-spot-1-en.alk",
+   "bytes": 339107,
+   "sha256": "52bf84fbed6728cb2a604ad04fa00bc901c720774e6a9c7278bcf48e7e3225c7"
+  },
+  {
+   "file": "alkove-spot-1-es.alk",
+   "bytes": 339107,
+   "sha256": "2098eb29c1ada3f2da6254ce083133a3e1e2893fec663479cad0b7ab6081d168"
+  },
+  {
+   "file": "alkove-spot-1-pt.alk",
+   "bytes": 339107,
+   "sha256": "84803c861590c8698214edf4a55a47f58a1c7a518eebf6b4a75511d600866ce9"
+  },
+  {
+   "file": "alkove-spot-1-it.alk",
+   "bytes": 339107,
+   "sha256": "573a65d7f96c4bf4a78192530f68cb8776d434e6699e7c3d97e6edf60278803d"
+  },
+  {
+   "file": "alkove-spot-1-ca.alk",
+   "bytes": 339107,
+   "sha256": "1d2adb0ec5855f627cdab8e974cbb67088a1a46189572acdee3d39f0953df1ba"
+  },
+  {
+   "file": "alkove-spot-1-ro.alk",
+   "bytes": 339107,
+   "sha256": "73991a8e2c9e32c9438e64d7715b35af08cee033ae434ed9fe4d6e6b518581e3"
+  },
+  {
+   "file": "alkove-spot-1-de.alk",
+   "bytes": 339107,
+   "sha256": "4a3bba1d1a5da91998510c5dd7fdf7800390825f24ea33edadd433ede81722bf"
+  },
+  {
+   "file": "alkove-spot-1-nl.alk",
+   "bytes": 339107,
+   "sha256": "717ecc565d224254ce43a6fddfc259c7b3099011f10ef20af29c4b925cf67285"
+  },
+  {
+   "file": "alkove-spot-1-pl.alk",
+   "bytes": 339107,
+   "sha256": "891cb9c5596876975c2ea7b7023ac94c4c4972b6441cca902925eb31dcf6038a"
+  },
+  {
+   "file": "alkove-spot-1-sv.alk",
+   "bytes": 339107,
+   "sha256": "fdbe462b8fca971c90f727c3494286ad849a914d9271903be818a35040b72f5e"
+  },
+  {
+   "file": "alkove-spot-1-lang.alk",
+   "bytes": 264161,
+   "sha256": "69b8bbb2d788c54056eefbf534d8fc2dab1e1215684a1a8dc3a5fdbaae6f147b",
+   "use": "the language head, for the language benchmark"
+  }
+ ],
  "benchmarks": [
   {
    "id": "typed-words",
@@ -16,57 +87,419 @@
      "license": "CC0-1.0"
     }
    ],
-   "protocol": "40 words per language, phonetized by alkove-lex alone (first pronunciation plus variants at 25 % or more). Per word, the threshold is set for the target false-alarm rate on half of the speakers, recall measured on the other half; false alarms counted on all the speech without the word. fr, en, es, it on MOCKS; ca, pt on Common Voice test. Romanian left out: its test set is too short to set a threshold at these rates.",
+   "protocol": "37 to 43 words per language (the preview's 40 where it had them), phonetized by alkove-lex-1 alone (first pronunciation plus variants at 15 % or more), each searched in its language's top. Per word, the threshold is set for the target false-alarm rate on half of the speakers, recall measured on the other half; false alarms counted on all the speech without the word. fr, en, es, it on MOCKS; ca, pt, de, nl, pl on Common Voice test. Romanian and Swedish left out: their test sets are too short to set a threshold at these rates.",
    "metrics": {
     "recall": "recall of the word, %, keyed by false alarms per hour"
    },
    "results": {
     "recall": {
      "1.0": {
-      "fr": 89.9,
-      "en": 66.9,
-      "es": 69.9,
-      "it": 78.8,
-      "ca": 91.3,
-      "pt": 85.3,
-      "mean": 80.4
+      "fr": 91.1,
+      "en": 75.7,
+      "es": 73.7,
+      "it": 87.6,
+      "ca": 93.8,
+      "pt": 86.6,
+      "de": 79.3,
+      "nl": 81.6,
+      "pl": 92.9,
+      "mean": 84.7
      },
      "0.5": {
-      "fr": 85.3,
-      "en": 62.2,
-      "es": 61.9,
-      "it": 74.0,
-      "ca": 86.8,
-      "pt": 72.2,
-      "mean": 73.7
+      "fr": 88.2,
+      "en": 70.8,
+      "es": 66.3,
+      "it": 84.8,
+      "ca": 91.2,
+      "pt": 75.3,
+      "de": 74.5,
+      "nl": 70.3,
+      "pl": 90.1,
+      "mean": 79.0
+     }
+    },
+    "recall_vs_preview": {
+     "languages": [
+      "fr",
+      "en",
+      "es",
+      "it",
+      "ca",
+      "pt"
+     ],
+     "alkove-spot-1": {
+      "1.0": 84.8,
+      "0.5": 79.4
+     },
+     "alkove-spot-1-preview": {
+      "1.0": 80.4,
+      "0.5": 73.7
      }
     },
     "after_pause_recall": {
-     "1.0": 85.9,
-     "0.5": 81.3
+     "1.0": 89.5,
+     "0.5": 86.2
+    },
+    "after_pause_recall_vs_preview": {
+     "languages": [
+      "fr",
+      "en",
+      "es",
+      "it",
+      "ca",
+      "pt"
+     ],
+     "alkove-spot-1": {
+      "1.0": 88.3,
+      "0.5": 84.9
+     },
+     "alkove-spot-1-preview": {
+      "1.0": 83.7,
+      "0.5": 79.2
+     }
     }
    },
    "notes": {
-    "after_pause_recall": "only after a pause (the word said after 300 ms without speech), mean of the 6 languages"
+    "after_pause_recall": "only after a pause (the word said after 300 ms without speech, the SDK's rule), mean of the 9 languages",
+    "recall_vs_preview": "mean of the 6 languages the preview was benched in, the preview's from its own bench (alkove-lex-1-preview's pronunciations, variants at 25 % or more)",
+    "after_pause_recall_vs_preview": "the same bench for both models on the 6 languages the preview was benched in: same words, readings and clips"
+   }
+  },
+  {
+   "id": "typed-words-behind-focus",
+   "data": [
+    {
+     "name": "MOCKS",
+     "license": "CC-BY-4.0 / MPL-2.0"
+    },
+    {
+     "name": "Common Voice test sets",
+     "license": "CC0-1.0"
+    }
+   ],
+   "protocol": "The typed-words bench, same words, pronunciations and protocol, each clip first through alkove-focus-1 as the SDK runs it before Spot, without a print (the closest voice); thresholds set on that output the same way.",
+   "metrics": {
+    "recall": "recall of the word, %, keyed by false alarms per hour"
+   },
+   "results": {
+    "recall": {
+     "1.0": {
+      "fr": 91.8,
+      "en": 75.8,
+      "es": 73.7,
+      "it": 89.6,
+      "ca": 93.8,
+      "pt": 86.1,
+      "de": 78.0,
+      "nl": 81.2,
+      "pl": 91.3,
+      "mean": 84.6
+     },
+     "0.5": {
+      "fr": 88.7,
+      "en": 71.6,
+      "es": 65.7,
+      "it": 84.7,
+      "ca": 90.3,
+      "pt": 76.0,
+      "de": 72.3,
+      "nl": 68.6,
+      "pl": 90.1,
+      "mean": 78.7
+     }
+    }
+   }
+  },
+  {
+   "id": "typed-words-esp32",
+   "data": [
+    {
+     "name": "MOCKS",
+     "license": "CC-BY-4.0 / MPL-2.0"
+    },
+    {
+     "name": "Common Voice test sets",
+     "license": "CC0-1.0"
+    }
+   ],
+   "protocol": "The typed-words bench, same words, pronunciations, clips and thresholds rule, on the ESP32-S3 build of each language's Spot (alkove-esphome 0.2.0's bundle: alkove-spot-1's weights in one file per language, int8 and 4 bits as the chip computes them), its posteriors from alkove-spot-mcu's reference, which gives the board's outputs to the bit. recall_sdk: the typed-words rows. Romanian and Swedish left out, as there.",
+   "metrics": {
+    "recall": "recall of the word, %, keyed by false alarms per hour",
+    "recall_sdk": "the same in the SDK (typed-words)"
+   },
+   "files": {
+    "spot-fr.mcu": {
+     "bytes": 2050920,
+     "sha256": "30bd629d6591a38154b0e87bfcc3235db11320bcb4f311279a4f782f431f5b9a"
+    },
+    "spot-en.mcu": {
+     "bytes": 2050920,
+     "sha256": "b96fed1b1b801dc042ded9c62e243ec660eb6f28e2e9b5c98b4c140871008f2a"
+    },
+    "spot-es.mcu": {
+     "bytes": 2050920,
+     "sha256": "4eb1b52ed4cbef44a511be06b002034cd56a9a93c69fa7bbff87872f36c6bf9c"
+    },
+    "spot-pt.mcu": {
+     "bytes": 2050920,
+     "sha256": "87854dc804f0adaeac517c18de2eb30fcdb5e1ce07a6e44283d18bf2264ad17c"
+    },
+    "spot-it.mcu": {
+     "bytes": 2050920,
+     "sha256": "e430da5d8b58697203d9bb76c35f55c1b3ca38f19afaeface64ef8e162d591e6"
+    },
+    "spot-ca.mcu": {
+     "bytes": 2050920,
+     "sha256": "a8dee8ab18cf01a5aa9cd8a0f96cfa672277c95b4f4f5ac0a170e3640bcf6dd7"
+    },
+    "spot-ro.mcu": {
+     "bytes": 2050920,
+     "sha256": "643f6bc2c09b4cb3213d79dbeee536d45e4c47488c375ff725c7cc366e2e153e"
+    },
+    "spot-de.mcu": {
+     "bytes": 2050920,
+     "sha256": "584288a8f528253e85a42b1532f10030950f7e9d67aee702babe2858017a6523"
+    },
+    "spot-nl.mcu": {
+     "bytes": 2050920,
+     "sha256": "fe6cf0833099375a67deda78e8404935c2c7ffd17856ed7194d3c961400f50a4"
+    },
+    "spot-pl.mcu": {
+     "bytes": 2050920,
+     "sha256": "beecaad23667bb95dbee419d9176b6679b936159262eddceda04b1c341c722e4"
+    },
+    "spot-sv.mcu": {
+     "bytes": 2050920,
+     "sha256": "8d0cb276dc24c4ae16a3f77582fb07787d1d3e4265bc127ef0dac999af45dee7"
+    },
+    "libalkove_spot_esp.a": {
+     "bytes": 15539906,
+     "sha256": "a33815ecc67e54ebfb05f9a417d3341ae7660151d153351d0ac8ac22dc895113"
+    }
+   },
+   "results": {
+    "recall": {
+     "1.0": {
+      "fr": 90.1,
+      "en": 74.7,
+      "es": 72.8,
+      "it": 85.7,
+      "ca": 95.0,
+      "pt": 86.1,
+      "de": 79.5,
+      "nl": 81.9,
+      "pl": 93.1,
+      "mean": 84.3
+     },
+     "0.5": {
+      "fr": 87.0,
+      "en": 71.1,
+      "es": 65.0,
+      "it": 81.9,
+      "ca": 91.5,
+      "pt": 76.5,
+      "de": 75.1,
+      "nl": 71.1,
+      "pl": 90.0,
+      "mean": 78.8
+     }
+    },
+    "recall_sdk": {
+     "1.0": {
+      "fr": 91.1,
+      "en": 75.7,
+      "es": 73.7,
+      "it": 87.6,
+      "ca": 93.8,
+      "pt": 86.6,
+      "de": 79.3,
+      "nl": 81.6,
+      "pl": 92.9,
+      "mean": 84.7
+     },
+     "0.5": {
+      "fr": 88.2,
+      "en": 70.8,
+      "es": 66.3,
+      "it": 84.8,
+      "ca": 91.2,
+      "pt": 75.3,
+      "de": 74.5,
+      "nl": 70.3,
+      "pl": 90.1,
+      "mean": 79.0
+     }
+    }
    }
   },
   {
    "id": "speed-native",
    "data": [],
-   "protocol": "crates/engine/examples/bench.rs on the published file, alkove-engine 0.2.0: one thread, 3000 runs of the plan back to back on fixed random inputs, the median of several passes; the outputs' fingerprints are the same on both machines. Measured 2026-10-20. Spot runs once per 480 samples (30 ms).",
+   "protocol": "crates/core/examples/spot_speed.rs: the SDK's Spot (Cue's speech plan, the bottom and the French top, the top cut while the speech head hears nobody) on packages/alkove/test/fixtures/speech.wav between 3 s silences, one thread pinned to the fastest core on the phone, release build of alkove-next 2441ea5, median. On the Mac (Apple M1 Max), one thread unpinned, counted only when alkove-cue-1-preview gave back its published 90 \u00b5s before and after (90.9 / 90.1). Measured 2026-11-29.",
    "metrics": {
-    "us_per_run": "µs per run",
     "ms_per_second": "ms per second of audio"
    },
    "results": {
-    "Galaxy Z Fold8 (SM-F971B, Snapdragon SM8850), Android 17, native arm64": {
-     "us_per_run": 224,
-     "ms_per_second": 7.5
+    "Galaxy Z Fold8 (SM-F971B, Snapdragon SM8850), Android 17, native arm64, one thread on cpu7 (4.74 GHz)": {
+     "ms_per_second": 4.1,
+     "ms_per_second_top_never_cut": 4.6
     },
-    "Apple M1 Max, macOS, native arm64": {
-     "us_per_run": 395,
-     "ms_per_second": 13.2
+    "Apple M1 Max, macOS, native arm64, one thread": {
+     "ms_per_second": 5.9,
+     "ms_per_second_top_never_cut": 7.0
     }
+   }
+  },
+  {
+   "id": "language",
+   "data": [
+    {
+     "name": "FLEURS dev split (google/fleurs)",
+     "license": "CC-BY-4.0"
+    }
+   ],
+   "protocol": "The language head (alkove-spot-1-lang.alk) through the SDK's core (crates/core Spot with alkove-cue-1, alkove-spot-1 and the 11 tops), the 11 languages loaded. The first 400 clips of each language's dev split (3849 in all, 171 to 400 per language: the split's size), read speech, each after 1 s of silence; the language of the clip's longest utterance. Whole clips (10 to 14 s on average), then the same clips cut 1, 2 and 3 s after the speech onset the whole clip gives. Between its language and one other: the clip's probabilities restricted to the pair, mean of the 10 pairs.",
+   "metrics": {
+    "among_11": "% of clips given their own language, the 11 loaded",
+    "against_one_other": "% of clips given their own language rather than one other loaded language, mean of the 10 pairs"
+   },
+   "results": {
+    "whole": {
+     "among_11": {
+      "fr": 100.0,
+      "en": 100.0,
+      "es": 100.0,
+      "it": 100.0,
+      "pt": 100.0,
+      "ca": 99.5,
+      "ro": 95.09,
+      "de": 100.0,
+      "nl": 99.42,
+      "pl": 99.41,
+      "sv": 98.18,
+      "mean": 99.24
+     },
+     "against_one_other": {
+      "fr": 100.0,
+      "en": 100.0,
+      "es": 100.0,
+      "it": 100.0,
+      "pt": 100.0,
+      "ca": 99.95,
+      "ro": 99.12,
+      "de": 100.0,
+      "nl": 99.88,
+      "pl": 99.94,
+      "sv": 99.61,
+      "mean": 99.86
+     }
+    },
+    "speech_3s": {
+     "among_11": {
+      "fr": 89.62,
+      "en": 97.97,
+      "es": 97.25,
+      "it": 96.42,
+      "pt": 96.89,
+      "ca": 96.0,
+      "ro": 86.05,
+      "de": 72.45,
+      "nl": 84.8,
+      "pl": 92.6,
+      "sv": 93.03,
+      "mean": 91.19
+     },
+     "against_one_other": {
+      "fr": 97.82,
+      "en": 99.77,
+      "es": 99.45,
+      "it": 99.44,
+      "pt": 99.48,
+      "ca": 99.12,
+      "ro": 97.24,
+      "de": 89.15,
+      "nl": 88.65,
+      "pl": 98.79,
+      "sv": 98.61,
+      "mean": 97.05
+     }
+    },
+    "speech_2s": {
+     "among_11": {
+      "fr": 75.09,
+      "en": 93.15,
+      "es": 80.25,
+      "it": 84.65,
+      "pt": 91.97,
+      "ca": 86.25,
+      "ro": 75.97,
+      "de": 59.5,
+      "nl": 79.53,
+      "pl": 82.25,
+      "sv": 83.64,
+      "mean": 81.11
+     },
+     "against_one_other": {
+      "fr": 94.36,
+      "en": 98.48,
+      "es": 95.53,
+      "it": 94.07,
+      "pt": 98.19,
+      "ca": 93.92,
+      "ro": 94.68,
+      "de": 82.67,
+      "nl": 85.32,
+      "pl": 94.85,
+      "sv": 95.0,
+      "mean": 93.37
+     }
+    },
+    "speech_1s": {
+     "among_11": {
+      "fr": 57.44,
+      "en": 75.89,
+      "es": 51.0,
+      "it": 54.73,
+      "pt": 77.98,
+      "ca": 61.5,
+      "ro": 57.62,
+      "de": 35.26,
+      "nl": 70.76,
+      "pl": 55.62,
+      "sv": 62.73,
+      "mean": 60.05
+     },
+     "against_one_other": {
+      "fr": 90.28,
+      "en": 94.77,
+      "es": 87.58,
+      "it": 78.95,
+      "pt": 95.73,
+      "ca": 83.58,
+      "ro": 83.36,
+      "de": 74.08,
+      "nl": 82.16,
+      "pl": 82.19,
+      "sv": 87.76,
+      "mean": 85.49
+     }
+    }
+   },
+   "notes": {
+    "clips": {
+     "fr": 289,
+     "en": 394,
+     "es": 400,
+     "it": 391,
+     "pt": 386,
+     "ca": 400,
+     "ro": 387,
+     "de": 363,
+     "nl": 171,
+     "pl": 338,
+     "sv": 330
+    },
+    "lab": "lab tse/results/lang_fleurs.json, scripts tse/lang_live.rs, tse/lang_export.py, tse/scripts/lang_pod.sh, tse/lang_report.py"
    }
   }
  ]

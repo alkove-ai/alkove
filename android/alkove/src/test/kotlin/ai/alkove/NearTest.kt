@@ -42,11 +42,11 @@ class NearTest {
     @Test
     fun levelsAlwaysAndNearGiveTheWebsEvents() {
         val ends = run(Chain(models), audio).filterIsInstance<Event.SpeechEnd>()
-        assertEquals(listOf(-18.6, -18.1, -38.9, -18.1), ends.map { it.level!!.voiceDb })
-        assertEquals(listOf(null, null, -18.6, -18.6), ends.map { it.level!!.refDb })
+        assertEquals(listOf(-18.5, -18.1, -38.9, -18.0), ends.map { it.level!!.voiceDb })
+        assertEquals(listOf(null, null, -18.1, -18.1), ends.map { it.level!!.refDb })
         val near = run(Chain(models, near = true), audio)
         val far = near.filterIsInstance<Event.Diag>().filter { it.code == "speech.far" }.map { it.data }
-        assertEquals(listOf(Triple(16.814, -38.9, -18.6)), far.map { Triple(it["start"], it["voiceDb"], it["refDb"]) })
+        assertEquals(listOf(Triple(16.814, -38.9, -18.1)), far.map { Triple(it["start"], it["voiceDb"], it["refDb"]) })
         assertEquals(listOf(2.264, 9.524, 24.074), near.filterIsInstance<Event.SpeechStart>().map { it.start })
     }
 

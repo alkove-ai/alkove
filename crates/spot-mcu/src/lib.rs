@@ -274,6 +274,7 @@ impl Norm {
 }
 
 struct Block {
+    ff: usize,
     dil: usize,
     look: bool,
     // [tap][channel]; the input zero point folded into the bias: (x - z) . w = x . w - z * sum(w)
@@ -314,6 +315,8 @@ pub struct Spot {
     out_norm: Norm,
     out: Linear,
     vad_block: usize,
+    // the first block of the language's top
+    top: usize,
     vad_norm: Norm,
     vad_inp: Linear,
     gru_i: Linear,
@@ -343,13 +346,15 @@ impl Spot {
         let c = f.i32("config", 8)?;
         let [d, ff, nb, k, stride, vad_block, gru, phones] = [0, 1, 2, 3, 4, 5, 6, 7].map(|i| c[i] as usize);
         let (dils, looks) = (f.i32("dils", nb)?, f.i32("looks", nb)?);
+        // a lighter top: each block's own width (files without it: one width for all)
+        let ffs = if f.has("ffs") { f.i32("ffs", nb)?.iter().map(|&v| v as usize).collect() } else { vec![ff; nb] };
         let (fs, fz) = (f.f32("front.scales", 2)?, f.i32("front.zps", 2)?);
         let mut front_gelu = [0f32; 256];
         for (i, g) in front_gelu.iter_mut().enumerate() {
             *g = math::gelu(dequantize((i as i32 - 128) as i8, fs[1], fz[1]));
         }
         let mut blocks = Vec::new();
-        for i in 0..nb {
+        for (i, &ff) in ffs.iter().enumerate() {
             let p = format!("blocks.{i}");
             let s = f.f32(&format!("{p}.scales"), 6)?;
             let z = f.i32(&format!("{p}.zps"), 6)?;
@@ -358,6 +363,7 @@ impl Spot {
             let (dw_mult, dw_shift) = (f.i32(&format!("{p}.dw.mult"), d)?, f.i32(&format!("{p}.dw.shift"), d)?);
             let norm = Norm::read(f, &format!("{p}.norm"), d)?;
             blocks.push(Block {
+                ff,
                 dil: dils[i] as usize,
                 look: looks[i] != 0,
                 dw: (0..k * d).map(|j| dw[(j % d) * k + j / d] as i32).collect(),
@@ -381,7 +387,7 @@ impl Spot {
         let gru3 = 3 * gru;
         Ok(Spot {
             d,
-            ff,
+            ff: ffs.iter().copied().max().unwrap_or(ff),
             k,
             stride,
             phones,
@@ -396,6 +402,7 @@ impl Spot {
             out_norm: Norm::read(f, "out_norm", d)?,
             out: Linear::read(f, "out", d, phones)?,
             vad_block,
+            top: if f.has("top") { f.i32("top", 1)?[0] as usize } else { nb },
             vad_norm: Norm::read(f, "vad_head.inp.0", d)?,
             vad_inp: Linear::read(f, "vad_head.inp.1", d, gru)?,
             gru_i: Linear { k: gru, n: gru3, w: f.f32("vad_head.gru.weight_ih_l0", gru * gru3)?, b: f.f32("vad_head.gru.bias_ih_l0", gru3)? },
@@ -551,9 +558,15 @@ pub struct Stream<'a> {
     gru: Vec<f32>,
     audio: Features,
     w: Work,
+    top_on: bool,
 }
 
 impl<'a> Stream<'a> {
+    // off: only the shared bottom and the speech head run, log-probabilities are certain blanks; the top's history is not kept meanwhile
+    pub fn set_top(&mut self, on: bool) {
+        self.top_on = on;
+    }
+
     // the zero state of kws_export.py: zeros in float, so each int8 history starts at its zero point
     pub fn new(spot: &'a Spot) -> Stream<'a> {
         let (d, k) = (spot.d, spot.k);
@@ -565,6 +578,7 @@ impl<'a> Stream<'a> {
             gru: vec![0.0; spot.gru_i.k],
             audio: Features::default(),
             w: Work::default(),
+            top_on: true,
         }
     }
 
@@ -616,6 +630,9 @@ impl<'a> Stream<'a> {
         w.a8.resize(b * d);
         w.u.resize(b * ff);
         for (i, blk) in s.blocks.iter().enumerate() {
+            if i >= s.top && !self.top_on {
+                break;
+            }
             w.hq.clear();
             w.hq.extend_from_slice(&self.cache[i]);
             w.hq.extend(w.h.iter().map(|&v| quantize_fast(v, blk.inv[0], blk.s[0], blk.z[0])));
@@ -659,9 +676,10 @@ impl<'a> Stream<'a> {
                 self.last[i].copy_from_slice(&w.h[(b - 1) * d..]);
             }
             lap!(t, 2);
+            w.u.resize(b * blk.ff);
             blk.up.run(&w.a8, b, &mut w.u, &mut w.panel, &mut w.pout);
             lap!(t, 3);
-            for row in w.u.chunks_exact_mut(ff) {
+            for row in w.u.chunks_exact_mut(blk.ff) {
                 for (c, (v, bias)) in row.iter_mut().zip(&blk.up_bias).enumerate() {
                     *v = blk
                         .up_gelu
@@ -690,6 +708,12 @@ impl<'a> Stream<'a> {
 
         w.n.resize(d, 0.0);
         for o in 0..b {
+            if !self.top_on {
+                let l = &mut logp[o * s.phones..(o + 1) * s.phones];
+                l.fill(-30.0);
+                l[0] = 0.0;
+                continue;
+            }
             s.out_norm.run(&w.h[o * d..(o + 1) * d], &mut w.n);
             let l = &mut logp[o * s.phones..(o + 1) * s.phones];
             s.out.run(&w.n, l);

@@ -12,15 +12,15 @@ Alkove is five small models, each doing a single job, and one engine that runs t
 
 | Model | Job | Size | Languages |
 |---|---|---|---|
-| [alkove-focus-1](/docs/models/focus/) | Voice isolation: keeps its user's voice, from a print and a few seconds of that voice, or the closest voice, and removes noise, music and other voices | 2.3 MB | any (speech) |
-| [alkove-cue-1-preview](/docs/models/cue/) | Voice activity: the probability that someone is speaking, every 30 ms, and that their turn ends | 1.2 MB | any (speech) |
-| [alkove-spot-1-preview](/docs/models/spot/) | Keyword spotting: any typed word, no training | 2.8 MB | fr, en, es, it, pt, ca, ro |
-| [alkove-lex-1-preview](/docs/models/lex/) | Pronunciation: a written word to its likely phonemes, with probabilities | 1.8 MB | fr, en, es, it, pt, ca, ro |
+| [alkove-focus-1](/docs/models/focus/) | Voice isolation: keeps its user's voice, from a print and a few seconds of that voice, and removes noise, music and other voices | 2.3 MB | any (speech) |
+| [alkove-cue-1](/docs/models/cue/) | Voice activity: the probability that someone is speaking, every 30 ms, and that their turn ends | 1.3 MB | any (speech) |
+| [alkove-spot-1](/docs/models/spot/) | Keyword spotting and voice commands: any typed word or listed phrase, no training, and the language of each utterance | 0.55 MB on Cue's first layers, plus 0.34 MB per language, and 0.26 MB with two languages or more | fr, en, es, it, pt, ca, ro, de, nl, pl, sv |
+| [alkove-lex-1](/docs/models/lex/) | Pronunciation: a written word to its likely phonemes, with probabilities | 0.37 to 1.5 MB per language | fr, en, es, it, pt, ca, ro, de, nl, pl, sv |
 | [alkove-timbre-1](/docs/models/timbre/) | Voiceprints: who is speaking, and the voice Focus keeps | 0.97 MB | any (speech) |
 
-All five together weigh 9.1 MB (9,082,388 bytes). All take 16 kHz mono audio (Lex takes text). The SDK resamples the microphone or your file for you.
+With one language (French), all five together weigh 6.8 MB (6,769,423 bytes); each other language adds its Spot top and its Lex, and a second language the language head. The SDK only downloads the languages of your words. All take 16 kHz mono audio (Lex takes text). The SDK resamples the microphone or your file for you.
 
-The engine, `alkove-engine.wasm` (484 KB, 141 KB brotli), is Alkove's own: it runs these five models, with [the core](https://github.com/alkove-ai/alkove/tree/main/crates/core) that turns their outputs into features, and gives the same result to the bit on every target. It ships inside the npm package, runs on one thread, and needs WebAssembly SIMD. The engine and the `.alk` format are open: [the engine](https://github.com/alkove-ai/alkove/tree/main/crates/engine), [the format](https://github.com/alkove-ai/alkove/blob/main/crates/engine/FORMAT.md).
+The engine, `alkove-engine.wasm` (798 KB, 223 KB brotli), is Alkove's own: it runs these five models, with [the core](https://github.com/alkove-ai/alkove/tree/main/crates/core) that turns their outputs into features, and gives the same result to the bit on every target. It ships inside the npm package, runs on one thread, and needs WebAssembly SIMD. The engine and the `.alk` format are open: [the engine](https://github.com/alkove-ai/alkove/tree/main/crates/engine), [the format](https://github.com/alkove-ai/alkove/blob/main/crates/engine/FORMAT.md).
 
 ## Who runs what
 
@@ -44,7 +44,7 @@ To download models ahead (an onboarding screen, a settings page) and to check th
 import { Alkove } from 'alkove'
 
 await Alkove.preload('call')
-const offline = await Alkove.cached('wake', { typedWords: true })
+const offline = await Alkove.cached('wake', { typedWords: true, langs: ['fr'] })
 ```
 
 See [Self-hosting models](/docs/guides/self-hosting/) for where the files come from and how they are cached.
@@ -69,10 +69,10 @@ Each version of the SDK pins its set of models by SHA-256. A file whose hash doe
 
 When a model changes, the SDK version changes with it, and the [changelog](https://github.com/alkove-ai/alkove/blob/main/CHANGELOG.md) says what to redo:
 
-- **Timbre changes**: voiceprints made by the previous Timbre no longer mean anything. `Voiceprint.fromJSON()` returns `null` for them: learn the print again (about 6 s of the user's voice on an input that learns). 0.5 is such a version: prints made by alkove-timbre-1-preview must be learned again (see [moving to 0.5](/docs/guides/migration/)).
-- **Spot changes**: compiled words carry the Spot they were compiled for. A word from another Spot (another name or other weights) is refused with an `AlkoveError` `word.outdated`: compile its text again, or enroll it again.
+- **Timbre changes**: voiceprints made by the previous Timbre no longer mean anything. `Voiceprint.fromJSON()` returns `null` for them: learn the print again (about 6 s of the user's voice on an input that learns). 0.5 is such a version: prints made by alkove-timbre-1-preview must be learned again (see the [changelog](https://github.com/alkove-ai/alkove/blob/main/CHANGELOG.md)).
+- **Spot changes**: compiled words carry the Spot they were compiled for. A word from another Spot (another name or other weights) is refused with an `AlkoveError` `word.outdated`: compile its text again, or enroll it again. 0.6 is such a version: words compiled for alkove-spot-1-preview must be compiled again (see [moving to 0.6](/docs/guides/migration/)).
 
-Focus and Timbre are generation 1: `alkove-focus-1` and `alkove-timbre-1` each name one set of weights. Spot, Cue and Lex still end in `-preview`: their weights and interface may change under the same name. See [stability and versions](/docs/guides/stability/).
+The five models are generation 1: `alkove-focus-1`, `alkove-timbre-1`, `alkove-cue-1`, `alkove-spot-1` and `alkove-lex-1` each name one set of weights. See [stability and versions](/docs/guides/stability/).
 
 ## License
 

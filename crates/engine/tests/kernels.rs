@@ -16,6 +16,8 @@ struct Plan {
     ops: Vec<(u32, Vec<u32>)>,
     // input, min_len, max_len, add, div, plus
     frames: Option<[u32; 6]>,
+    // a version 2 file when set
+    data: Option<Vec<(&'static str, Vec<u8>)>>,
 }
 
 impl Plan {
@@ -65,10 +67,20 @@ impl Plan {
                 w.extend(words);
             }
         }
+        if let Some(data) = &self.data {
+            w.push(data.len() as u32);
+            for (n, bytes) in data {
+                w.extend(name(n));
+                w.extend([blob.len() as u32, bytes.len() as u32]);
+                blob.extend(bytes);
+                blob.resize(blob.len().div_ceil(16) * 16, 0);
+            }
+        }
         let body: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
         let start = (16 + body.len()).div_ceil(16) * 16;
         let mut out = b"ALK\0".to_vec();
-        out.extend([1u32, body.len() as u32, start as u32].iter().flat_map(|x| x.to_le_bytes()));
+        let version = if self.data.is_some() { 2u32 } else { 1 };
+        out.extend([version, body.len() as u32, start as u32].iter().flat_map(|x| x.to_le_bytes()));
         out.extend(&body);
         out.resize(start, 0);
         out.extend(blob);
@@ -313,4 +325,57 @@ fn an_arena_out_of_reach_is_an_error() {
         Ok(_) => assert_eq!(usize::BITS, 64),
         Err(e) => assert_eq!(e, alkove_engine::Error::Memory(n)),
     }
+}
+
+#[test]
+fn named_data_next_to_the_weights() {
+    let mut p = Plan::default();
+    let w = p.weight(vec![2.0]);
+    p.ops.push((2, vec![0, 1, 1, 1, 1, 1, 1, w, NONE, 0, 0, NONE, NONE, NONE, 0, 0]));
+    let old = p.bytes(2, (0, 1), (1, 1));
+    let model = Model::load(&old).expect("load");
+    assert_eq!(model.data_names().count(), 0);
+    assert_eq!(model.data("table"), None);
+    let table = r#"{"k": "ʒe"}"#.as_bytes().to_vec();
+    let list = vec![b'f', 0xff, 0, 7, 9];
+    p.data = Some(vec![("list", list.clone()), ("table", table.clone())]);
+    let new = p.bytes(2, (0, 1), (1, 1));
+    let model = Model::load(&new).expect("load");
+    assert_eq!(model.data_names().collect::<Vec<_>>(), ["list", "table"]);
+    assert_eq!(model.data("table"), Some(&table[..]));
+    assert_eq!(model.data("list"), Some(&list[..]));
+    assert_eq!(model.data("lis"), None);
+    assert_eq!(run(&new, &[3.0]), run(&old, &[3.0]));
+    p.data = Some(vec![]);
+    assert_eq!(Model::load(&p.bytes(2, (0, 1), (1, 1))).expect("load").data_names().count(), 0);
+}
+
+#[test]
+fn bad_named_data_refused() {
+    use alkove_engine::Error::{Format, Version};
+    let mut p = Plan::default();
+    let load = |p: &Plan| Model::load(&p.bytes(2, (0, 1), (1, 1))).err();
+    p.data = Some(vec![("a", vec![1; 16])]);
+    assert_eq!(load(&p), None);
+    p.data = Some(vec![("a", vec![1]), ("a", vec![2])]);
+    assert_eq!(load(&p), Some(Format("two data of the same name")));
+    p.data = Some(vec![("", vec![1])]);
+    assert_eq!(load(&p), Some(Format("data with no name")));
+    p.data = Some(vec![("a", vec![1; 16])]);
+    let good = p.bytes(2, (0, 1), (1, 1));
+    let m = u32::from_le_bytes(good[8..12].try_into().unwrap()) as usize;
+    let patch = |at: usize, v: u32| {
+        let mut b = good.clone();
+        b[at..at + 4].copy_from_slice(&v.to_le_bytes());
+        Model::load(&b).err()
+    };
+    // the entry is the file's last 16 bytes: its length is the model section's last word, its offset the one before
+    assert_eq!(patch(16 + m - 4, 16), None);
+    assert_eq!(patch(16 + m - 4, 17), Some(Format("data past the end")));
+    assert_eq!(patch(16 + m - 8, 1), Some(Format("data past the end")));
+    assert_eq!(patch(16 + m - 4, u32::MAX), Some(Format("size past 2^31")));
+    assert_eq!(patch(16 + m - 8, 0x7fff_fff8), Some(Format("size past 2^31")));
+    // version 1 is frozen: the list is words left over there
+    assert_eq!(patch(4, 1), Some(Format("trailing bytes in the model section")));
+    assert_eq!(patch(4, 3), Some(Version(3)));
 }

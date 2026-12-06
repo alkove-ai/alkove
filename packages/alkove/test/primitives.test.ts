@@ -3,7 +3,9 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { WasmEngine } from '../src/core/engine'
 import { dot, Voiceprint, type VoiceprintJSON } from '../src/core/timbre'
 import type { WordJSON } from '../src/core/spot/spot'
-import { processPcm } from '../src/process'
+import type { Value } from '../src/core/native'
+import { SPOT } from '../src/manifest'
+import { coreOptions, processPcm } from '../src/process'
 import { f32, loadEngine, maxDiff, modelBytes, wav } from './helpers'
 
 let engine: WasmEngine
@@ -27,34 +29,48 @@ describe('primitives against the engine natively', () => {
     expect(maxDiff(out, ref)).toBe(0)
   })
 
-  it('cue: one probability per 30 ms, one step late', () => {
+  it("cue: one probability per 30 ms, one step late, from its own head on the speech plan's frame", () => {
     const ref = f32('speech.cue.f32')
-    const net = engine.stream('cue')
+    const front = engine.model('cue').session('speech')
+    const vad = engine.model('cue').session('vad')
     const pcm = wav('speech.wav')
     const got: number[] = []
     for (let i = 0; i + 480 <= pcm.length; i += 480) {
-      net.f32('audio').set(pcm.subarray(i, i + 480))
-      net.run()
-      got.push(net.f32('speech')[0]!)
+      front.f32('audio').set(pcm.subarray(i, i + 480))
+      front.run()
+      vad.f32('frame').set(front.f32('frame'))
+      vad.run()
+      got.push(vad.f32('speech')[0]!)
     }
     expect(got.length).toBe(ref.length)
     expect(maxDiff(got, ref)).toBe(0)
+    front.release()
+    vad.release()
   })
 
-  it('spot', () => {
+  it("spot: Cue's speech plan, the bottom on its frame, then the French top", () => {
     const logp = f32('speech.spot.logp.f32')
     const speech = f32('speech.spot.speech.f32')
-    const net = engine.stream('spot')
+    const front = engine.model('cue').session('speech')
+    const bottom = engine.model('spot').session()
+    const top = engine.model('spot-fr').session()
     const pcm = wav('speech.wav')
     let worst = 0
     for (let s = 0; 480 * (s + 1) <= pcm.length; s++) {
-      net.f32('audio').set(pcm.subarray(480 * s, 480 * (s + 1)))
-      net.run()
-      const out = net.f32('logp')
-      for (let k = 0; k < 59; k++) worst = Math.max(worst, Math.abs(out[k]! - logp[59 * s + k]!))
-      worst = Math.max(worst, Math.abs(net.f32('speech')[0]! - speech[s]!))
+      front.f32('audio').set(pcm.subarray(480 * s, 480 * (s + 1)))
+      front.run()
+      bottom.f32('frame').set(front.f32('frame'))
+      bottom.run()
+      top.f32('h').set(bottom.f32('h'))
+      top.run()
+      const out = top.f32('logp')
+      for (let k = 0; k < SPOT.classes; k++) worst = Math.max(worst, Math.abs(out[k]! - logp[SPOT.classes * s + k]!))
+      worst = Math.max(worst, Math.abs(front.f32('speech')[0]! - speech[s]!))
     }
     expect(worst).toBe(0)
+    front.release()
+    bottom.release()
+    top.release()
   })
 
   it('timbre', () => {
@@ -67,7 +83,7 @@ describe('primitives against the engine natively', () => {
 
 describe('what the primitives say', () => {
   it('lex writes « amendement » as French does', () => {
-    const [p] = engine.lex().phonemize(['amendement'], 'fr')
+    const [p] = engine.lex(['fr']).phonemize(['amendement'], 'fr')
     expect(p![0]!.ipa).toBe('amɑ̃dmɑ̃')
     expect(p![0]!.p).toBeGreaterThan(0.5)
   })
@@ -95,12 +111,13 @@ describe('what the primitives say', () => {
     expect(r.wakes[0]!.end).toBeLessThan(2.5)
   })
 
-  it('process with focus: same length as the input, aligned with it', () => {
+  it('process with focus: same length as the input, Focus on the print it learns from the recording first', () => {
     const mix = wav('mix.wav')
     const r = processPcm(engine, mix, { focus: true, cue: true })
     expect(r.audio.length).toBe(mix.length)
-    const ref = f32('mix.focus.f32')
-    expect(maxDiff(r.audio.subarray(0, ref.length - 256), ref.subarray(256))).toBe(0)
+    const learned = Float32Array.from(engine.recordingPrint(mix, coreOptions({ focus: true, cue: true }) as unknown as Value)!)
+    const given = processPcm(engine, mix, { focus: { voiceprint: new Voiceprint([{ embedding: learned, id: learned, seconds: 3 }]) }, cue: true })
+    expect(maxDiff(r.audio, given.audio)).toBe(0)
     expect(r.speech.length).toBeGreaterThan(0)
   })
 })

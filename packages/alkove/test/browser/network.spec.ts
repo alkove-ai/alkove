@@ -64,7 +64,7 @@ test.describe('network guarantee', () => {
       return { error, diags }
     })
     expect(r.error).toBe('AlkoveError models.fetch')
-    const lex = MODELS.lex
+    const lex = MODELS['lex-fr']
     // before the files are on Hugging Face (no revision), the SDK refuses at once and asks for modelBaseUrl
     expect(r.diags.includes('models.default-host')).toBe(!!lex.revision)
     expect(foreign).toEqual(lex.revision ? [`https://huggingface.co/alkove-ai/${lex.name}/resolve/${lex.revision}/${lex.file}`] : [])

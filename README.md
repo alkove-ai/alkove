@@ -14,8 +14,8 @@
 <p align="center">
   <a href="https://www.npmjs.com/package/alkove"><img alt="npm" src="https://img.shields.io/npm/v/alkove?color=e0702c&label=npm&cacheSeconds=3600"></a>
   <a href="https://pypi.org/project/alkove/"><img alt="PyPI" src="https://img.shields.io/pypi/v/alkove?color=e0702c&label=pypi&cacheSeconds=3600"></a>
-  <a href="https://alkove.ai/docs/start/android/"><img alt="Android" src="https://img.shields.io/badge/android-v0.5.0-e0702c"></a>
-  <a href="https://alkove.ai/docs/start/ios/"><img alt="iOS" src="https://img.shields.io/badge/ios-v0.5.0-e0702c"></a>
+  <a href="https://alkove.ai/docs/start/android/"><img alt="Android" src="https://img.shields.io/badge/android-v0.6.0-e0702c"></a>
+  <a href="https://alkove.ai/docs/start/ios/"><img alt="iOS" src="https://img.shields.io/badge/ios-v0.6.0-e0702c"></a>
   <a href="./LICENSE"><img alt="Apache-2.0, code and weights" src="https://img.shields.io/badge/code%20%2B%20weights-Apache--2.0-13254a"></a>
   <a href="https://huggingface.co/alkove-ai"><img alt="Models on Hugging Face" src="https://img.shields.io/badge/models-Hugging%20Face-13254a"></a>
 </p>
@@ -26,6 +26,7 @@
   <a href="https://alkove.ai/docs/start/android/">Android</a> ·
   <a href="https://alkove.ai/docs/start/ios/">iOS</a> ·
   <a href="https://alkove.ai/docs/start/react-native/">React Native</a> ·
+  <a href="https://alkove.ai/docs/start/flutter/">Flutter</a> ·
   <a href="./integrations/livekit">LiveKit Agents</a> ·
   <a href="./integrations/pipecat">Pipecat</a> ·
   <a href="./integrations/esphome">Home Assistant</a>
@@ -43,9 +44,9 @@
 
 - **The other voices stay out.** On meetings recorded on headset microphones (AMI), words from other people reaching the transcript drop from 17 per minute to 2.3. Denoisers let 19 or more through.
 - **Far voices stay out without a voiceprint.** With `near`, a colleague across the room or a video on another device opens no turn: it goes by loudness against the user's own voice, nothing biometric.
-- **Any word is a wake word.** Type it in one of 7 languages: no training, no recording session. 80 % recall at one false alarm per hour.
-- **Fewer false barge-ins.** Behind Focus, Cue starts on music 4× less often than Silero VAD.
-- **Small enough for a phone.** Five models in 9.1 MB together, Focus at 2.3 MB, an engine of 185 KB (brotli).
+- **Any word is a wake word.** Type it in one of 11 languages: no training, no recording session. 85 % recall at one false alarm per hour.
+- **Answers sooner.** At the same share of turns cut off, Cue ends a turn about 290 ms sooner than a silence timeout.
+- **Small enough for a phone.** Five models in 6.8 MB together with one language, Focus at 2.3 MB, an engine of 223 KB (brotli).
 - **Open.** Code and weights under Apache-2.0, the engine is Alkove's own, in Rust. Every number above comes with its datasets and protocol in [`bench/`](./bench).
 
 ## Quick start
@@ -77,7 +78,7 @@ Voice agents, files, Node and the primitives: [the `alkove` package](./packages/
 
 ```kotlin
 // settings.gradle.kts: repositories { maven("https://maven.alkove.ai") }
-implementation("ai.alkove:alkove:0.5.0")
+implementation("ai.alkove:alkove:0.6.0")
 ```
 
 ```kotlin
@@ -91,7 +92,7 @@ Wake words, files, a LiveKit room (`ai.alkove:alkove-livekit`): [the Android qui
 ### On iOS and macOS
 
 ```swift
-.package(url: "https://github.com/alkove-ai/alkove.git", from: "0.5.0")
+.package(url: "https://github.com/alkove-ai/alkove.git", from: "0.6.0")
 ```
 
 ```swift
@@ -113,6 +114,19 @@ const { status } = useAgentInput({ enabled: talking, on: { utterance: ({ pcm }) 
 ```
 
 The hooks of `alkove/react` on the native SDKs, Expo plugin included. Wake words, a LiveKit room (`@alkove/react-native-livekit`): [the React Native quick start](https://alkove.ai/docs/start/react-native/).
+
+### On Flutter
+
+```sh
+flutter pub add alkove
+```
+
+```dart
+final input = await AgentInput.start(const AgentOptions(utterances: true));
+input.events.listen((e) => switch (e) { Utterance(:final pcm) => transcribe(pcm), _ => null });
+```
+
+`AgentInput`, `WakeListener` and `Spot.compile` on the native SDKs, Android and iOS: [the Flutter quick start](https://alkove.ai/docs/start/flutter/).
 
 ### LiveKit Agents
 
@@ -148,7 +162,7 @@ vad = AlkoveVADAnalyzer()
 
 ### Home Assistant
 
-Typed wake words on an ESP32-S3, in place of `micro_wake_word` ([the ESPHome component](./integrations/esphome)):
+Typed wake words on an ESP32-S3, in place of `micro_wake_word`, in any of the 11 languages, one per device ([the ESPHome component](./integrations/esphome)):
 
 ```yaml
 alkove_spot:
@@ -174,17 +188,17 @@ Python on its own: `pip install alkove`, see [the Python package](./python).
 
 | Model | What it does | Size |
 |---|---|---|
-| [Focus](https://alkove.ai/docs/models/focus/) | Keeps the closest voice, or one person's voice from their print, and removes noise, music and other voices | 2.3 MB |
-| [Cue](https://alkove.ai/docs/models/cue/) | Tells when someone speaks, every 30 ms, and when their turn ends | 1.2 MB |
-| [Spot](https://alkove.ai/docs/models/spot/) | Hears any word you type, in 7 languages, with no training | 2.8 MB |
-| [Lex](https://alkove.ai/docs/models/lex/) | Turns a written word into its likely pronunciations | 1.8 MB |
+| [Focus](https://alkove.ai/docs/models/focus/) | Keeps its user's voice, from a print it learns or one you give, and removes noise, music and other voices | 2.3 MB |
+| [Cue](https://alkove.ai/docs/models/cue/) | Tells when someone speaks, every 30 ms, and when their turn ends | 1.3 MB |
+| [Spot](https://alkove.ai/docs/models/spot/) | Hears any word you type and the commands you list, in 11 languages, with no training; tells which loaded language each utterance is in | 0.55 MB on Cue's first layers, plus 0.34 MB per language, and 0.26 MB with two languages or more |
+| [Lex](https://alkove.ai/docs/models/lex/) | Turns a written word into its likely pronunciations | 0.37 to 1.5 MB per language |
 | [Timbre](https://alkove.ai/docs/models/timbre/) | Makes voiceprints and compares them | 0.97 MB |
 
 Weights on [Hugging Face](https://huggingface.co/alkove-ai), downloaded once, checked by sha256 and cached. In production, [host them yourself](https://alkove.ai/docs/guides/self-hosting/).
 
 ## Read this first
 
-- **A near microphone, one person.** A phone, a headset, a laptop in front of you. Alkove keeps the closest voice and removes the others: on a room microphone in the middle of a meeting table, it removes the other participants too.
+- **A near microphone, one person.** A phone, a headset, a laptop in front of you. Alkove keeps the user's voice and removes the others: on a room microphone in the middle of a meeting table, it removes the other participants too.
 - **16 kHz voice.** The output carries speech up to 8 kHz: HD voice, not full band.
 - **Preview (0.x).** A minor version may break the API until 1.0, a patch never does. See the [changelog](./CHANGELOG.md).
 

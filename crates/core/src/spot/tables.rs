@@ -1,5 +1,5 @@
 // the TypeScript literals of src/core/spot/phones.ts, as written there (normalized when loaded, as it did)
-pub const PHONES: [&str; 58] = [
+pub const PHONES: [&str; 65] = [
     "i",
     "y",
     "\u{268}",
@@ -58,8 +58,15 @@ pub const PHONES: [&str; 58] = [
     "\u{3b2}",
     "\u{263}",
     "h",
+    "\u{e7}",
+    "\u{28f}",
+    "\u{28b}",
+    "\u{255}",
+    "\u{291}",
+    "\u{267}",
+    "\u{289}",
 ];
-pub const COMMON: [(&str, &str); 29] = [
+pub const COMMON: [(&str, &str); 24] = [
     ("\u{1d7b}", "\u{26a}"),
     ("\u{25a}", "\u{259}\u{279}"),
     ("\u{25d}", "\u{25c}\u{279}"),
@@ -70,20 +77,15 @@ pub const COMMON: [(&str, &str); 29] = [
     ("\u{26c}", "l"),
     ("\u{3c7}", "x"),
     ("\u{266}", "h"),
-    ("\u{28b}", "v"),
     ("\u{271}", "m"),
     ("\u{27b}", "\u{279}"),
     ("\u{280}", "\u{281}"),
     ("g", "\u{261}"),
     ("\u{258}", "\u{259}"),
     ("\u{275}", "\u{f8}"),
-    ("\u{28f}", "y"),
     ("\u{26f}", "u"),
     ("\u{264}", "o"),
     ("q", "k"),
-    ("\u{255}", "\u{283}"),
-    ("\u{291}", "\u{292}"),
-    ("\u{e7}", "\u{283}"),
     ("\u{294}", ""),
     ("\u{252}", "\u{254}"),
     ("\u{153}\u{303}", "\u{25b}\u{303}"),

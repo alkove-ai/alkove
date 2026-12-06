@@ -29,16 +29,23 @@
   }];
 }
 
-- (void)preload:(double)id usage:(NSString *)usage voiceprint:(BOOL)voiceprint typedWords:(BOOL)typedWords resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+- (void)commands:(NSString *)spec langs:(NSArray *)langs resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
 {
-  [_bridge preload:id usage:usage voiceprint:voiceprint typedWords:typedWords done:^(NSString *json, NSString *code, NSString *message) {
+  [_bridge commands:spec langs:langs done:^(NSString *json, NSString *code, NSString *message) {
+    if (json) resolve(json); else reject(code, message, nil);
+  }];
+}
+
+- (void)preload:(double)id usage:(NSString *)usage voiceprint:(BOOL)voiceprint typedWords:(BOOL)typedWords langs:(NSArray *)langs wake:(NSString *)wake resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  [_bridge preload:id usage:usage voiceprint:voiceprint typedWords:typedWords langs:langs wake:wake done:^(NSString *json, NSString *code, NSString *message) {
     if (json) resolve(nil); else reject(code, message, nil);
   }];
 }
 
-- (void)cached:(NSString *)usage voiceprint:(BOOL)voiceprint typedWords:(BOOL)typedWords resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+- (void)cached:(NSString *)usage voiceprint:(BOOL)voiceprint typedWords:(BOOL)typedWords langs:(NSArray *)langs wake:(NSString *)wake resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
 {
-  resolve(@([_bridge cached:usage voiceprint:voiceprint typedWords:typedWords]));
+  resolve(@([_bridge cached:usage voiceprint:voiceprint typedWords:typedWords langs:langs wake:wake]));
 }
 
 - (void)start:(double)id kind:(NSString *)kind options:(NSString *)options resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject

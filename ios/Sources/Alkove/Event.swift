@@ -72,8 +72,43 @@ public enum Event: Sendable {
     case utterance(Utterance)
     case wake(Wake)
     case take(Take)
+    /// An utterance said one of the app's commands (`setCommands`).
+    case command(CommandEvent)
+    /// The language an utterance was in, among the languages loaded (two or more).
+    case language(LanguageEvent)
     /// An enrollment's end: the word set on the takes, or the error that stopped it.
     case enrolled(word: Word?, takes: [Take], warnings: [Warning], audio: [Float]?, error: String?)
+}
+
+/// A command heard: its id, the phrase, the slots' values (a number for {number}), how far it led another command per frame (0.25 at least).
+public struct CommandEvent: Equatable, Sendable {
+    public let id: String
+    public let phrase: String
+    public let slots: Value
+    public let score: Double
+    public let gap: Double
+    public let lang: String
+    public let start: Double
+    public let end: Double
+
+    init(_ v: Value) {
+        id = v["id"]?.str ?? ""
+        phrase = v["phrase"]?.str ?? ""
+        slots = v["slots"] ?? .obj([])
+        score = v["score"]?.num ?? 0
+        gap = v["gap"]?.num ?? 0
+        lang = v["lang"]?.str ?? ""
+        start = v["start"]?.num ?? 0
+        end = v["end"]?.num ?? 0
+    }
+}
+
+/// An utterance's language and its probability among the languages loaded.
+public struct LanguageEvent: Equatable, Sendable {
+    public let lang: String
+    public let p: Double
+    public let start: Double
+    public let end: Double
 }
 
 private let why = ["silence", "forced", "wake"]
@@ -101,6 +136,8 @@ func eventOf(_ v: Value) -> Event? {
         return .diag(Diag(code: v["code"]?.str ?? "", level: v["level"]?.str ?? "info", data: data))
     case "wake": return .wake(Wake(v))
     case "take": return .take(Take(v))
+    case "command": return .command(CommandEvent(v))
+    case "language": return .language(LanguageEvent(lang: v["lang"]?.str ?? "", p: n("p"), start: n("start"), end: n("end")))
     default: return nil
     }
 }
@@ -127,6 +164,7 @@ func chainEvents(_ r: UnsafeBufferPointer<Double>, _ count: Int) -> [Event] {
             out.append(.diag(Diag(code: "speech.far", level: "info", data: .obj(data))))
             level = nil
         case 9: out.append(.speechCancel(start: a))
+        case 10: out.append(.diag(Diag(code: "focus.mode", level: a == 1 && b == 1 ? "info" : "warn", data: .obj([("focus", .bool(a == 1)), ("separator", .bool(b == 1)), ("threads", .num(c))]))))
         default: break
         }
     }

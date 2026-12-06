@@ -5,16 +5,17 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import json
 import math
-from typing import Any, Iterable, List, Optional, Sequence, Tuple, Union
+from typing import Any, Iterable, List, Mapping, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
 from . import _alkove
 from .errors import AlkoveError
+from . import models
 from .models import MANIFEST, Models, cache_dir, fetch
 
 __version__ = _alkove.VERSION
-__all__ = ["AlkoveError", "Chain", "Enroller", "Heard", "InterruptParams", "Lex", "Listener", "Live", "MANIFEST", "Models", "Part", "Processor", "RATE", "Resampler", "Speech", "SpeechParams", "SpeechTracker", "Timbre", "TurnParams", "Turns", "Voiceprint", "VoiceprintLearner", "Word", "cache_dir", "compile", "fetch", "process", "resample", "to_int16"]
+__all__ = ["AlkoveError", "Chain", "Enroller", "Heard", "InterruptParams", "Lex", "Listener", "Live", "MANIFEST", "Models", "Part", "Processor", "RATE", "Resampler", "Speech", "SpeechParams", "SpeechTracker", "Timbre", "TurnParams", "Turns", "Voiceprint", "VoiceprintLearner", "Word", "cache_dir", "commands", "compile", "fetch", "process", "resample", "to_int16"]
 
 RATE = 16000
 """The models' rate, and the rate of every output, in Hz."""
@@ -25,8 +26,8 @@ WHY = ("silence", "forced", "wake")
 class SpeechParams:
     """Cue's state machine: speech opens on one frame over `confidence`, counts after `start_secs`, closes after `stop_secs` under `exit_confidence`."""
 
-    confidence: float = 0.5
-    exit_confidence: float = 0.1
+    confidence: float = 0.7
+    exit_confidence: float = 0.4
     start_secs: float = 0.2
     stop_secs: float = 0.6
 
@@ -213,6 +214,8 @@ def _events(records: Iterable[tuple]) -> List[dict]:
             level = None
         elif kind == 9:
             out.append({"type": "speechcancel", "start": a})
+        elif kind == 10:
+            out.append({"type": "diag", "code": "focus.mode", "level": "info" if a == 1 and b == 1 else "warn", "data": {"focus": a == 1, "separator": b == 1, "threads": int(c)}})
         elif kind < 5:
             e = _event(kind, a, b, c)
             if kind == 1 and level:
@@ -243,10 +246,10 @@ def _voice(models: Models, voiceprint: Any) -> Tuple[Optional["Voiceprint"], Any
     return Timbre(models).embed(voiceprint), voiceprint
 
 
-def _options(focus: bool, voiceprint: Optional["Voiceprint"], strength: float, cue: Optional[bool], speech: Optional[SpeechParams], normalize: bool, trace: bool, rate: float, words: Optional[Iterable], context: str, sample: Any = None) -> dict:
+def _options(focus: bool, voiceprint: Optional["Voiceprint"], strength: float, cue: Optional[bool], speech: Optional[SpeechParams], normalize: bool, trace: bool, rate: float, words: Optional[Iterable], context: str, sample: Any = None, low_power: bool = False) -> dict:
     ws = [Word.of(w).to_json() for w in words or ()]
     return {
-        "focus": {"print": voiceprint.embedding.tolist() if voiceprint is not None else None, "strength": strength, "sample": np.asarray(sample, dtype=np.float32).reshape(-1).tolist() if sample is not None else None} if focus or voiceprint is not None else None,
+        "focus": {"print": voiceprint.embedding.tolist() if voiceprint is not None else None, "strength": strength, "sample": np.asarray(sample, dtype=np.float32).reshape(-1).tolist() if sample is not None else None, "lowPower": low_power} if focus or voiceprint is not None else None,
         "cue": cue,
         "speech": (speech or SpeechParams())._dict(),
         "normalize": normalize,
@@ -279,12 +282,13 @@ class Processor:
         rate: int = RATE,
         words: Optional[Iterable] = None,
         context: str = "anywhere",
+        low_power: bool = False,
         _sample: Any = None,
     ):
         voiceprint, sample = _voice(models, voiceprint)
-        opts = _options(focus, voiceprint, strength, cue, speech, normalize, trace, rate, words, context, sample if _sample is None else _sample)
+        opts = _options(focus, voiceprint, strength, cue, speech, normalize, trace, rate, words, context, sample if _sample is None else _sample, low_power)
         _check(models, opts)
-        self._p = _alkove.Processor(models.get("focus"), models.get("cue"), models.get("spot"), opts, models.get("timbre"))
+        self._p = _alkove.Processor(models.get("focus"), models.get("cue"), models.spot(), opts, models.get("timbre"))
 
     def push(self, pcm: Any) -> Part:
         """Float32 samples (or int16) at the rate given, any length."""
@@ -318,29 +322,34 @@ def process(
     trace: bool = False,
     words: Optional[Iterable] = None,
     context: str = "anywhere",
+    low_power: bool = False,
     _sample: Any = None,  # the lab's benches: a sample apart from the print
 ) -> Part:
-    """A whole recording, as real time would go through it: the audio as long as the input at 16 kHz, the speech, the wakes, the diag. `voiceprint`, a `Voiceprint` or a few seconds of the user alone at 16 kHz (its print, and Focus's sample from the first word), runs Focus without `focus=True`."""
+    """A whole recording, as real time would go through it: the audio as long as the input at 16 kHz, the speech, the wakes, the diag. `voiceprint`, a `Voiceprint` or a few seconds of the user alone at 16 kHz (its print, and Focus's sample from the first word), runs Focus without `focus=True`. `low_power`: Focus without its separator, as a device too slow for it runs."""
     voiceprint, sample = _voice(models, voiceprint)
-    opts = _options(focus, voiceprint, strength, cue, speech, normalize, trace, RATE, words, context, sample if _sample is None else _sample)
+    opts = _options(focus, voiceprint, strength, cue, speech, normalize, trace, RATE, words, context, sample if _sample is None else _sample, low_power)
     _check(models, opts)
     x = _samples(pcm)
     if rate != RATE:
         x = bytes(_alkove.resample(x, float(rate), float(RATE)))
-    return _part(_alkove.process(models.get("focus"), models.get("cue"), models.get("spot"), x, opts, models.get("timbre")))
+    return _part(_alkove.process(models.get("focus"), models.get("cue"), models.spot(), x, opts, models.get("timbre")))
 
 
 class Lex:
-    """Text to phonemes in fr, en, es, pt, it, ca, ro: Lex's beam search, word by word."""
+    """Text to phonemes in fr, en, es, pt, it, ca, ro, de, nl, pl, sv: Lex's beam search, word by word, in the languages loaded."""
 
     langs = tuple(_alkove.LANGS)
     """The languages Lex reads."""
     inventory = tuple(_alkove.inventory())
-    """Spot's 58 phonemes in IPA: the symbols a word between slashes may use (stress and length marks are ignored)."""
+    """Spot's 65 phonemes in IPA: the symbols a word between slashes may use (stress and length marks are ignored)."""
 
     def __init__(self, models: Models):
-        _needs(models, "lex")
-        self._l = _alkove.Lex(models.get("lex"))
+        names = [n for n in models.names() if n.startswith("lex-")]
+        if not names:
+            raise ValueError("lex not loaded: Models.load(['lex'], langs=[...])")
+        self._l = _alkove.Lex(models.get(names[0]))
+        for n in names[1:]:
+            self._l.add(models.get(n))
 
     def phonemize(self, text: Union[str, Sequence[str]], lang: str) -> list:
         """The likeliest pronunciations first, [{ipa, p}]; a list of them for a list of texts."""
@@ -370,6 +379,15 @@ def compile(text: str, lang: Union[str, Sequence[str]] = (), *, lex: Optional[Le
     return Word(r["word"], r["warnings"])
 
 
+def commands(spec: Mapping[str, Any], lang: Union[str, Sequence[str]], *, lex: Lex) -> List[dict]:
+    """An app's commands compiled per language, for `Listener`: {"commands": [{"id", "phrases"}], "lists"?: {name: [...]}}; phrases hold {number} (1 to 99) and {list} slots, and come per language ({"fr": [...], "en": [...]}) when there are several."""
+    langs = [lang] if isinstance(lang, str) else list(lang)
+    for l in langs:
+        if l not in Lex.langs:
+            raise AlkoveError("lang.unsupported", f"No {l}: {', '.join(Lex.langs)} only.")
+    return _alkove.commands(lex._l, dict(spec), langs)
+
+
 @dataclass
 class Heard:
     """One of Spot's frames, every 30 ms: its step, the speech probability (None for the first), each word's score, the wakes."""
@@ -383,10 +401,10 @@ class Heard:
 class Listener:
     """Spot and the words it listens for, on 16 kHz audio of any block size: a wake word on a raw microphone."""
 
-    def __init__(self, models: Models, words: Iterable, context: str = "pause"):
+    def __init__(self, models: Models, words: Iterable = (), context: str = "pause", commands: Optional[List[dict]] = None):
         _needs(models, "spot")
         self._names: List[str] = []
-        self._l = _alkove.Listener(models.get("spot"), self._words(words, context))
+        self._l = _alkove.Listener(models.spot(), {**self._words(words, context), "commands": list(commands or [])})
 
     def _words(self, words: Iterable, context: str) -> dict:
         ws = [Word.of(w) for w in words]
@@ -397,9 +415,17 @@ class Listener:
         """Listen for other words from the next frame on, on the same clock."""
         self._l.set_words(self._words(words, context))
 
+    def set_commands(self, commands: Optional[List[dict]]) -> None:
+        """Commands compiled by `commands()`, decoded at the end of each utterance from the next frame on; None for none."""
+        self._l.set_commands({"commands": list(commands or [])})
+
     def push(self, pcm: Any) -> List[Heard]:
         """16 kHz audio, any length; one `Heard` per 30 ms frame it completes."""
         return [Heard(int(step), speech, list(zip(self._names, scores)), wakes) for step, speech, scores, wakes in self._l.push(_samples(pcm))]
+
+    def events(self) -> List[dict]:
+        """What the utterances that ended since the last call gave: {"type": "language", "lang", "p", ...} when two languages or more run, {"type": "command", "id", "phrase", "slots", ...}; times in seconds of audio pushed."""
+        return self._l.events()
 
 
 class Enroller:
@@ -407,7 +433,7 @@ class Enroller:
 
     def __init__(self, models: Models, word: Union[Word, dict, str], *, takes: int = 3, chain: str = "raw"):
         _needs(models, "spot")
-        self._e = _alkove.Enroller(models.get("spot"), Word.of(word).to_json(), takes, chain)
+        self._e = _alkove.Enroller(models.spot(), Word.of(word).to_json(), takes, chain)
         self.done = False
         """True once `takes` takes with the word were heard."""
 
@@ -441,14 +467,15 @@ class Chain:
         near: bool = False,
         turn: Union[bool, TurnParams] = False,
         interrupt: Union[bool, InterruptParams] = False,
+        low_power: Optional[bool] = None,
     ):
-        """`voiceprint`: a `Voiceprint`, or a recording of the user at 16 kHz (its print and Focus's sample). Each speechend carries its level (`voiceDb`, Focus's output before the leveling; `noiseDb`, the mic's floor; `refDb`, the session's main voice, None until heard twice). `near`: a voice 10 dB under the session's main one is no speech, but a diag `speech.far`.
+        """`low_power`: True, Focus without its separator (a step-by-step chain never adapts to the machine by itself; `Live` does). `voiceprint`: a `Voiceprint`, or a recording of the user at 16 kHz (its print and Focus's sample). Each speechend carries its level (`voiceDb`, Focus's output before the leveling; `noiseDb`, the mic's floor; `refDb`, the session's main voice, None until heard twice). `near`: a voice 10 dB under the session's main one is no speech, but a diag `speech.far`.
         `turn` (True or `TurnParams`): `turn` every 0.1 s of a pause (`pause`, `probability` of the turn's end, `hesitation`, `at`), then `turnend` (`start`, `end`, `probability`, `hesitation`, `at`). `interrupt` (True or `InterruptParams`): `interruptstart`, `interrupt`, `interruptcancel` for speech that starts while `far_end_active`."""
         _needs(models, "focus", "cue")
         self._models = models
         voiceprint, sample = _voice(models, voiceprint)
         print_ = _samples(voiceprint.embedding) if voiceprint is not None else None
-        self._c = _alkove.Chain(models.get("focus"), models.get("cue"), gate, normalize, strength, sleep=True, speech_params=(speech or SpeechParams())._tuple(), print=print_, levels=True, near=_near(near), turn=_opt(turn), interrupt=_opt(interrupt), timbre=models.get("timbre"))
+        self._c = _alkove.Chain(models.get("focus"), models.get("cue"), gate, normalize, strength, sleep=True, speech_params=(speech or SpeechParams())._tuple(), print=print_, levels=True, near=_near(near), turn=_opt(turn), interrupt=_opt(interrupt), timbre=models.get("timbre"), low_power=low_power)
         if sample is not None:
             self._c.set_sample(_samples(sample))
 
@@ -458,11 +485,11 @@ class Chain:
         return _audio(out), _events(events) + turned
 
     def far_end_active(self, on: bool) -> None:
-        """The far end (the agent's voice) starts or stops: speech that starts while it speaks may interrupt it."""
+        """The far end (the agent's voice) starts or stops: speech that starts while it speaks may interrupt it, and Cue's end of turn reads it."""
         self._c.far_end_active(on)
 
     def set_voiceprint(self, voiceprint: Any) -> None:
-        """A `Voiceprint`, or a recording of the user at 16 kHz (its print and Focus's sample), applied at the next hop; None goes back to the closest voice."""
+        """A `Voiceprint`, or a recording of the user at 16 kHz (its print and Focus's sample), applied at the next hop; None: no print, Focus keeps every voice."""
         voiceprint, sample = _voice(self._models, voiceprint)
         self._c.set_print(_samples(voiceprint.embedding) if voiceprint is not None else None)
         if sample is not None:
@@ -536,7 +563,7 @@ class Turns:
         return self._t.push(_samples(pcm))
 
     def far_end_active(self, on: bool) -> None:
-        """The far end (the agent's voice) starts or stops: speech that starts while it speaks may interrupt it."""
+        """The far end (the agent's voice) starts or stops: speech that starts while it speaks may interrupt it, and Cue's end of turn reads it."""
         self._t.far_end_active(on)
 
 
@@ -556,29 +583,33 @@ class Live:
         near: bool = False,
         turn: Union[bool, TurnParams] = False,
         interrupt: Union[bool, InterruptParams] = False,
+        low_power: Optional[bool] = None,
     ):
-        """`voiceprint`, `near`, `turn` and `interrupt` as for `Chain`; each speechend carries its level."""
+        """`voiceprint`, `near`, `turn` and `interrupt` as for `Chain`; without a voiceprint and with Timbre loaded, the user's print is learned from the stream as the web SDK's inputs learn it, never while the far end speaks (`learn` events with its `progress`, then `voiceprint` with the `Voiceprint`). `low_power`: True, Focus without its separator; False, never cut; None, adapts to the machine in real time: more threads first, then without the separator, then the raw mic when Focus alone does not keep up, each tried again later (a diag `focus.mode` with `focus`, `separator`, `threads`); each speechend carries its level."""
         _needs(models, "focus", "cue")
         self._models = models
         voiceprint, sample = _voice(models, voiceprint)
         print_ = _samples(voiceprint.embedding) if voiceprint is not None else None
         self.rate = rate
         """The stream's rate, in and out, in Hz."""
-        self._l = _alkove.Live(models.get("focus"), models.get("cue"), float(rate), gate, normalize, strength, sleep=True, speech_params=(speech or SpeechParams())._tuple(), print=print_, levels=True, near=_near(near), turn=_opt(turn), interrupt=_opt(interrupt), timbre=models.get("timbre"))
+        self._l = _alkove.Live(models.get("focus"), models.get("cue"), float(rate), gate, normalize, strength, sleep=True, speech_params=(speech or SpeechParams())._tuple(), print=print_, levels=True, near=_near(near), turn=_opt(turn), interrupt=_opt(interrupt), timbre=models.get("timbre"), low_power=low_power, spot=models.spot())
         if sample is not None:
             self._l.set_sample(_samples(sample))
 
     def push(self, pcm: Any) -> Tuple[np.ndarray, List[dict]]:
-        """Samples in (float32, or int16), the ones ready out, and the events (speech, idle, diag, then turns and interruptions), in seconds from the stream's start."""
+        """Samples in (float32, or int16), the ones ready out, and the events (speech, idle, diag, then turns, interruptions and, with `spot-lang` and two languages loaded, `language` per utterance), in seconds from the stream's start."""
         out, events, turned = self._l.push(_samples(pcm))
+        for e in turned:
+            if e.get("type") == "voiceprint":
+                e["voiceprint"] = Voiceprint(e.pop("json"))
         return _audio(out), _events(events) + turned
 
     def far_end_active(self, on: bool) -> None:
-        """The far end (the agent's voice) starts or stops: speech that starts while it speaks may interrupt it."""
+        """The far end (the agent's voice) starts or stops: speech that starts while it speaks may interrupt it, and Cue's end of turn reads it."""
         self._l.far_end_active(on)
 
     def set_voiceprint(self, voiceprint: Any) -> None:
-        """As `Chain.set_voiceprint`."""
+        """As `Chain.set_voiceprint`; None learns the print from the stream again."""
         voiceprint, sample = _voice(self._models, voiceprint)
         self._l.set_print(_samples(voiceprint.embedding) if voiceprint is not None else None)
         if sample is not None:

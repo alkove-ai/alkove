@@ -7,7 +7,7 @@ export const manifestPath = join(import.meta.dirname, '../../../crates/core/mode
 export function modelsSource() {
   const { org, models } = JSON.parse(readFileSync(manifestPath, 'utf8'))
   const value = (v) => (typeof v === 'number' ? String(v) : `'${v}'`)
-  const entries = Object.entries(models).map(([key, m]) => `  ${key}: { ${Object.entries(m).map(([k, v]) => `${k}: ${value(v)}`).join(', ')} },`)
+  const entries = Object.entries(models).map(([key, m]) => `  '${key}': { ${Object.entries(m).map(([k, v]) => `${k}: ${value(v)}`).join(', ')} },`)
   return `// written by scripts/build.mjs from crates/core/models.json
 export const HF_ORG = '${org}'
 

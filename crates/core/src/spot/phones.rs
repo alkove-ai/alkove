@@ -3,7 +3,7 @@ use std::sync::OnceLock;
 use super::tables::{CLASSES, COMMON, NATIVE, PHONES, SKIP};
 use crate::text::{is_mark, is_space, nfc, nfd};
 
-// the 58 phonemes Spot hears and Lex writes (index + 1 = model class, 0 = blank)
+// the 65 phonemes Spot hears and Lex writes (index + 1 = model class, 0 = blank)
 pub struct Inventory {
     pub phones: Vec<String>,
     pub same: Vec<Vec<u32>>,

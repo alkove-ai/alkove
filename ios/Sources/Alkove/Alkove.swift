@@ -1,11 +1,32 @@
 import Foundation
 
-/// What `Alkove.preload` and `Alkove.cached` get the models of: a call (`CallProcessor`, LiveKit) or an agent need Focus, Cue and Timbre, a wake listener Spot.
+/// What `Alkove.preload` and `Alkove.cached` get the models of: a call (`CallProcessor`, LiveKit) or an agent need Focus, Cue and Timbre, and with two `langs` or more Spot's bottom and language head; a wake listener Spot, a top per language of its words.
 public enum Usage: Sendable {
     case call, agent, wake
 
-    func names(voiceprint: Bool, typedWords: Bool) -> [String] {
-        (self == .wake ? ["spot"] + (voiceprint ? ["timbre"] : []) : ["focus", "cue", "timbre"]) + (typedWords ? ["lex"] : [])
+    func names(voiceprint: Bool, typedWords: Bool, langs: [String] = [], wake: WakeWords? = nil) -> [String] {
+        let lex = typedWords ? langs.map { "lex-\($0)" } : []
+        if self == .wake { return spotNames(langs) + (voiceprint ? ["timbre"] : []) + lex }
+        let w = self == .agent ? wake : nil
+        // the tops an agent's wake words are searched in, Lex for a typed one: as the input loads them
+        var tops: [String] = []
+        var lexed = false
+        for word in w?.words ?? [] {
+            let found: [String]
+            if let t = WakeWords.typed(word) {
+                let slashed = t.trimmingCharacters(in: .whitespaces).hasPrefix("/")
+                lexed = lexed || !slashed
+                found = slashed ? Array(w!.lang.prefix(1)) : w!.lang
+            } else {
+                found = (try? searchLangs([word.word().value])) ?? []
+            }
+            for l in found where !tops.contains(l) { tops.append(l) }
+        }
+        let two = Set(tops + langs).count > 1
+        let spot = !tops.isEmpty || (!langs.isEmpty && two) ? spotNames(tops) : []
+        var out: [String] = []
+        for n in ["focus", "cue", "timbre"] + spot + (two ? ["spot-lang"] : []) + lex + (lexed ? w!.lang.map { "lex-\($0)" } : []) where !out.contains(n) { out.append(n) }
+        return out
     }
 }
 
@@ -23,7 +44,7 @@ public enum Alkove {
     static let info: Value = (try? Native.info()) ?? .null
 
     /// This library's version: the same minor as the web, Python and Android packages means the same core and models.
-    public static let version = "0.5.0"
+    public static let version = "0.6.0"
 
     private static let configLock = Lock()
     nonisolated(unsafe) private static var _config = ModelConfig(models: [:])
@@ -49,13 +70,13 @@ public enum Alkove {
     }
 
     /// Downloads what a usage needs ahead of time (a settings screen): `voiceprint` adds Timbre to a wake listener's, `typedWords` Lex; models from `directory` or `models` are only checked.
-    public static func preload(_ usage: Usage, voiceprint: Bool = false, typedWords: Bool = false, progress: (@Sendable (DownloadProgress) -> Void)? = nil) async throws {
-        try await Models.fetchOnly(try Models.remote(usage.names(voiceprint: voiceprint, typedWords: typedWords)), cache: Models.cacheDirectory, download: true, progress: progress)
+    public static func preload(_ usage: Usage, voiceprint: Bool = false, typedWords: Bool = false, langs: [String] = [], wake: WakeWords? = nil, progress: (@Sendable (DownloadProgress) -> Void)? = nil) async throws {
+        try await Models.fetchOnly(try Models.remote(usage.names(voiceprint: voiceprint, typedWords: typedWords, langs: langs, wake: wake)), cache: Models.cacheDirectory, download: true, progress: progress)
     }
 
     /// True when what a usage needs is on the device: an input can start without network.
-    public static func cached(_ usage: Usage, voiceprint: Bool = false, typedWords: Bool = false) -> Bool {
-        Models.local(usage.names(voiceprint: voiceprint, typedWords: typedWords))
+    public static func cached(_ usage: Usage, voiceprint: Bool = false, typedWords: Bool = false, langs: [String] = [], wake: WakeWords? = nil) -> Bool {
+        Models.local(usage.names(voiceprint: voiceprint, typedWords: typedWords, langs: langs, wake: wake))
     }
 }
 

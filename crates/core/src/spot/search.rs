@@ -4,28 +4,16 @@ use crate::math::{exp, ln};
 
 pub const NEG: f64 = -1e9;
 
-// CTC keyword Viterbi over one pronunciation: score = mean log-likelihood ratio per phoneme (0 = perfect), and the frame the path starts on
-#[derive(Clone)]
-pub struct Search {
-    l: usize,
-    sets: Vec<Vec<u32>>,
-    allow: Vec<Vec<usize>>,
-    ends: Vec<usize>,
-    max_frames: i64,
-    v: Vec<f64>,
-    start: Vec<i64>,
-    nv: Vec<f64>,
-    nstart: Vec<i64>,
+// a pronunciation's CTC states (blank, phoneme, blank…): the phonemes each phoneme state accepts, the offsets each state may come from, the states a path may end on
+pub struct Graph {
+    pub l: usize,
+    pub sets: Vec<Vec<u32>>,
+    pub allow: Vec<Vec<usize>>,
+    pub ends: Vec<usize>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Found {
-    pub score: f64,
-    pub start: i64,
-}
-
-impl Search {
-    pub fn new(ids: &[u32], lang: &str, frame: f64) -> Search {
+impl Graph {
+    pub fn new(ids: &[u32], lang: &str) -> Graph {
         let inv = inventory();
         let l = ids.len();
         let s = 2 * l + 1;
@@ -59,7 +47,35 @@ impl Search {
         if l >= 2 && opt[l - 1] {
             ends.extend([2 * l - 3, 2 * l - 2]);
         }
-        Search { l, sets, allow, ends, max_frames: (2.5 / frame).floor() as i64, v: vec![NEG; s], start: vec![0; s], nv: vec![0.0; s], nstart: vec![0; s] }
+        Graph { l, sets, allow, ends }
+    }
+}
+
+// CTC keyword Viterbi over one pronunciation: score = mean log-likelihood ratio per phoneme (0 = perfect), and the frame the path starts on
+#[derive(Clone)]
+pub struct Search {
+    l: usize,
+    sets: Vec<Vec<u32>>,
+    allow: Vec<Vec<usize>>,
+    ends: Vec<usize>,
+    max_frames: i64,
+    v: Vec<f64>,
+    start: Vec<i64>,
+    nv: Vec<f64>,
+    nstart: Vec<i64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Found {
+    pub score: f64,
+    pub start: i64,
+}
+
+impl Search {
+    pub fn new(ids: &[u32], lang: &str, frame: f64) -> Search {
+        let g = Graph::new(ids, lang);
+        let s = g.allow.len();
+        Search { l: g.l, sets: g.sets, allow: g.allow, ends: g.ends, max_frames: (2.5 / frame).floor() as i64, v: vec![NEG; s], start: vec![0; s], nv: vec![0.0; s], nstart: vec![0; s] }
     }
 
     pub fn reset(&mut self) {

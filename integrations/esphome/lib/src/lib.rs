@@ -3,6 +3,7 @@
 use std::ffi::{c_char, c_int, CStr};
 
 use alkove_core::spot::{Context, Spotter, Thresholds, Variant, Word, CHUNK};
+use alkove_core::{SpeechEvent, SpeechParams, SpeechTracker};
 use alkove_spot_mcu::{Spot, Stream};
 
 // ESPHome and the Voice PE give PSRAM only on request (SPIRAM_USE_CAPS_ALLOC): the model's arrays go there while it loads, a step's buffers stay internal
@@ -56,6 +57,16 @@ pub struct AlkWake {
     pub pause: u8,
 }
 
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct AlkSpeech {
+    pub kind: u8,
+    pub start: f32,
+    pub end: f32,
+}
+
+const SPEECH_QUEUE: usize = 8;
+
 pub struct AlkSpot {
     stream: Stream<'static>,
     spotter: Spotter,
@@ -69,6 +80,10 @@ pub struct AlkSpot {
     vad: Vec<f32>,
     // the best score any word reached since alk_spot_take_best, to set thresholds
     best: f32,
+    // the SDK's speech decision on Spot's speech head, off until alk_spot_set_speech
+    speech: Option<SpeechTracker>,
+    speech_events: Vec<AlkSpeech>,
+    speech_last: f32,
 }
 
 #[no_mangle]
@@ -113,6 +128,9 @@ pub unsafe extern "C" fn alk_spot_new(model: *const u8, len: usize, steps_per_ca
         logp: vec![0.0; per * spot.phones()],
         vad: vec![0.0; per],
         best: f32::NEG_INFINITY,
+        speech: None,
+        speech_events: Vec::with_capacity(SPEECH_QUEUE),
+        speech_last: 0.0,
     }))
 }
 
@@ -177,9 +195,21 @@ pub unsafe extern "C" fn alk_spot_push(s: *mut AlkSpot, pcm: *const i16, n: usiz
         for j in 0..s.per {
             // the speech head is a step late: the SDK skips its first value
             let speech = (s.step >= 1).then_some(s.vad[j]);
+            if let (Some(p), Some(t)) = (speech, s.speech.as_mut()) {
+                s.speech_last = p;
+                let e = match t.push(p as f64, s.step as i64 - 1) {
+                    Some(SpeechEvent::Start { start }) => Some(AlkSpeech { kind: 1, start: start as f32, end: 0.0 }),
+                    Some(SpeechEvent::End { start, end }) => Some(AlkSpeech { kind: 2, start: start as f32, end: end as f32 }),
+                    None => None,
+                };
+                if let Some(e) = e.filter(|_| s.speech_events.len() < SPEECH_QUEUE) {
+                    s.speech_events.push(e);
+                }
+            }
             s.step += 1;
             let words = &s.words;
-            s.spotter.frame(&s.logp[j * p..(j + 1) * p], speech, |w| {
+            // one language on the chip: every word reads its frame
+            s.spotter.frame(&[("", &s.logp[j * p..(j + 1) * p])], speech, |w| {
                 if found < cap {
                     let word = words.iter().position(|x| x.text == w.word).unwrap_or(0) as u32;
                     out[found] = AlkWake { word, score: w.score as f32, threshold: w.threshold as f32, start: w.start as f32, end: w.end as f32, pause: w.pause as u8 };
@@ -204,10 +234,41 @@ pub unsafe extern "C" fn alk_spot_take_best(s: *mut AlkSpot) -> f32 {
 /// # Safety
 /// `s` from alk_spot_new.
 #[no_mangle]
+pub unsafe extern "C" fn alk_spot_set_speech(s: *mut AlkSpot, confidence: f32, exit_confidence: f32, start_secs: f32, stop_secs: f32) {
+    let params = SpeechParams { confidence: confidence as f64, exit_confidence: exit_confidence as f64, start_secs: start_secs as f64, stop_secs: stop_secs as f64 };
+    (*s).speech = Some(SpeechTracker::new(params, CHUNK as f64 / 16000.0));
+}
+
+/// # Safety
+/// `s` from alk_spot_new; `out` room for `cap` events.
+#[no_mangle]
+pub unsafe extern "C" fn alk_spot_take_speech(s: *mut AlkSpot, out: *mut AlkSpeech, cap: usize) -> usize {
+    let s = &mut *s;
+    let n = s.speech_events.len().min(cap);
+    std::slice::from_raw_parts_mut(out, cap)[..n].copy_from_slice(&s.speech_events[..n]);
+    s.speech_events.drain(..n);
+    n
+}
+
+/// # Safety
+/// `s` from alk_spot_new.
+#[no_mangle]
+pub unsafe extern "C" fn alk_spot_speech_probability(s: *mut AlkSpot) -> f32 {
+    (*s).speech_last
+}
+
+/// # Safety
+/// `s` from alk_spot_new.
+#[no_mangle]
 pub unsafe extern "C" fn alk_spot_reset(s: *mut AlkSpot) {
     let s = &mut *s;
     s.stream = Stream::new(s.stream.spot());
     s.spotter.reset();
     s.pcm.clear();
     s.step = 0;
+    if let Some(t) = s.speech.as_mut() {
+        t.reset();
+    }
+    s.speech_events.clear();
+    s.speech_last = 0.0;
 }

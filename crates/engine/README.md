@@ -38,6 +38,8 @@ The other calls on a session:
 
 A model run in several steps holds one plan per step, over the same weights. Lex reads a word with its `encoder` plan, then runs its `decoder` plan once per phoneme. `Session::new` opens the first plan, `Session::of(model, i)` the `i`-th of `model.plans()`. Opening a session allocates its arena, and an allocation that fails is an error.
 
+A file may also carry named data next to its weights, bytes the engine only hands over: `model.data(name)` gives them, `model.data_names()` lists them.
+
 ## Build
 
 ```sh

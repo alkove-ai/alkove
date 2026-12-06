@@ -1,5 +1,17 @@
 {
-  "version": "0.1.0",
-  "library": { "file": "libalkove_spot_esp.a", "sha256": "02ad0de8f3c4891acf82e3f1b971489dbbdce10f5308d4e1adda4b3ccd532c21", "target": "xtensa-esp32s3-espidf", "esp_nn": "1.4.1" },
-  "model": { "file": "spot-q4.mcu", "sha256": "6f7f52a2337fdae34304e3110c734bb55cc94c77c4a616bbd89574737ac9687e" }
+  "version": "0.2.0",
+  "library": { "file": "libalkove_spot_esp.a", "sha256": "a9e00a60003135bcedc6bce95293538a31d7f856fb31c0dc452aa5ac28e37cb8", "target": "xtensa-esp32s3-espidf", "esp_nn": "1.4.1" },
+  "models": {
+    "fr": { "file": "spot-fr.mcu", "sha256": "30bd629d6591a38154b0e87bfcc3235db11320bcb4f311279a4f782f431f5b9a" },
+    "en": { "file": "spot-en.mcu", "sha256": "b96fed1b1b801dc042ded9c62e243ec660eb6f28e2e9b5c98b4c140871008f2a" },
+    "es": { "file": "spot-es.mcu", "sha256": "4eb1b52ed4cbef44a511be06b002034cd56a9a93c69fa7bbff87872f36c6bf9c" },
+    "pt": { "file": "spot-pt.mcu", "sha256": "87854dc804f0adaeac517c18de2eb30fcdb5e1ce07a6e44283d18bf2264ad17c" },
+    "it": { "file": "spot-it.mcu", "sha256": "e430da5d8b58697203d9bb76c35f55c1b3ca38f19afaeface64ef8e162d591e6" },
+    "ca": { "file": "spot-ca.mcu", "sha256": "a8dee8ab18cf01a5aa9cd8a0f96cfa672277c95b4f4f5ac0a170e3640bcf6dd7" },
+    "ro": { "file": "spot-ro.mcu", "sha256": "643f6bc2c09b4cb3213d79dbeee536d45e4c47488c375ff725c7cc366e2e153e" },
+    "de": { "file": "spot-de.mcu", "sha256": "584288a8f528253e85a42b1532f10030950f7e9d67aee702babe2858017a6523" },
+    "nl": { "file": "spot-nl.mcu", "sha256": "fe6cf0833099375a67deda78e8404935c2c7ffd17856ed7194d3c961400f50a4" },
+    "pl": { "file": "spot-pl.mcu", "sha256": "beecaad23667bb95dbee419d9176b6679b936159262eddceda04b1c341c722e4" },
+    "sv": { "file": "spot-sv.mcu", "sha256": "8d0cb276dc24c4ae16a3f77582fb07787d1d3e4265bc127ef0dac999af45dee7" }
+  }
 }

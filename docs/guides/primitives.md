@@ -60,7 +60,7 @@ Focus keeps one voice and removes noise, music and the other voices. It works on
 await Alkove.process(file, { focus: { voiceprint: print, strength: 0.8 } })
 ```
 
-- Without a print, Focus keeps the closest voice, and stays on it: its state carries over the whole stream, pauses included.
+- Without a print, `process()` learns one from the recording first, from the closest voice heard long enough, and runs the whole file with it. Focus without any print removes noise and music and keeps every voice.
 - With a print, it keeps only that voice, even while another voice talks at the same time. A few seconds of that person alone at 16 kHz given as the `voiceprint` tell Focus their voice from the start; from a print alone, Focus takes its own sample from the recording, where Timbre hears the print's voice clearly. See [voiceprints](/docs/guides/voiceprints/).
 - `strength` mixes Focus with the input: 1 (the default) is Focus alone, 0 the input alone.
 
@@ -80,8 +80,8 @@ The speech parameters ([`SpeechParams`](/docs/reference/interfaces/speechparams/
 
 | Field | Default | |
 |---|---|---|
-| `confidence` | 0.5 | a frame over this may start speech |
-| `exitConfidence` | 0.1 | a frame under this counts toward the end |
+| `confidence` | 0.7 | a frame over this may start speech |
+| `exitConfidence` | 0.4 | a frame under this counts toward the end |
 | `startSecs` | 0.2 | speech this long confirms a segment |
 | `stopSecs` | 0.6 | quiet this long ends it |
 
@@ -146,7 +146,7 @@ Each primitive downloads its model the first time. To do it on a settings screen
 
 ```ts
 await Alkove.preload('call') // Focus, Cue and Timbre
-await Alkove.preload('wake', { typedWords: true, voiceprint: true }) // Spot, Lex, Timbre
+await Alkove.preload('wake', { typedWords: true, voiceprint: true, langs: ['fr'] }) // Spot and its French top, Lex in French, Timbre
 await Alkove.cached('call') // true when everything is here: works offline
 ```
 

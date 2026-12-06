@@ -70,7 +70,7 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(d.hex(), Fixtures.golden["chain: \(name)"]?.str, name)
     }
 
-    private func speech(confidence: Double = 0.5, stopSecs: Double = 0.6) -> Value { SpeechParams(confidence: confidence, stopSecs: stopSecs).value }
+    private func speech(confidence: Double = SpeechParams().confidence, stopSecs: Double = 0.6) -> Value { SpeechParams(confidence: confidence, stopSecs: stopSecs).value }
 
     func testChainLeftAlone() throws { try chain("defaults, left alone 40 s", 1, 40, false, 0, []) }
 

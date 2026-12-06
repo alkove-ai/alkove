@@ -13,7 +13,7 @@ from .models import models as shared_models
 
 
 class AlkoveFilter(BaseAudioFilter):
-    """Alkove Focus as the transport's `audio_in_filter`: keeps the user's voice, the closest one or the voice of a print, and removes the others and the noise."""
+    """Alkove Focus as the transport's `audio_in_filter`: keeps the user's voice, from a print it learns or the one given, and removes the others and the noise."""
 
     def __init__(self, *, models: Optional[alkove.Models] = None, voiceprint: Any = None, strength: float = 1.0, normalize: bool = False) -> None:
         self._models = models

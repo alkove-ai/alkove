@@ -45,7 +45,8 @@ async def main() -> None:
         print(__version__)
         return
 
-    models = alkove.Models.load(["spot", "lex"] + (["cue"] if a.stt_uri else []), dir=a.models_dir)
+    langs = list(dict.fromkeys([a.lang] + [parse_word(w, a.lang)[1] for w in a.word]))
+    models = alkove.Models.load(["spot", "lex"] + (["cue"] if a.stt_uri else []), langs=langs, dir=a.models_dir)
     turn = TurnSetup(models, a.stt_uri, alkove.TurnParams(a.turn_threshold, a.min_pause, a.max_pause), a.no_speech) if a.stt_uri else None
     if turn is not None:
         alkove.Turns(models, 16000, turn=turn.params)  # bad settings fail here, not at the first command

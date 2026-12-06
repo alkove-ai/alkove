@@ -8,7 +8,7 @@ use std::sync::Arc;
 use alkove_core::learner::Learner;
 use alkove_core::lex::Lex;
 use alkove_core::pipeline::{Coach, Pipeline};
-use alkove_core::spot::Listener;
+use alkove_core::spot::{Listener, SpotModels};
 use alkove_core::timbre::Timbre;
 use alkove_core::{Error, Models, Processor, SpeechTracker, Value};
 use alkove_engine::Model;
@@ -21,6 +21,7 @@ type AlkTracker = SpeechTracker;
 type AlkProcessor = Processor;
 type AlkResampler = ResamplerState;
 type AlkLex = Lex;
+type AlkSpot = SpotModels;
 type AlkListener = Listener;
 type AlkEnroller = EnrollState;
 type AlkTimbre = Timbre;
@@ -126,8 +127,12 @@ unsafe fn model(m: *const Model) -> Option<Arc<Model>> {
     })
 }
 
-unsafe fn models(focus: *const Model, cue: *const Model, spot: *const Model, timbre: *const Model) -> Models {
-    Models { focus: model(focus), cue: model(cue), spot: model(spot), timbre: model(timbre) }
+unsafe fn spot_of<'a>(s: *const SpotModels) -> Option<&'a SpotModels> {
+    s.as_ref()
+}
+
+unsafe fn models(focus: *const Model, cue: *const Model, spot: *const SpotModels, timbre: *const Model) -> Models {
+    Models { focus: model(focus), cue: model(cue), spot: spot_of(spot).cloned(), timbre: model(timbre) }
 }
 
 unsafe fn slice<'a, T>(p: *const T, n: usize) -> &'a [T] {
@@ -300,7 +305,7 @@ pub unsafe extern "C" fn alk_live_events(h: *mut AlkLive, len: *mut usize, err: 
 
 #[no_mangle]
 pub unsafe extern "C" fn alk_live_set_print(h: *mut AlkLive, print: *const f32, n: usize, err: *mut AlkError) {
-    run(err, (), || at(h)?.live.chain_mut().set_print((!print.is_null()).then(|| slice(print, n))))
+    run(err, (), || at(h)?.live.set_print((!print.is_null()).then(|| slice(print, n))))
 }
 
 #[no_mangle]
@@ -388,7 +393,7 @@ pub unsafe extern "C" fn alk_tracker_get(h: *mut AlkTracker, what: i32, err: *mu
 pub unsafe extern "C" fn alk_processor_new(
     focus: *const AlkModel,
     cue: *const AlkModel,
-    spot: *const AlkModel,
+    spot: *const AlkSpot,
     timbre: *const AlkModel,
     options: *const u8,
     options_len: usize,
@@ -416,7 +421,7 @@ pub unsafe extern "C" fn alk_processor_end(h: *mut AlkProcessor, err: *mut AlkEr
 pub unsafe extern "C" fn alk_process(
     focus: *const AlkModel,
     cue: *const AlkModel,
-    spot: *const AlkModel,
+    spot: *const AlkSpot,
     timbre: *const AlkModel,
     pcm: *const f32,
     n: usize,
@@ -463,6 +468,46 @@ pub unsafe extern "C" fn alk_lex_free(h: *mut AlkLex) {
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn alk_lex_add(h: *mut AlkLex, m: *const AlkModel, err: *mut AlkError) {
+    run(err, (), || native::lex_add(at(h)?, model(m)))
+}
+
+// Cue's file and Spot's bottom; the tops come with `alk_spot_add`
+#[no_mangle]
+pub unsafe extern "C" fn alk_spot_new(cue: *const AlkModel, m: *const AlkModel, err: *mut AlkError) -> *mut AlkSpot {
+    run(err, std::ptr::null_mut(), || Ok(handle(native::spot(model(cue), model(m))?)))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alk_spot_free(h: *mut AlkSpot) {
+    free(h);
+}
+
+// the top's language
+#[no_mangle]
+pub unsafe extern "C" fn alk_spot_add(h: *mut AlkSpot, m: *const AlkModel, err: *mut AlkError) -> AlkBytes {
+    run(err, NONE, || Ok(out(&native::spot_add(at(h)?, model(m))?)))
+}
+
+// the language head, once two languages are loaded
+#[no_mangle]
+pub unsafe extern "C" fn alk_spot_lang(h: *mut AlkSpot, m: *const AlkModel, err: *mut AlkError) {
+    run(err, (), || native::spot_lang(at(h)?, model(m)))
+}
+
+// [langs]: languages the language head chooses among without a top
+#[no_mangle]
+pub unsafe extern "C" fn alk_spot_langs(h: *mut AlkSpot, args: *const u8, args_len: usize, err: *mut AlkError) {
+    run(err, (), || native::spot_langs(at(h)?, &value(args, args_len)?))
+}
+
+// { spec, langs } → [compiled commands per language]
+#[no_mangle]
+pub unsafe extern "C" fn alk_commands(lex: *mut AlkLex, args: *const u8, args_len: usize, err: *mut AlkError) -> AlkBytes {
+    run(err, NONE, || Ok(out(&native::commands(at(lex)?, &value(args, args_len)?)?)))
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn alk_lex_phonemize(h: *mut AlkLex, args: *const u8, args_len: usize, err: *mut AlkError) -> AlkBytes {
     run(err, NONE, || Ok(out(&native::phonemize(at(h)?, &value(args, args_len)?)?)))
 }
@@ -484,8 +529,8 @@ pub unsafe extern "C" fn alk_distance(args: *const u8, args_len: usize, err: *mu
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn alk_listener_new(spot: *const AlkModel, args: *const u8, args_len: usize, err: *mut AlkError) -> *mut AlkListener {
-    run(err, std::ptr::null_mut(), || Ok(handle(native::listener(model(spot), &value(args, args_len)?)?)))
+pub unsafe extern "C" fn alk_listener_new(spot: *const AlkSpot, args: *const u8, args_len: usize, err: *mut AlkError) -> *mut AlkListener {
+    run(err, std::ptr::null_mut(), || Ok(handle(native::listener(spot_of(spot), &value(args, args_len)?)?)))
 }
 
 #[no_mangle]
@@ -499,13 +544,23 @@ pub unsafe extern "C" fn alk_listener_words(h: *mut AlkListener, args: *const u8
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn alk_listener_commands(h: *mut AlkListener, args: *const u8, args_len: usize, err: *mut AlkError) {
+    run(err, (), || native::listener_commands(at(h)?, &value(args, args_len)?))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alk_listener_events(h: *mut AlkListener, err: *mut AlkError) -> AlkBytes {
+    run(err, NONE, || Ok(out(&native::listener_events(at(h)?))))
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn alk_listener_push(h: *mut AlkListener, pcm: *const f32, n: usize, err: *mut AlkError) -> AlkBytes {
     run(err, NONE, || Ok(out(&native::listener_push(at(h)?, slice(pcm, n)))))
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn alk_enroller_new(spot: *const AlkModel, args: *const u8, args_len: usize, err: *mut AlkError) -> *mut AlkEnroller {
-    run(err, std::ptr::null_mut(), || Ok(handle(EnrollState::new(model(spot), &value(args, args_len)?)?)))
+pub unsafe extern "C" fn alk_enroller_new(spot: *const AlkSpot, args: *const u8, args_len: usize, err: *mut AlkError) -> *mut AlkEnroller {
+    run(err, std::ptr::null_mut(), || Ok(handle(EnrollState::new(spot_of(spot), &value(args, args_len)?)?)))
 }
 
 #[no_mangle]
@@ -590,13 +645,13 @@ pub unsafe extern "C" fn alk_learner_forget(h: *mut AlkLearner, err: *mut AlkErr
 pub unsafe extern "C" fn alk_pipeline_new(
     focus: *const AlkModel,
     cue: *const AlkModel,
-    spot: *const AlkModel,
+    spot: *const AlkSpot,
     timbre: *const AlkModel,
     options: *const u8,
     options_len: usize,
     err: *mut AlkError,
 ) -> *mut AlkPipeline {
-    run(err, std::ptr::null_mut(), || Ok(handle(native::pipeline(model(focus), model(cue), model(spot), model(timbre), &value(options, options_len)?)?)))
+    run(err, std::ptr::null_mut(), || Ok(handle(native::pipeline(model(focus), model(cue), spot_of(spot), model(timbre), &value(options, options_len)?)?)))
 }
 
 #[no_mangle]
@@ -629,8 +684,8 @@ pub unsafe extern "C" fn alk_pipeline_outs(h: *mut AlkPipeline, err: *mut AlkErr
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn alk_pipeline_spot(h: *mut AlkPipeline, m: *const AlkModel, err: *mut AlkError) {
-    run(err, (), || native::pipeline_spot(at(h)?, model(m)))
+pub unsafe extern "C" fn alk_pipeline_spot(h: *mut AlkPipeline, s: *const AlkSpot, err: *mut AlkError) {
+    run(err, (), || native::pipeline_spot(at(h)?, spot_of(s)))
 }
 
 #[no_mangle]
@@ -850,7 +905,7 @@ mod header {
     #[test]
     fn header_matches_the_exports() {
         let rust = rust_fns(include_str!("lib.rs"));
-        assert_eq!(rust.len(), 86);
+        assert_eq!(rust.len(), 95);
         assert_eq!(rust, c_fns(include_str!("../include/alkove.h")));
     }
 }

@@ -224,7 +224,7 @@ final class InputTests: XCTestCase {
     }
 
     func testAWakeOnlyForMyVoice() throws {
-        let models = try Fixtures.load("lex", "timbre")
+        let models = try Fixtures.load("lex", "timbre", langs: ["fr"])
         let word = try Lex(models: models).compile("amendement", lang: "fr")
         let me = try Timbre(models: models).embed(Fixtures.wav("enroll.wav"))
         let script = Fixtures.wav("speech.wav") + silence(2)
@@ -248,7 +248,7 @@ final class InputTests: XCTestCase {
     }
 
     func testAnAgentWokenDecidesFarAndTakesTheVoiceOfItsWord() throws {
-        let word = try Lex(models: try Fixtures.load("lex")).compile("amendement", lang: "fr")
+        let word = try Lex(models: try Fixtures.load("lex", langs: ["fr"])).compile("amendement", lang: "fr")
         let source = ScriptedSource(Fixtures.wav("speech.wav") + silence(2))
         let live = Box<AgentInput?>(nil)
         source.ready = { [.focus, .focusPrint].contains(live.value?.mode) }
@@ -339,7 +339,7 @@ final class InputTests: XCTestCase {
         wait("its print again") { agent.voiceprint != nil }
         XCTAssertEqual(agent.sample, recording)
         agent.close()
-        let word = try Lex(models: try Fixtures.load("lex")).compile("amendement", lang: "fr")
+        let word = try Lex(models: try Fixtures.load("lex", langs: ["fr"])).compile("amendement", lang: "fr")
         let listener = try WakeListener.start(WakeOptions(words: [word], voiceprint: recording), source: ScriptedSource([]))
         wait("the wake listener") { listener.mode == .spotPrint }
         XCTAssertEqual(listener.reference()?.embedding, print)

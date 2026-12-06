@@ -1,8 +1,9 @@
-// the 58 phonemes Spot hears and Lex writes (index + 1 = model class, 0 = blank), and how other IPA folds onto them
+// the 65 phonemes Spot hears and Lex writes (index + 1 = model class, 0 = blank), and how other IPA folds onto them
 export const PHONES = [
   'i', 'y', 'ɨ', 'u', 'e', 'ø', 'ə', 'o', 'ɛ', 'œ', 'ɔ', 'a', 'ɑ', 'æ', 'ʌ', 'ɪ', 'ʊ', 'ɐ', 'ɜ',
   'ɛ̃', 'ɑ̃', 'ɔ̃', 'ɐ̃', 'ẽ', 'ĩ', 'õ', 'ũ', 'j', 'w', 'ɥ', 'p', 'b', 't', 'd', 'k', 'ɡ', 'f', 'v',
   's', 'z', 'ʃ', 'ʒ', 'm', 'n', 'ɲ', 'ŋ', 'l', 'ʎ', 'ʁ', 'ɾ', 'r', 'ɹ', 'x', 'θ', 'ð', 'β', 'ɣ', 'h',
+  'ç', 'ʏ', 'ʋ', 'ɕ', 'ʑ', 'ɧ', 'ʉ',
 ].map((p) => p.normalize('NFD'))
 
 export const BLANK = 0
@@ -10,9 +11,9 @@ const ID = new Map(PHONES.map((p, i) => [p, i + 1]))
 export const SCHWA = ID.get('ə')!
 
 const COMMON: Record<string, string> = {
-  'ᵻ': 'ɪ', 'ɚ': 'əɹ', 'ɝ': 'ɜɹ', 'ʝ': 'j', 'ɟ': 'ɡ', c: 'k', 'ɫ': 'l', 'ɬ': 'l', 'χ': 'x', 'ɦ': 'h', 'ʋ': 'v',
-  'ɱ': 'm', 'ɻ': 'ɹ', 'ʀ': 'ʁ', g: 'ɡ', 'ɘ': 'ə', 'ɵ': 'ø', 'ʏ': 'y', 'ɯ': 'u', 'ɤ': 'o', q: 'k', 'ɕ': 'ʃ',
-  'ʑ': 'ʒ', 'ç': 'ʃ', 'ʔ': '', 'ɒ': 'ɔ', 'œ̃': 'ɛ̃', 'ɸ': 'f', 'ʙ': 'b',
+  'ᵻ': 'ɪ', 'ɚ': 'əɹ', 'ɝ': 'ɜɹ', 'ʝ': 'j', 'ɟ': 'ɡ', c: 'k', 'ɫ': 'l', 'ɬ': 'l', 'χ': 'x', 'ɦ': 'h',
+  'ɱ': 'm', 'ɻ': 'ɹ', 'ʀ': 'ʁ', g: 'ɡ', 'ɘ': 'ə', 'ɵ': 'ø', 'ɯ': 'u', 'ɤ': 'o', q: 'k',
+  'ʔ': '', 'ɒ': 'ɔ', 'œ̃': 'ɛ̃', 'ɸ': 'f', 'ʙ': 'b',
 }
 const NATIVE: Record<string, Record<string, string>> = {
   fr: {

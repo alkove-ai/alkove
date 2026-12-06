@@ -1,5 +1,5 @@
 import { Lex as LexCore, type Pronunciation } from './core/lex'
-import { type Chain, type CompileOptions, type Word, type WordJSON, wordOf } from './core/spot/spot'
+import { type Chain, type CommandSpec, type CommandsJSON, type CompileOptions, searchLangs, type Word, type WordJSON, wordOf } from './core/spot/spot'
 import { Enrollment, type EnrollTarget } from './recipes/enroll'
 import { type CommonOptions, createEnrollInput } from './recipes/input'
 import { type Center, type Level, type Source, Timbre as TimbreCore, Voiceprint, type VoiceprintJSON } from './core/timbre'
@@ -7,7 +7,7 @@ import { Resampler } from './dsp/resample'
 import { decodeWav, encodeWav } from './dsp/wav'
 import { AlkoveError } from './errors'
 import { configure, isCached, onDiag, type Progress } from './loader'
-import { ENGINE_WASM, type Lang, type ModelName, MODELS, RATE } from './manifest'
+import { ENGINE_WASM, type Lang, lexModels, type ModelName, MODELS, RATE, spotModels } from './manifest'
 import { type ProcessOptions, type ProcessPart, type ProcessResult, withVoice } from './process'
 import { micPermission, supported } from './recipes/mic'
 import type { CallName } from './runtime/calls'
@@ -43,13 +43,42 @@ export type Usage = 'call' | 'agent' | 'wake'
 export interface UsageOptions {
   voiceprint?: boolean
   typedWords?: boolean
+  // a wake listener's: the languages of its words, Spot's top for each; an agent's or a call's: its `langs`, Spot's bottom and language head for two or more; Lex for each with typedWords
+  langs?: Lang[]
+  // an agent's wake words, as createAgentInput takes them: their tops, the head with two languages, Lex for a typed word
+  wake?: { words: readonly (Word | WordJSON | string)[]; lang?: Lang | Lang[] }
 }
 
-function modelsFor(usage: Usage, o: UsageOptions = {}): ModelName[] {
-  const m: ModelName[] = usage === 'wake' ? ['spot'] : ['focus', 'cue', 'timbre']
-  if (o.voiceprint && !m.includes('timbre')) m.push('timbre')
-  if (o.typedWords) m.push('lex')
-  return m
+// the tops an agent's wake words are searched in, and the Lex its typed words are compiled with, as the input loads them
+function wakeLangs(wake: NonNullable<UsageOptions['wake']>): { tops: Lang[]; lex: Lang[] } {
+  const langs = wake.lang === undefined ? [] : typeof wake.lang === 'string' ? [wake.lang] : [...wake.lang]
+  const tops = new Set<Lang>()
+  let lexed = false
+  for (const w of wake.words) {
+    if (typeof w !== 'string' || w.trimStart().startsWith('{')) for (const l of searchLangs([wordOf(w).toJSON()])) tops.add(l)
+    else if (/^\s*\/.+\/\s*$/.test(w)) langs.slice(0, 1).forEach((l) => tops.add(l))
+    else {
+      lexed = true
+      langs.forEach((l) => tops.add(l))
+    }
+  }
+  return { tops: [...tops], lex: lexed ? langs : [] }
+}
+
+export function modelsFor(usage: Usage, o: UsageOptions = {}): ModelName[] {
+  if (usage === 'wake') {
+    const m: ModelName[] = spotModels(o.langs ?? [])
+    if (o.voiceprint) m.push('timbre')
+    if (o.typedWords) m.push(...lexModels(o.langs ?? []))
+    return m
+  }
+  const w = usage === 'agent' && o.wake ? wakeLangs(o.wake) : { tops: [], lex: [] }
+  const langs = o.langs ?? []
+  const two = new Set([...w.tops, ...langs]).size > 1
+  const m: ModelName[] = ['focus', 'cue', 'timbre', ...(w.tops.length || (langs.length && two) ? spotModels(w.tops) : []), ...(two ? (['spot-lang'] as const) : [])]
+  if (o.typedWords) m.push(...lexModels(langs))
+  m.push(...lexModels(w.lex))
+  return [...new Set(m)]
 }
 
 export type ProcessInput = Blob | ArrayBuffer | Uint8Array | AudioBuffer | { pcm: Float32Array; rate: number }
@@ -93,8 +122,8 @@ export const Alkove = {
       return
     }
     const host = Host.get()
-    const rt = names.filter((n) => n !== 'timbre' && n !== 'lex')
-    const bg = names.filter((n) => n === 'timbre' || n === 'lex')
+    const rt = names.filter((n) => n !== 'timbre' && !n.startsWith('lex-'))
+    const bg = names.filter((n) => n === 'timbre' || n.startsWith('lex-'))
     const parts = [{ loaded: 0, total: 0 }, { loaded: 0, total: 0 }]
     const part = (i: number) => (p: Progress) => {
       parts[i] = p
@@ -129,8 +158,9 @@ function modelsOf(opts: ProcessOptions): ModelName[] {
   const names: ModelName[] = []
   if (opts.focus) names.push('focus', 'cue', 'timbre')
   else if (opts.cue) names.push('cue')
-  if (opts.spot?.words.length) names.push('spot')
-  return names
+  // a processor runs no language head
+  if (opts.spot?.words.length) names.push(...spotModels(searchLangs(opts.spot.words)).filter((n) => n !== 'spot-lang'))
+  return [...new Set(names)]
 }
 
 // what crosses to the worker: words and prints as JSON
@@ -223,17 +253,19 @@ export class Lex {
   static readonly langs = LexCore.langs
   static readonly distance = LexCore.distance
 
-  private constructor(private b: Backend) {}
+  private constructor() {}
 
-  static async create(): Promise<Lex> {
-    return new Lex(await backend(['lex']))
+  // each language's Lex comes with its first phonemize, or ahead with `langs`
+  static async create(opts: { langs?: Lang[] } = {}): Promise<Lex> {
+    await backend(lexModels(opts.langs ?? []))
+    return new Lex()
   }
 
   phonemize(text: string, lang: Lang): Promise<Omit<Pronunciation, 'ids'>[]>
   phonemize(texts: string[], lang: Lang): Promise<Omit<Pronunciation, 'ids'>[][]>
   async phonemize(text: string | string[], lang: Lang): Promise<unknown> {
     if (!LexCore.langs.includes(lang)) throw new AlkoveError('lang.unsupported', `No ${lang}: ${LexCore.langs.join(', ')} only.`)
-    const all = await this.b.call<Pronunciation[][]>('phonemize', [Array.isArray(text) ? text : [text], lang])
+    const all = await (await backend(lexModels([lang]))).call<Pronunciation[][]>('phonemize', [Array.isArray(text) ? text : [text], lang])
     const out = all.map((ps) => ps.map(({ ipa, p }) => ({ ipa, p })))
     return Array.isArray(text) ? out : out[0]
   }
@@ -248,14 +280,27 @@ export async function embedAs(pcm: Float32Array, source: Source, b?: Backend): P
 export async function compileWord(text: string, lang: CompileOptions['lang'], chain?: Chain): Promise<Word> {
   for (const l of [lang ?? []].flat()) if (!LexCore.langs.includes(l)) throw new AlkoveError('lang.unsupported', `No ${l}: ${LexCore.langs.join(', ')} only.`)
   const typed = /^\s*\/.+\/\s*$/.test(text)
-  const b = await backend(typed ? [] : ['lex'])
+  const b = await backend(typed ? [] : lexModels([lang ?? []].flat()))
   return wordOf(await b.call<WordJSON>('compile', [text, { lang, chain }]))
+}
+
+// an app's closed list of commands, compiled per language with Lex
+export async function compileCommands(spec: CommandSpec, opts: { langs: readonly Lang[] }): Promise<CommandsJSON[]> {
+  const langs = [...new Set(opts?.langs ?? [])]
+  if (!langs.length) throw new TypeError('Spot.commands: langs names the languages to compile')
+  for (const l of langs) if (!LexCore.langs.includes(l)) throw new AlkoveError('lang.unsupported', `No ${l}: ${LexCore.langs.join(', ')} only.`)
+  return (await backend(lexModels(langs))).call<CommandsJSON[]>('compileCommands', [spec, langs])
 }
 
 export const Spot = {
   // a typed word (Lex), or phonemes between slashes (no Lex)
   compile(text: string, opts: CompileOptions = {}): Promise<Word> {
     return compileWord(text, opts.lang)
+  },
+
+  // one value per language that has phrases, for input.setCommands()
+  commands(spec: CommandSpec, opts: { langs: readonly Lang[] }): Promise<CommandsJSON[]> {
+    return compileCommands(spec, opts)
   },
 
   // the user says the word three times: thresholds set from these takes and from what is heard between them

@@ -54,7 +54,7 @@ const wake = await createWakeListener({ words: [word] })
 wake.on('wake', ({ word, start, audio }) => …)
 ```
 
-Any word, typed in one of 7 languages (fr, en, es, it, pt, ca, ro). By default it counts only after a pause (far fewer false alarms; "Bon, Camille, on y va ?" does not wake it, use `context: 'both'` for that). Enrolling the word (the user says it 3 times) sets its thresholds on their voice. `voiceprint: print` ignores other voices.
+Any word, typed in one of 11 languages (fr, en, es, it, pt, ca, ro, de, nl, pl, sv). By default it counts only after a pause (far fewer false alarms; "Bon, Camille, on y va ?" does not wake it, use `context: 'both'` for that). Enrolling the word (the user says it 3 times) sets its thresholds on their voice. `voiceprint: print` ignores other voices.
 
 ## React
 
@@ -105,7 +105,7 @@ Alkove.configure({ modelBaseUrl: '/alkove/', assetBaseUrl: '/alkove/' })
 |---|---|
 | call / agent | Focus 0.9 MB + Cue 0.9 MB, + Timbre 0.7 MB with a print |
 | wake word | Spot 2.5 MB, + Lex 1.5 MB for a typed word |
-| engine | Alkove's own, 141 KB |
+| engine | Alkove's own, 223 KB |
 
 ## Content Security Policy
 

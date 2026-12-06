@@ -130,11 +130,12 @@ describe('the public API in Node', () => {
 })
 
 describe('a stream in blocks', () => {
-  it('gives back what process gives, block by block, with absolute times', async () => {
+  it('gives back what process gives with the same print, block by block, with absolute times', async () => {
     const { Processor } = await import('../src/process')
     const word = await Spot.compile('amendement', { lang: 'fr' })
     const pcm = wav('mix.wav')
-    const opts = { focus: true, cue: true, spot: { words: [word] } } as const
+    const voiceprint = Voiceprint.fromJSON(engine.timbre().embed(wav('enroll.wav'), 'raw') as never)!
+    const opts = { focus: { voiceprint }, cue: true, spot: { words: [word] } } as const
     const whole = processPcm(engine, pcm, opts)
     const p = new Processor(engine, opts)
     const parts = []

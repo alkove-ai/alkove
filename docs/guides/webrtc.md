@@ -73,7 +73,7 @@ input.on('status', (status) => { if (status === 'blocked') showResumeButton() })
 | `mode` | What goes out |
 |---|---|
 | `raw` | the microphone, at the same delay; `reason` says why |
-| `focus` | the closest voice |
+| `focus` | noise and music removed, every voice kept, until the print is learned |
 | `focus+print` | the voice of the print |
 
 From far, when Focus keeps removing the voice of the print, the raw microphone goes out for the rest of the call, leveled and gated as usual; the mode stays `focus+print`.

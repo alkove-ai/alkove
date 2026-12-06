@@ -1,7 +1,7 @@
 use crate::Error;
 
 pub const MAGIC: &[u8; 4] = b"ALK\0";
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 pub const NONE: u32 = u32::MAX;
 // every size, offset and stride stays below this, so that it also fits an isize on wasm32
 const MAX: usize = i32::MAX as usize;
@@ -61,6 +61,7 @@ impl<'a> Reader<'a> {
 }
 
 pub struct Header<'a> {
+    pub version: u32,
     pub body: &'a [u8],
     pub blobs: &'a [u8],
 }
@@ -70,14 +71,15 @@ pub fn split(bytes: &[u8]) -> Result<Header<'_>, Error> {
         return Err(Error::Format("not an .alk file"));
     }
     let word = |i: usize| u32::from_le_bytes([bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]]) as usize;
-    if word(4) as u32 != VERSION {
-        return Err(Error::Version(word(4) as u32));
+    let version = word(4) as u32;
+    if !(1..=VERSION).contains(&version) {
+        return Err(Error::Version(version));
     }
     let (body, blob) = (word(8), word(12));
     if body % 4 != 0 || body.checked_add(16).is_none_or(|e| e > blob) || blob > bytes.len() {
         return Err(Error::Format("bad section bounds"));
     }
-    Ok(Header { body: &bytes[16..16 + body], blobs: &bytes[blob..] })
+    Ok(Header { version, body: &bytes[16..16 + body], blobs: &bytes[blob..] })
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

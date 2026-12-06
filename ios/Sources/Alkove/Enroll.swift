@@ -37,7 +37,7 @@ public final class WordEnrollment: @unchecked Sendable {
         if text.trimmingCharacters(in: .whitespaces).hasPrefix("/") {
             typed = try compile(text, lang: lang)
         } else {
-            typed = try compile(text, lang: lang, lex: try Lex(models: try await Alkove.models(["lex"])))
+            typed = try compile(text, lang: lang, lex: try Lex(models: try await Alkove.models(lang.map { "lex-\($0)" })))
         }
         typed.warnings.forEach(warn)
         let i = EnrollInput(word: typed, source: source())

@@ -68,7 +68,7 @@ class MainActivity : Activity() {
         }
         button("Record 10 s (raw | Focus)") { recordTen() }
         val word = EditText(this).apply { setText("Camille"); hint = "word, or /phonemes/" }
-        val lang = EditText(this).apply { setText("fr"); hint = "fr, en, es, pt, it, ca, ro" }
+        val lang = EditText(this).apply { setText("fr"); hint = "fr, en, es, pt, it, ca, ro, de, nl, pl, sv" }
         root.addView(word)
         root.addView(lang)
         button("Wake word: start") { b -> toggleWake(b, word.text.toString(), lang.text.toString()) }
@@ -151,7 +151,7 @@ class MainActivity : Activity() {
                 say("compiling \"$text\"…")
                 val w = withContext(Dispatchers.Default) {
                     if (text.trim().startsWith("/")) compile(text)
-                    else Lex(Alkove.models(this@MainActivity, listOf("lex"))).use { it.compile(text, lang) }
+                    else Lex(Alkove.models(this@MainActivity, listOf("lex-$lang"))).use { it.compile(text, lang) }
                 }
                 say("$w, thresholds ${w.thresholds}")
                 for (warning in w.warnings) say("warning ${warning.code}: ${warning.message}")
@@ -171,7 +171,7 @@ class MainActivity : Activity() {
         scope.launch {
             say("bench: loading Focus, Cue, Spot…")
             val r = withContext(Dispatchers.Default) {
-                val models = Alkove.models(this@MainActivity, listOf("focus", "cue", "spot"))
+                val models = Alkove.models(this@MainActivity, listOf("focus", "cue", "spot", "spot-fr"))
                 val seconds = 20
                 val rng = Random(1)
                 val pcm = FloatArray(seconds * Alkove.RATE) { (rng.nextFloat() * 2 - 1) * 0.1f }
@@ -199,7 +199,7 @@ class MainActivity : Activity() {
                 }
                 pacedMs = paced / 1e6 / k
                 chain.close()
-                val listener = Listener(models, listOf(compile("/kamij/")), context = "anywhere")
+                val listener = Listener(models, listOf(compile("/kamij/", listOf("fr"))), context = "anywhere")
                 val t1 = System.nanoTime()
                 listener.push(pcm)
                 val spotMs = (System.nanoTime() - t1) / 1e6 / seconds

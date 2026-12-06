@@ -19,7 +19,7 @@ export interface AlkExports {
   alk_io_count(m: number, plan: number, kind: number): number
   alk_io_name(m: number, plan: number, kind: number, i: number, out: number, cap: number): number
   alk_io_shape(m: number, plan: number, kind: number, i: number, dims: number, cap: number): number
-  alk_chain(focus: number, cue: number, gate: number, normalize: number, sleep: number, strength: number, confidence: number, exitConfidence: number, startSecs: number, stopSecs: number, print: number, printLen: number): number
+  alk_chain(focus: number, cue: number, gate: number, normalize: number, sleep: number, strength: number, confidence: number, exitConfidence: number, startSecs: number, stopSecs: number, print: number, printLen: number, lowPower: number): number
   alk_chain_free(c: number): void
   alk_chain_hop(c: number): number
   alk_chain_step(c: number): number
@@ -36,18 +36,26 @@ export interface AlkExports {
   alk_lex(m: number): number
   alk_lex_free(l: number): void
   alk_lex_phonemize(l: number): number
+  alk_lex_add(l: number, m: number): number
+  alk_spot(cue: number, bottom: number): number
+  alk_spot_free(s: number): void
+  alk_spot_add(s: number, m: number): number
+  alk_spot_lang(s: number, m: number): number
+  alk_spot_langs(s: number): number
+  alk_commands(l: number): number
   alk_compile(l: number): number
   alk_processor(focus: number, cue: number, spot: number, timbre: number): number
+  alk_recording_print(focus: number, cue: number, timbre: number, x: number, len: number): number
   alk_processor_free(p: number): void
   alk_processor_push(p: number, pcm: number, len: number): number
   alk_processor_end(p: number): number
   alk_processor_audio(p: number): number
   alk_processor_audio_len(p: number): number
-  alk_listener(m: number): number
+  alk_listener(s: number): number
   alk_listener_free(l: number): void
   alk_listener_words(l: number): number
   alk_listener_push(l: number, pcm: number, len: number): number
-  alk_enroller(m: number): number
+  alk_enroller(s: number): number
   alk_enroller_free(e: number): void
   alk_enroller_push(e: number, pcm: number, len: number): number
   alk_enroller_result(e: number): number
@@ -68,7 +76,8 @@ export interface AlkExports {
   alk_pipeline_hop(p: number): number
   alk_pipeline_step(p: number, farQuietMs: number): number
   alk_pipeline_raw(p: number): void
-  alk_pipeline_spot(p: number, m: number): void
+  alk_pipeline_spent(p: number, ms: number): void
+  alk_pipeline_spot(p: number, s: number): number
   alk_pipeline_timbre(p: number, m: number): number
   alk_pipeline_outs(p: number): number
   alk_pipeline_pending(p: number): number

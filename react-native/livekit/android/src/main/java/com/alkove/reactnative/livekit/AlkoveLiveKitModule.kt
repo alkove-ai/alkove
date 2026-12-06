@@ -35,7 +35,7 @@ class AlkoveLiveKitModule(context: ReactApplicationContext) : NativeAlkoveLiveKi
       try {
         val o = JSONObject(options)
         val speech = o.optJSONObject("speech")?.let {
-          SpeechParams(it.optDouble("confidence", 0.5), it.optDouble("exitConfidence", 0.1), it.optDouble("startSecs", 0.2), it.optDouble("stopSecs", 0.6))
+          SpeechParams(it.optDouble("confidence", 0.7), it.optDouble("exitConfidence", 0.4), it.optDouble("startSecs", 0.2), it.optDouble("stopSecs", 0.6))
         }
         val processor = CallProcessor(
           Models.load(reactApplicationContext, listOf("focus", "cue")),

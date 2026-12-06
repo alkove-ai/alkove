@@ -1,6 +1,6 @@
 ---
 title: Wake words
-description: Type any word in one of seven languages, enroll it on the user's voice, and decide where it counts.
+description: Type any word in one of eleven languages, enroll it on the user's voice, and decide where it counts.
 sidebar:
   order: 5
 ---
@@ -17,14 +17,14 @@ wake.on('wake', ({ word, score, start, end }) => console.log(word, score, start,
 
 ## Typing a word
 
-Spot knows seven languages: `fr`, `en`, `es`, `it`, `pt`, `ca`, `ro`. A typed word needs its language; give several when the word could be said either way:
+Spot knows eleven languages: `fr`, `en`, `es`, `it`, `pt`, `ca`, `ro`, `de`, `nl`, `pl`, `sv`. A typed word needs its language; give several when the word could be said either way. Each language is a small file of its own (Spot's top and Lex for that language), loaded with the first word in it:
 
 ```ts
 const word = await Spot.compile('Nova', { lang: ['en', 'fr'] })
 console.log(word.phonemes.map((p) => `/${p.ipa}/ ${p.lang} ${p.p.toFixed(2)}`))
 ```
 
-Lex gives up to three pronunciations per language. The likeliest one is always kept; the others only when their probability is at least 0.25. To check what Lex hears before you compile, call `Lex.phonemize` (see [the primitives](/docs/guides/primitives/)).
+Lex gives up to three pronunciations per language. The likeliest one is always kept; the others only when their probability is at least 0.15. Each one is searched in its own language's top. To check what Lex hears before you compile, call `Lex.phonemize` (see [the primitives](/docs/guides/primitives/)).
 
 You can also write the phonemes yourself, between slashes. No Lex model is loaded then:
 
@@ -60,22 +60,24 @@ After a detection, the same word cannot fire again for 1 s.
 Each word carries two thresholds, one per context ([`Thresholds`](/docs/reference/interfaces/thresholds/)):
 
 ```ts
-word.thresholds // { anywhere: -1.26, pause: -2.03 }
+word.thresholds // { anywhere: -1.12, pause: -1.82 }
 word.calibrated // false for a typed word, true for an enrolled one
 ```
 
 A score is a log-probability: a word said clearly scores close to 0, and the word wakes the listener when its score reaches the threshold. A typed word gets its language's default, measured on public speech:
 
-| fr | en | es | it | pt | ca | ro |
-|---|---|---|---|---|---|---|
-| -1.26 | -1.22 | -1.18 | -1.02 | -1.41 | -1.12 | -1.2 |
+| fr | en | es | it | pt | ca | ro | de | nl | pl | sv |
+|---|---|---|---|---|---|---|---|---|---|---|
+| -1.12 | -1.2 | -1.07 | -0.98 | -1.32 | -1.06 | -1.12 | -1.12 | -1.47 | -1.34 | -1.12 |
 
-With several languages, the lowest default wins. The pause threshold sits 0.77 under the one anywhere: after a pause there is less to confuse the word with. Both stay within bounds (anywhere between -2.2 and -0.6, after a pause down to -2.9).
+Romanian and Swedish take -1.12: their public test sets are too short to measure a default.
+
+With several languages, the lowest default wins. The pause threshold sits 0.7 under the one anywhere: after a pause there is less to confuse the word with. Both stay within bounds (anywhere between -2.2 and -0.6, after a pause down to -2.9).
 
 To move a threshold yourself, edit the word's JSON and pass that:
 
 ```ts
-const strict = { ...word.toJSON(), thresholds: { anywhere: -0.9, pause: -1.7 } }
+const strict = { ...word.toJSON(), thresholds: { anywhere: -0.9, pause: -1.6 } }
 const wake = await createWakeListener({ words: [strict] })
 ```
 
@@ -180,7 +182,7 @@ A wake word needs Spot; typed words need Lex too; a `voiceprint` and enrollment 
 ```ts
 import { Alkove } from 'alkove'
 
-await Alkove.preload('wake', { typedWords: true, voiceprint: true, onProgress: (p) => bar.set(p.loaded / p.total) })
+await Alkove.preload('wake', { typedWords: true, voiceprint: true, langs: ['fr'], onProgress: (p) => bar.set(p.loaded / p.total) })
 ```
 
 The full options are in [`WakeOptions`](/docs/reference/interfaces/wakeoptions/).

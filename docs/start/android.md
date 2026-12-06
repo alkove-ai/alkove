@@ -17,7 +17,7 @@ dependencyResolutionManagement {
 
 // build.gradle.kts
 dependencies {
-    implementation("ai.alkove:alkove:0.5.0")
+    implementation("ai.alkove:alkove:0.6.0")
 }
 ```
 
@@ -114,7 +114,7 @@ When the phone cannot keep up, the input does not stutter: it sends the raw micr
 ## A wake word
 
 ```kotlin
-val word = Lex(Models.load(context, listOf("lex"))).use { it.compile("Camille", "fr") }
+val word = Lex(Models.load(context, listOf("lex"), langs = listOf("fr"))).use { it.compile("Camille", "fr") }
 prefs.edit().putString("word", word.toJson()).apply()
 
 val listener = WakeListener.start(context, WakeOptions(listOf(word)))   // after a pause by default
@@ -145,7 +145,7 @@ val s = Processor(models, voiceprint = userAlone)   // or a few seconds of it al
 ## In a LiveKit room
 
 ```kotlin
-implementation("ai.alkove:alkove-livekit:0.5.0")   // from maven.alkove.ai, as above
+implementation("ai.alkove:alkove-livekit:0.6.0")   // from maven.alkove.ai, as above
 ```
 
 ```kotlin

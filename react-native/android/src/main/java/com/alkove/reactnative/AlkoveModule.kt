@@ -46,7 +46,7 @@ class AlkoveModule(context: ReactApplicationContext) : NativeAlkoveSpec(context)
   private val utterances = ConcurrentHashMap.newKeySet<Int>()
   private val lock = Any()
   private var closed = false
-  private var lex: Lex? = null
+  private val lexes = java.util.concurrent.ConcurrentHashMap<List<String>, Lex>()
 
   override fun configure(config: String) {
     runCatching {
@@ -58,8 +58,9 @@ class AlkoveModule(context: ReactApplicationContext) : NativeAlkoveSpec(context)
   override fun compile(text: String, langs: ReadableArray, promise: Promise) {
     scope.launch {
       try {
-        val l = lex ?: Lex(Models.load(reactApplicationContext, listOf("lex"))).also { lex = it }
-        val word = synchronized(l) { l.compile(text, (0 until langs.size()).map { i -> langs.getString(i)!! }) }
+        val ls = strings(langs)
+        val l = lexes[ls] ?: Lex(Models.load(reactApplicationContext, ls.map { "lex-$it" })).also { lexes[ls] = it }
+        val word = synchronized(l) { l.compile(text, ls) }
         val warnings = JSONArray(word.warnings.map { JSONObject(mapOf("code" to it.code, "message" to it.message)) })
         promise.resolve(JSONObject().put("word", JSONObject(word.toJson())).put("warnings", warnings).toString())
       } catch (e: Throwable) {
@@ -68,11 +69,25 @@ class AlkoveModule(context: ReactApplicationContext) : NativeAlkoveSpec(context)
     }
   }
 
-  override fun preload(id: Double, usage: String, voiceprint: Boolean, typedWords: Boolean, promise: Promise) {
+  override fun commands(spec: String, langs: ReadableArray, promise: Promise) {
+    scope.launch {
+      try {
+        val ls = strings(langs)
+        val l = lexes[ls] ?: Lex(Models.load(reactApplicationContext, ls.map { "lex-$it" })).also { lexes[ls] = it }
+        @Suppress("UNCHECKED_CAST")
+        val compiled = synchronized(l) { l.commands(kotlinOf(JSONObject(spec)) as Map<String, Any?>, ls) }
+        promise.resolve(plain(compiled).toString())
+      } catch (e: Throwable) {
+        reject(promise, e)
+      }
+    }
+  }
+
+  override fun preload(id: Double, usage: String, voiceprint: Boolean, typedWords: Boolean, langs: ReadableArray, wake: String, promise: Promise) {
     scope.launch {
       try {
         var sent = -1L
-        Alkove.preload(reactApplicationContext, Usage.valueOf(usage.uppercase()), voiceprint, typedWords) { p ->
+        Alkove.preload(reactApplicationContext, Usage.valueOf(usage.uppercase()), voiceprint, typedWords, strings(langs), wake = wakeWords(wake.ifEmpty { null }?.let(::JSONObject))) { p ->
           // a hundred crossings at most
           if (sent < 0 || p.loaded >= p.total || p.loaded - sent >= p.total / 100) {
             sent = p.loaded
@@ -86,10 +101,10 @@ class AlkoveModule(context: ReactApplicationContext) : NativeAlkoveSpec(context)
     }
   }
 
-  override fun cached(usage: String, voiceprint: Boolean, typedWords: Boolean, promise: Promise) {
+  override fun cached(usage: String, voiceprint: Boolean, typedWords: Boolean, langs: ReadableArray, wake: String, promise: Promise) {
     scope.launch {
       try {
-        promise.resolve(Alkove.cached(reactApplicationContext, Usage.valueOf(usage.uppercase()), voiceprint, typedWords))
+        promise.resolve(Alkove.cached(reactApplicationContext, Usage.valueOf(usage.uppercase()), voiceprint, typedWords, strings(langs), wakeWords(wake.ifEmpty { null }?.let(::JSONObject))))
       } catch (e: Throwable) {
         reject(promise, e)
       }
@@ -101,7 +116,7 @@ class AlkoveModule(context: ReactApplicationContext) : NativeAlkoveSpec(context)
       try {
         val o = JSONObject(options)
         val input = when (kind) {
-          "wake" -> WakeListener.start(reactApplicationContext, WakeOptions(strings(o.getJSONArray("words")), o.optString("context", "pause"), voice(o), o.optBoolean("trace")))
+          "wake" -> WakeListener.start(reactApplicationContext, WakeOptions(strings(o.getJSONArray("words")), o.optString("context", "pause"), voice(o), o.optBoolean("trace"), langs = o.optJSONArray("langs")?.let(::strings).orEmpty()))
           "agent" -> AgentInput.start(reactApplicationContext, agentOptions(o), if (o.optBoolean("audio")) { chunk -> emit(id, "audio", JSONObject.quote(base64(chunk))) } else null)
           else -> throw IllegalArgumentException("no input $kind")
         }
@@ -133,6 +148,7 @@ class AlkoveModule(context: ReactApplicationContext) : NativeAlkoveSpec(context)
         "release" -> input.release()
         "farEndActive" -> input.farEndActive(v as Boolean)
         "setVoiceprint" -> if (v is JSONArray) input.setVoiceprint(floats(v)) else input.setVoiceprint(if (v is JSONObject) Voiceprint.fromJson(v.toString()) else null)
+        "setCommands" -> @Suppress("UNCHECKED_CAST") input.setCommands(kotlinOf(v) as List<Map<String, Any?>>?)
       }
     }
   }
@@ -182,7 +198,8 @@ class AlkoveModule(context: ReactApplicationContext) : NativeAlkoveSpec(context)
   override fun invalidate() {
     synchronized(lock) { closed = true }
     for (id in inputs.keys) close(id.toDouble())
-    lex?.close()
+    lexes.values.forEach(Lex::close)
+    lexes.clear()
     scope.cancel()
     super.invalidate()
   }
@@ -207,6 +224,8 @@ class AlkoveModule(context: ReactApplicationContext) : NativeAlkoveSpec(context)
       is Event.StatusChange -> "status" to status(e.status)
       is Event.Diag -> "diag" to JSONObject(e.data).put("code", e.code).put("level", e.level)
       is Event.Mic -> "mic" to JSONObject().put("state", e.state.name.lowercase())
+      is Event.Command -> "command" to JSONObject().put("id", e.id).put("phrase", e.phrase).put("slots", plain(e.slots)).n("score", e.score).n("gap", e.gap).put("lang", e.lang).n("start", e.start).n("end", e.end)
+      is Event.Language -> "language" to JSONObject().put("lang", e.lang).n("p", e.p).n("start", e.start).n("end", e.end)
       else -> return
     }
     emit(id, type, if (v is String) JSONObject.quote(v) else v.toString())
@@ -222,6 +241,8 @@ class AlkoveModule(context: ReactApplicationContext) : NativeAlkoveSpec(context)
     })
   }
 
+  private fun strings(a: ReadableArray): List<String> = (0 until a.size()).map { i -> a.getString(i)!! }
+
   private fun reject(promise: Promise, e: Throwable) {
     if (e is AlkoveException) promise.reject(e.code, e.message, e) else promise.reject("engine.failed", e.message ?: e.toString(), e)
   }
@@ -230,6 +251,9 @@ class AlkoveModule(context: ReactApplicationContext) : NativeAlkoveSpec(context)
     const val NAME = NativeAlkoveSpec.NAME
 
     private fun strings(a: JSONArray) = (0 until a.length()).map { a.getString(it) }
+
+    // an agent's wake words { words, lang, context? }
+    private fun wakeWords(w: JSONObject?) = w?.let { WakeWords(strings(it.getJSONArray("words")), it.optJSONArray("lang")?.let(::strings) ?: listOfNotNull(it.optString("lang").ifEmpty { null }), it.optString("context", "pause")) }
 
     private fun floats(a: JSONArray) = FloatArray(a.length()) { a.getDouble(it).toFloat() }
 
@@ -245,6 +269,15 @@ class AlkoveModule(context: ReactApplicationContext) : NativeAlkoveSpec(context)
       if (l == null) o else o.put("level", JSONObject().n("voiceDb", l.voiceDb).n("noiseDb", l.noiseDb).n("refDb", l.refDb))
 
     private fun JSONObject.num(k: String, d: Double) = if (has(k) && !isNull(k)) getDouble(k) else d
+
+    // JSON as the SDK's values: maps, lists, doubles
+    private fun kotlinOf(v: Any?): Any? = when (v) {
+      null, JSONObject.NULL -> null
+      is JSONObject -> v.keys().asSequence().associateWith { kotlinOf(v.get(it)) }
+      is JSONArray -> (0 until v.length()).map { kotlinOf(v.get(it)) }
+      is Number -> v.toDouble()
+      else -> v
+    }
 
     // the core's values as JSON: org.json throws on NaN and infinities, null instead
     private fun plain(v: Any?): Any = when (v) {
@@ -271,8 +304,10 @@ class AlkoveModule(context: ReactApplicationContext) : NativeAlkoveSpec(context)
         trace = o.optBoolean("trace"),
         near = o.optBoolean("near"),
         turn = turn?.let { TurnParams(it.num("threshold", 0.6), it.num("minPause", 0.3), it.num("maxPause", 1.5)) } ?: TurnParams(),
-        wake = o.optJSONObject("wake")?.let { w -> WakeWords(strings(w.getJSONArray("words")), w.optJSONArray("lang")?.let(::strings) ?: listOfNotNull(w.optString("lang").ifEmpty { null }), w.optString("context", "pause")) },
+        wake = wakeWords(o.optJSONObject("wake")),
         onlyMyVoice = o.optBoolean("onlyMyVoice"),
+        lowPower = if (o.has("lowPower") && !o.isNull("lowPower")) o.getBoolean("lowPower") else null,
+        langs = o.optJSONArray("langs")?.let(::strings).orEmpty(),
       )
     }
 

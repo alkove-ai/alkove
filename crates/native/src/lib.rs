@@ -7,7 +7,7 @@ use std::sync::Arc;
 use alkove_core::learner::Learner;
 use alkove_core::lex::{self, Lex};
 use alkove_core::pipeline::{Coach, Coached, Pipeline, PipelineOptions};
-use alkove_core::spot::{context_of, Context, EnrollOptions, Enroller, Listener, Spot, Word, ENROLL};
+use alkove_core::spot::{context_of, langs_of, Context, EnrollOptions, Enroller, Listener, Spot, SpotModels, Word, ENROLL};
 use alkove_core::timbre::{Center, Timbre, Voiceprint};
 use alkove_core::value::obj;
 use alkove_core::{fp, Chain, ChainEvent, ChainOptions, Error, Live, Models, Part, ProcessOptions, Processor, Resampler, SpeechEvent, SpeechParams, SpeechTracker, Value};
@@ -31,6 +31,30 @@ pub fn needed(m: Option<Arc<Model>>, name: &'static str) -> Result<Arc<Model>, E
     m.ok_or(Error::Missing(name))
 }
 
+// Cue's file and Spot's bottom, the tops added one by one with `spot_add`
+pub fn spot(cue: Option<Arc<Model>>, bottom: Option<Arc<Model>>) -> Result<SpotModels, Error> {
+    Ok(SpotModels::new(&needed(cue, "cue")?, &needed(bottom, "spot")?))
+}
+
+// a language's top; its language
+pub fn spot_add(s: &mut SpotModels, top: Option<Arc<Model>>) -> Result<Value, Error> {
+    Ok(s.add(&needed(top, "spot")?)?.as_str().into())
+}
+
+// the language head: it runs on the bottom once two languages are loaded
+pub fn spot_lang(s: &mut SpotModels, head: Option<Arc<Model>>) -> Result<(), Error> {
+    s.set_lang(&needed(head, "spot-lang")?)
+}
+
+// languages the language head chooses among without a top: [langs]
+pub fn spot_langs(s: &mut SpotModels, langs: &Value) -> Result<(), Error> {
+    s.add_langs(&langs.arr().unwrap_or(&[]).iter().filter_map(|x| x.str().map(str::to_string)).collect::<Vec<_>>())
+}
+
+pub fn lex_add(l: &mut Lex, m: Option<Arc<Model>>) -> Result<(), Error> {
+    l.add(&needed(m, "lex")?)
+}
+
 pub const HOP: usize = 256;
 
 pub fn hop(x: &[f32]) -> Result<&[f32], Error> {
@@ -52,6 +76,7 @@ fn records(events: &[ChainEvent], taps: bool, into: &mut Vec<f64>) {
             ChainEvent::Level { voice_db, noise_db, ref_db } => [7.0, voice_db, noise_db, ref_db],
             ChainEvent::Far { start, end } => [8.0, start, end, 0.0],
             ChainEvent::Cancel { start } => [9.0, start, 0.0, 0.0],
+            ChainEvent::Mode { focus, separator, threads } => [10.0, b(focus), b(separator), threads as f64],
             ChainEvent::Focus { .. } | ChainEvent::Cue { .. } => continue,
         };
         into.extend(r);
@@ -212,6 +237,17 @@ pub fn compile(l: Option<&mut Lex>, v: &Value) -> Result<Value, Error> {
     Ok(obj([("word", w.to_value()), ("warnings", Value::Arr(w.warnings))]))
 }
 
+// { spec, langs } → [compiled commands per language]
+pub fn commands(l: &mut Lex, v: &Value) -> Result<Value, Error> {
+    let langs: Vec<String> = v.get("langs").and_then(Value::arr).unwrap_or(&[]).iter().filter_map(|x| x.str().map(str::to_string)).collect();
+    let list = fp::exact(|| alkove_core::spot::commands::compile_spec(v.get("spec").unwrap_or(&Value::Null), &langs, l))?;
+    Ok(Value::Arr(list.iter().map(|c| c.to_value()).collect()))
+}
+
+fn compiled(v: &Value) -> Result<Vec<alkove_core::spot::commands::Commands>, Error> {
+    v.get("commands").and_then(Value::arr).unwrap_or(&[]).iter().map(alkove_core::spot::commands::Commands::from_value).collect()
+}
+
 // a word as this version reads it, or null when it was compiled for another Spot
 pub fn word(v: &Value) -> Result<Value, Error> {
     Ok(Word::from_value(v)?.map_or(Value::Null, |w| w.to_value()))
@@ -226,16 +262,30 @@ fn words(v: &Value) -> Result<(Vec<Word>, Context), Error> {
     Ok((ws, context_of(v.get("context").and_then(Value::str).unwrap_or("anywhere"))))
 }
 
-// { words, context }
-pub fn listener(spot: Option<Arc<Model>>, v: &Value) -> Result<Listener, Error> {
+// { words, context, commands? }: the commands' languages' tops run too
+pub fn listener(spot: Option<&SpotModels>, v: &Value) -> Result<Listener, Error> {
     let (ws, context) = words(v)?;
-    Listener::new(&needed(spot, "spot")?, ws, context)
+    let cmds = compiled(v)?;
+    let langs: Vec<String> = cmds.iter().map(|c| c.lang.clone()).collect();
+    let mut l = Listener::with_langs(spot.ok_or(Error::Missing("spot"))?, ws, context, &langs)?;
+    l.set_commands(cmds)?;
+    Ok(l)
 }
 
+// { commands }: models.missing when a language has no top in this listener
+pub fn listener_commands(l: &mut Listener, v: &Value) -> Result<(), Error> {
+    l.set_commands(compiled(v)?)
+}
+
+// the language and command events of the utterances that ended since the last call
+pub fn listener_events(l: &mut Listener) -> Value {
+    Value::Arr(l.events())
+}
+
+// models.missing when a word's language has no top in this listener
 pub fn listener_words(l: &mut Listener, v: &Value) -> Result<(), Error> {
     let (ws, context) = words(v)?;
-    l.spotter.set(ws, context);
-    Ok(())
+    l.set(ws, context)
 }
 
 // [[step, speech | null, [scores], [wakes]]] per frame of 30 ms
@@ -256,19 +306,20 @@ pub struct EnrollState {
 
 impl EnrollState {
     // { word, takes, chain }
-    pub fn new(spot: Option<Arc<Model>>, v: &Value) -> Result<EnrollState, Error> {
+    pub fn new(spot: Option<&SpotModels>, v: &Value) -> Result<EnrollState, Error> {
         let w = Word::of(v.get("word").unwrap_or(&Value::Null))?;
         let takes = v.get("takes").and_then(Value::num).unwrap_or(ENROLL.takes as f64) as usize;
         let chain = v.get("chain").and_then(Value::str).unwrap_or("raw");
+        let models = spot.ok_or(Error::Missing("spot"))?.only(&langs_of(std::slice::from_ref(&w)))?.without_lang();
         let enroller = Enroller::new(&w.text, &w.lang, w.phonemes, chain, EnrollOptions { takes, ..ENROLL });
-        Ok(EnrollState { spot: Spot::new(&needed(spot, "spot")?)?, enroller })
+        Ok(EnrollState { spot: Spot::new(&models)?, enroller })
     }
 
     // { takes, done }
     pub fn push(&mut self, pcm: &[f32]) -> Value {
         let EnrollState { spot, enroller } = self;
         let mut takes = Vec::new();
-        fp::exact(|| spot.push(pcm, |_, logp, speech| enroller.frame(logp, speech, |t| takes.push(t.to_value()))));
+        fp::exact(|| spot.push(pcm, |_, frames, speech| enroller.frame(frames, speech, |t| takes.push(t.to_value()))));
         obj([("takes", Value::Arr(takes)), ("done", enroller.done().into())])
     }
 
@@ -335,8 +386,8 @@ pub fn learner_voiceprint(l: &Learner, raw: bool) -> Value {
     l.voiceprint().map_or(Value::Null, |p| if raw { p.to_raw_value() } else { p.to_value() })
 }
 
-pub fn pipeline(focus: Option<Arc<Model>>, cue: Option<Arc<Model>>, spot: Option<Arc<Model>>, timbre: Option<Arc<Model>>, options: &Value) -> Result<Pipeline, Error> {
-    let mut p = Pipeline::new(focus.as_ref(), cue.as_ref(), spot.as_ref(), PipelineOptions::from_value(options)?)?;
+pub fn pipeline(focus: Option<Arc<Model>>, cue: Option<Arc<Model>>, spot: Option<&SpotModels>, timbre: Option<Arc<Model>>, options: &Value) -> Result<Pipeline, Error> {
+    let mut p = Pipeline::new(focus.as_ref(), cue.as_ref(), spot, PipelineOptions::from_value(options)?)?;
     if let Some(t) = &timbre {
         p.attach_timbre(t)?;
     }
@@ -356,9 +407,8 @@ pub fn pipeline_outs(p: &mut Pipeline) -> Value {
     Value::Arr(p.drain().map(|o| o.to_value()).collect())
 }
 
-pub fn pipeline_spot(p: &mut Pipeline, spot: Option<Arc<Model>>) -> Result<(), Error> {
-    p.set_spot(&needed(spot, "spot")?);
-    Ok(())
+pub fn pipeline_spot(p: &mut Pipeline, spot: Option<&SpotModels>) -> Result<(), Error> {
+    p.set_spot(spot.ok_or(Error::Missing("spot"))?)
 }
 
 // 0 time in seconds, 1 asleep, 2 gain in dB, 3 hops, 4 has a chain, 5 delay in samples
