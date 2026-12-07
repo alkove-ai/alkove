@@ -99,6 +99,15 @@ fn noise(n: usize, seed: &mut u64) -> Vec<f32> {
         .collect()
 }
 
+// Match the selected rounding mode, keeping the reference loop independent of SIMD.
+fn product_sum(a: f32, b: f32, acc: f32) -> f32 {
+    if cfg!(all(feature = "fma", not(all(target_arch = "wasm32", target_feature = "simd128")), not(all(target_arch = "x86_64", not(target_feature = "fma"))))) {
+        a.mul_add(b, acc)
+    } else {
+        acc + a * b
+    }
+}
+
 fn run(bytes: &[u8], x: &[f32]) -> Vec<f32> {
     let model = Arc::new(Model::load(bytes).expect("load"));
     let mut s = Session::new(model).unwrap();
@@ -122,7 +131,7 @@ fn linear_as_plain_sums() {
             for j in 0..n {
                 let mut acc = 0f32;
                 for kk in 0..k {
-                    acc += x[i * k + kk] * wv[kk * n + j];
+                    acc = product_sum(x[i * k + kk], wv[kk * n + j], acc);
                 }
                 let want = alkove_engine::math::sigmoid(acc + bias[j]);
                 assert_eq!(got[i * n + j].to_bits(), want.to_bits(), "{m}x{k}x{n} at {i},{j}");
@@ -173,7 +182,7 @@ fn conv_as_plain_sums() {
                     };
                     for c in 0..cig {
                         let xv = ix.filter(|&i| i < wi).map_or(0.0, |i| x[(gr * cig + c) * wi + i]);
-                        acc += xv * wv[(k * cig + c) * co + o];
+                        acc = product_sum(xv, wv[(k * cig + c) * co + o], acc);
                     }
                 }
                 assert_eq!(got[o * wo + t].to_bits(), acc.to_bits(), "conv {ci}->{co} k{kw} s{st} g{g} tr {tr} at {o},{t}");
@@ -223,7 +232,7 @@ fn conv_2d_as_plain_sums() {
                             let (iy, ix) = (at(y, ky, 0).filter(|&i| i < hi), at(xo, kx, 1).filter(|&i| i < wi));
                             for c in 0..cig {
                                 let xv = iy.zip(ix).map_or(0.0, |(iy, ix)| x[((gr * cig + c) * hi + iy) * wi + ix]);
-                                acc += xv * wv[((ky * k[1] + kx) * cig + c) * co + o];
+                                acc = product_sum(xv, wv[((ky * k[1] + kx) * cig + c) * co + o], acc);
                             }
                         }
                     }

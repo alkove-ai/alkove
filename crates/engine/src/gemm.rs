@@ -91,10 +91,17 @@ unsafe fn tile4<const P: usize>(k: usize, row: Row, b: [*const f32; P], acc: &mu
     }
 }
 
+// Where GEMM writes its results: output row i starts at `row_start(i)`, and neighbouring columns
+// are `col_step` floats apart (1 when a row is contiguous in memory).
+pub struct Output<F> {
+    pub row_start: F,
+    pub col_step: usize,
+}
+
 pub const SEGS: usize = 16;
 
 #[inline(always)]
-unsafe fn panels<const R: usize, const P: usize>(segs: &[(usize, usize, [Row; R])], i0: usize, q0: usize, b: *const f32, k: usize, n: usize, out: &impl Fn(usize, usize, f32)) {
+unsafe fn panels<const R: usize, const P: usize>(segs: &[(usize, usize, [Row; R])], i0: usize, q0: usize, b: *const f32, k: usize, n: usize, out: &Output<impl Fn(usize) -> *mut f32>) {
     let mut acc = [[[F32x4::splat(0.0); 2]; P]; R];
     for (k0, len, rows) in segs {
         if *len == 0 {
@@ -110,15 +117,22 @@ unsafe fn panels<const R: usize, const P: usize>(segs: &[(usize, usize, [Row; R]
             tile::<R, P>(*len, rows, bp, &mut acc);
         }
     }
-    let mut lanes = [0f32; 4];
+    // Each acc[r][p][h] holds the results of 4 neighbouring columns of one output row.
     for r in 0..R {
+        let row = (out.row_start)(i0 + r);
         for p in 0..P {
             for h in 0..2 {
-                acc[r][p][h].store(lanes.as_mut_ptr());
-                for (l, &x) in lanes.iter().enumerate() {
-                    let j = (q0 + p) * PANEL + 4 * h + l;
-                    if j < n {
-                        out(i0 + r, j, x);
+                let col = (q0 + p) * PANEL + 4 * h;
+                let cols_in_matrix = n.saturating_sub(col).min(4);
+                if out.col_step == 1 && cols_in_matrix == 4 {
+                    // contiguous row: all 4 results in one store
+                    acc[r][p][h].store(row.add(col));
+                } else {
+                    // spaced-out columns, or the matrix's right edge: one result at a time
+                    let mut four = [0f32; 4];
+                    acc[r][p][h].store(four.as_mut_ptr());
+                    for (l, &x) in four[..cols_in_matrix].iter().enumerate() {
+                        *row.add((col + l) * out.col_step) = x;
                     }
                 }
             }
@@ -128,7 +142,7 @@ unsafe fn panels<const R: usize, const P: usize>(segs: &[(usize, usize, [Row; R]
 
 // the rows of every segment once per tile of rows, then every panel of columns against them
 #[inline(always)]
-unsafe fn rows<const R: usize, S: Source>(src: &S, i0: usize, b: *const f32, k: usize, n: usize, out: &impl Fn(usize, usize, f32)) {
+unsafe fn rows<const R: usize, S: Source>(src: &S, i0: usize, b: *const f32, k: usize, n: usize, out: &Output<impl Fn(usize) -> *mut f32>) {
     let count = src.segs();
     assert!(count <= SEGS, "more than {SEGS} segments");
     let mut segs = [(0usize, 0usize, [NO_ROW; R]); SEGS];
@@ -159,7 +173,7 @@ unsafe fn rows<const R: usize, S: Source>(src: &S, i0: usize, b: *const f32, k: 
     }
 }
 
-unsafe fn span<S: Source>(src: &S, i0: usize, i1: usize, b: &[f32], k: usize, n: usize, out: &impl Fn(usize, usize, f32)) {
+unsafe fn span<S: Source>(src: &S, i0: usize, i1: usize, b: &[f32], k: usize, n: usize, out: &Output<impl Fn(usize) -> *mut f32>) {
     let mut i = i0;
     while i < i1 {
         match i1 - i {
@@ -189,7 +203,7 @@ impl<T> Apart<T> {
 }
 
 // Safety: every row the source hands out is readable over its segment; b is `pack` of a k by n matrix.
-pub unsafe fn run<S: Source>(src: &S, m: usize, b: &[f32], k: usize, n: usize, out: impl Fn(usize, usize, f32)) {
+pub unsafe fn run<S: Source>(src: &S, m: usize, b: &[f32], k: usize, n: usize, out: Output<impl Fn(usize) -> *mut f32>) {
     debug_assert_eq!(b.len(), n.div_ceil(PANEL) * k * PANEL);
     let threads = crate::pool::threads().min(m / MIN_ROWS);
     if threads > 1 && m * k * n >= MIN_PAR {
@@ -242,7 +256,7 @@ mod tests {
             crate::pool::set_threads(t);
             let mut out = vec![0f32; m * n];
             let o = Apart(out.as_mut_ptr());
-            unsafe { run(&src, m, &packed, k, n, |i, j, v| *o.get().add(i * n + j) = v) };
+            unsafe { run(&src, m, &packed, k, n, Output { row_start: |i| o.get().add(i * n), col_step: 1 }) };
             outs.push(out.iter().map(|v| v.to_bits()).collect::<Vec<u32>>());
         }
         crate::pool::set_threads(1);
@@ -263,7 +277,7 @@ mod tests {
             for _ in 0..reps {
                 {
                     let o = Apart(out.as_mut_ptr());
-                    unsafe { run(&src, m, &packed, k, n, |i, j, v| *o.get().add(i * n + j) = v) };
+                    unsafe { run(&src, m, &packed, k, n, Output { row_start: |i| o.get().add(i * n), col_step: 1 }) };
                 }
             }
             let s = t.elapsed().as_secs_f64();
