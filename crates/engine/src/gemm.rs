@@ -1,10 +1,16 @@
 // out[i][j] = sum over k of a(i, k) * b[k][j] from 0.0, one product after another in k order: the same bits for any tile, lane or target.
 #![allow(clippy::needless_range_loop)]
 
-use crate::simd::F32x4;
+#[cfg(not(all(target_arch = "x86_64", target_feature = "avx2")))]
+use crate::simd::F32x4 as Vector;
+#[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+use crate::simd::F32x8 as Vector;
 
 pub static ZERO: f32 = 0.0;
-pub const PANEL: usize = 8;
+const LANES: usize = core::mem::size_of::<Vector>() / core::mem::size_of::<f32>();
+pub const PANEL: usize = 2 * LANES;
+// Dynamic matmul's scratch space is reserved by the model writer in panels of eight.
+pub const SCRATCH_PANEL: usize = 8;
 
 // row i of a for one segment of k: element kk at p + kk * s (s = 0 and p = &ZERO for a row of zeros)
 #[derive(Clone, Copy)]
@@ -15,7 +21,7 @@ pub struct Row {
 
 pub const NO_ROW: Row = Row { p: &ZERO as *const f32, s: 0 };
 
-// b repacked when the model loads: columns by panels of 8, each panel contiguous over k, zeros past n
+// b repacked when the model loads: columns by panels, each panel contiguous over k, zeros past n
 pub fn pack(b: &[f32], k: usize, n: usize, ldb: usize, c0: usize) -> Vec<f32> {
     let panels = n.div_ceil(PANEL);
     let mut out = vec![0f32; panels * k * PANEL];
@@ -32,6 +38,30 @@ pub fn pack(b: &[f32], k: usize, n: usize, ldb: usize, c0: usize) -> Vec<f32> {
     out
 }
 
+pub enum Packed {
+    Float(Vec<f32>),
+    I8(crate::gemm_i8::Matrix),
+}
+
+impl Packed {
+    pub fn new(weight: &crate::format::Weight, k: usize, n: usize, ldb: usize, c0: usize) -> Self {
+        if k == 0 || n == 0 {
+            return Self::Float(Vec::new());
+        }
+        match weight {
+            crate::format::Weight::Float(w) => Self::Float(pack(w, k, n, ldb, c0)),
+            crate::format::Weight::I8(w) => Self::I8(crate::gemm_i8::Matrix::pack(w, k, n, ldb, c0)),
+        }
+    }
+
+    pub unsafe fn run(&self, src: &impl Source, m: usize, k: usize, n: usize, out: Output<impl Fn(usize) -> *mut f32>) {
+        match self {
+            Self::Float(b) => run(src, m, b, k, n, out),
+            Self::I8(b) => b.run(src, m, k, n, &out),
+        }
+    }
+}
+
 // k runs over segments (one for a matrix, one per tap for a convolution); each gives the rows of a and where it starts in k
 pub trait Source {
     fn segs(&self) -> usize;
@@ -39,29 +69,29 @@ pub trait Source {
     unsafe fn seg(&self, s: usize, i0: usize, rows: &mut [Row]) -> (usize, usize);
 }
 
-// R rows by P panels: acc[r][2p + h] holds columns 8p + 4h .. 8p + 4h + 3
+// R rows by P panels, each panel holding V vectors of output columns.
 #[inline(always)]
-unsafe fn tile<const R: usize, const P: usize>(k: usize, rows: &[Row; R], b: [*const f32; P], acc: &mut [[[F32x4; 2]; P]; R]) {
+unsafe fn tile<const R: usize, const P: usize, const V: usize>(k: usize, rows: &[Row; R], b: [*const f32; P], acc: &mut [[[Vector; V]; P]; R]) {
     for kk in 0..k {
         if R == 1 {
-            let a = F32x4::splat(*rows[0].p.offset(kk as isize * rows[0].s));
+            let a = Vector::splat(*rows[0].p.offset(kk as isize * rows[0].s));
             for p in 0..P {
-                for h in 0..2 {
-                    acc[0][p][h] = a.mul_add(F32x4::load(b[p].add(kk * PANEL + 4 * h)), acc[0][p][h]);
+                for h in 0..V {
+                    acc[0][p][h] = a.mul_add(Vector::load(b[p].add(kk * (V * LANES) + LANES * h)), acc[0][p][h]);
                 }
             }
             continue;
         }
-        let mut bv = [[F32x4::splat(0.0); 2]; P];
+        let mut bv = [[Vector::splat(0.0); V]; P];
         for p in 0..P {
-            for h in 0..2 {
-                bv[p][h] = F32x4::load(b[p].add(kk * PANEL + 4 * h));
+            for h in 0..V {
+                bv[p][h] = Vector::load(b[p].add(kk * (V * LANES) + LANES * h));
             }
         }
         for r in 0..R {
-            let a = F32x4::splat(*rows[r].p.offset(kk as isize * rows[r].s));
+            let a = Vector::splat(*rows[r].p.offset(kk as isize * rows[r].s));
             for p in 0..P {
-                for h in 0..2 {
+                for h in 0..V {
                     acc[r][p][h] = a.mul_add(bv[p][h], acc[r][p][h]);
                 }
             }
@@ -71,19 +101,18 @@ unsafe fn tile<const R: usize, const P: usize>(k: usize, rows: &[Row; R], b: [*c
 
 // four rows that are four consecutive elements: one load for the four, then each lane broadcast
 #[inline(always)]
-unsafe fn tile4<const P: usize>(k: usize, row: Row, b: [*const f32; P], acc: &mut [[[F32x4; 2]; P]; 4]) {
+unsafe fn tile4<const R: usize, const P: usize, const V: usize>(k: usize, row: Row, b: [*const f32; P], acc: &mut [[[Vector; V]; P]; R]) {
     for kk in 0..k {
-        let mut bv = [[F32x4::splat(0.0); 2]; P];
+        let mut bv = [[Vector::splat(0.0); V]; P];
         for p in 0..P {
-            for h in 0..2 {
-                bv[p][h] = F32x4::load(b[p].add(kk * PANEL + 4 * h));
+            for h in 0..V {
+                bv[p][h] = Vector::load(b[p].add(kk * (V * LANES) + LANES * h));
             }
         }
-        let a = F32x4::load(row.p.offset(kk as isize * row.s));
-        let lanes = [a.lane::<0>(), a.lane::<1>(), a.lane::<2>(), a.lane::<3>()];
+        let lanes = Vector::four_rows(row.p.offset(kk as isize * row.s));
         for r in 0..4 {
             for p in 0..P {
-                for h in 0..2 {
+                for h in 0..V {
                     acc[r][p][h] = lanes[r].mul_add(bv[p][h], acc[r][p][h]);
                 }
             }
@@ -91,48 +120,44 @@ unsafe fn tile4<const P: usize>(k: usize, row: Row, b: [*const f32; P], acc: &mu
     }
 }
 
-// Where GEMM writes its results: output row i starts at `row_start(i)`, and neighbouring columns
-// are `col_step` floats apart (1 when a row is contiguous in memory).
+// Each output row starts at row(i); adjacent columns are stride floats apart.
 pub struct Output<F> {
-    pub row_start: F,
-    pub col_step: usize,
+    pub row: F,
+    pub stride: usize,
 }
 
 pub const SEGS: usize = 16;
 
 #[inline(always)]
-unsafe fn panels<const R: usize, const P: usize>(segs: &[(usize, usize, [Row; R])], i0: usize, q0: usize, b: *const f32, k: usize, n: usize, out: &Output<impl Fn(usize) -> *mut f32>) {
-    let mut acc = [[[F32x4::splat(0.0); 2]; P]; R];
+unsafe fn panels<const R: usize, const P: usize, const V: usize>(segs: &[(usize, usize, [Row; R])], i0: usize, q0: usize, b: *const f32, k: usize, n: usize, out: &Output<impl Fn(usize) -> *mut f32>) {
+    let mut acc = [[[Vector::splat(0.0); V]; P]; R];
     for (k0, len, rows) in segs {
         if *len == 0 {
             continue;
         }
         let mut bp = [b; P];
         for (p, x) in bp.iter_mut().enumerate() {
-            *x = b.add(((q0 + p) * k + k0) * PANEL);
+            *x = b.add(((q0 + p) * k + k0) * (V * LANES));
         }
         if R == 4 && (1..4).all(|r| rows[r].p == rows[0].p.wrapping_add(r) && rows[r].s == rows[0].s) {
-            tile4::<P>(*len, rows[0], bp, &mut *(&mut acc as *mut [[[F32x4; 2]; P]; R] as *mut [[[F32x4; 2]; P]; 4]));
+            tile4::<R, P, V>(*len, rows[0], bp, &mut acc);
         } else {
-            tile::<R, P>(*len, rows, bp, &mut acc);
+            tile::<R, P, V>(*len, rows, bp, &mut acc);
         }
     }
-    // Each acc[r][p][h] holds the results of 4 neighbouring columns of one output row.
     for r in 0..R {
-        let row = (out.row_start)(i0 + r);
+        let row = (out.row)(i0 + r);
         for p in 0..P {
-            for h in 0..2 {
-                let col = (q0 + p) * PANEL + 4 * h;
-                let cols_in_matrix = n.saturating_sub(col).min(4);
-                if out.col_step == 1 && cols_in_matrix == 4 {
-                    // contiguous row: all 4 results in one store
-                    acc[r][p][h].store(row.add(col));
+            for h in 0..V {
+                let col = ((q0 + p) * V + h) * LANES;
+                let value = acc[r][p][h];
+                if out.stride == 1 && col + LANES <= n {
+                    value.store(row.add(col));
                 } else {
-                    // spaced-out columns, or the matrix's right edge: one result at a time
-                    let mut four = [0f32; 4];
-                    acc[r][p][h].store(four.as_mut_ptr());
-                    for (l, &x) in four[..cols_in_matrix].iter().enumerate() {
-                        *row.add((col + l) * out.col_step) = x;
+                    let mut lanes = [0f32; LANES];
+                    value.store(lanes.as_mut_ptr());
+                    for (l, &x) in lanes.iter().take(n.saturating_sub(col)).enumerate() {
+                        *row.add((col + l) * out.stride) = x;
                     }
                 }
             }
@@ -140,47 +165,52 @@ unsafe fn panels<const R: usize, const P: usize>(segs: &[(usize, usize, [Row; R]
     }
 }
 
-// the rows of every segment once per tile of rows, then every panel of columns against them
-#[inline(always)]
-unsafe fn rows<const R: usize, S: Source>(src: &S, i0: usize, b: *const f32, k: usize, n: usize, out: &Output<impl Fn(usize) -> *mut f32>) {
+pub(super) unsafe fn segments<const R: usize>(src: &impl Source, i0: usize, segs: &mut [(usize, usize, [Row; R]); SEGS]) -> usize {
     let count = src.segs();
     assert!(count <= SEGS, "more than {SEGS} segments");
-    let mut segs = [(0usize, 0usize, [NO_ROW; R]); SEGS];
     for (s, seg) in segs.iter_mut().enumerate().take(count) {
         let (k0, len) = src.seg(s, i0, &mut seg.2);
         seg.0 = k0;
         seg.1 = len;
     }
+    count
+}
+
+// the rows of every segment once per tile of rows, then every panel of columns against them
+#[inline(always)]
+unsafe fn rows<const R: usize, const V: usize, S: Source>(src: &S, i0: usize, b: *const f32, k: usize, n: usize, out: &Output<impl Fn(usize) -> *mut f32>) {
+    let mut segs = [(0usize, 0usize, [NO_ROW; R]); SEGS];
+    let count = segments(src, i0, &mut segs);
     let segs = &segs[..count];
-    let total = n.div_ceil(PANEL);
+    let total = n.div_ceil(V * LANES);
     let mut q = 0;
     if R == 1 {
         while q + 4 <= total {
-            panels::<R, 4>(segs, i0, q, b, k, n, out);
+            panels::<R, 4, V>(segs, i0, q, b, k, n, out);
             q += 4;
         }
     }
     // 16 accumulators where there are 32 registers
     if cfg!(target_arch = "aarch64") && R == 4 {
         while q + 2 <= total {
-            panels::<R, 2>(segs, i0, q, b, k, n, out);
+            panels::<R, 2, V>(segs, i0, q, b, k, n, out);
             q += 2;
         }
     }
     while q < total {
-        panels::<R, 1>(segs, i0, q, b, k, n, out);
+        panels::<R, 1, V>(segs, i0, q, b, k, n, out);
         q += 1;
     }
 }
 
-unsafe fn span<S: Source>(src: &S, i0: usize, i1: usize, b: &[f32], k: usize, n: usize, out: &Output<impl Fn(usize) -> *mut f32>) {
+unsafe fn span<const V: usize, S: Source>(src: &S, i0: usize, i1: usize, b: &[f32], k: usize, n: usize, out: &Output<impl Fn(usize) -> *mut f32>) {
     let mut i = i0;
     while i < i1 {
         match i1 - i {
-            1 => rows::<1, S>(src, i, b.as_ptr(), k, n, out),
-            2 => rows::<2, S>(src, i, b.as_ptr(), k, n, out),
-            3 => rows::<3, S>(src, i, b.as_ptr(), k, n, out),
-            _ => rows::<4, S>(src, i, b.as_ptr(), k, n, out),
+            1 => rows::<1, V, S>(src, i, b.as_ptr(), k, n, out),
+            2 => rows::<2, V, S>(src, i, b.as_ptr(), k, n, out),
+            3 => rows::<3, V, S>(src, i, b.as_ptr(), k, n, out),
+            _ => rows::<4, V, S>(src, i, b.as_ptr(), k, n, out),
         }
         i += (i1 - i).min(4);
     }
@@ -204,20 +234,28 @@ impl<T> Apart<T> {
 
 // Safety: every row the source hands out is readable over its segment; b is `pack` of a k by n matrix.
 pub unsafe fn run<S: Source>(src: &S, m: usize, b: &[f32], k: usize, n: usize, out: Output<impl Fn(usize) -> *mut f32>) {
-    debug_assert_eq!(b.len(), n.div_ceil(PANEL) * k * PANEL);
+    run_packed::<2, _>(src, m, b, k, n, out);
+}
+
+pub unsafe fn run_scratch<S: Source>(src: &S, m: usize, b: &[f32], k: usize, n: usize, out: Output<impl Fn(usize) -> *mut f32>) {
+    run_packed::<{ SCRATCH_PANEL / LANES }, _>(src, m, b, k, n, out);
+}
+
+unsafe fn run_packed<const V: usize, S: Source>(src: &S, m: usize, b: &[f32], k: usize, n: usize, out: Output<impl Fn(usize) -> *mut f32>) {
+    let width = V * LANES;
+    debug_assert_eq!(b.len(), n.div_ceil(width) * k * width);
+    row_parts(m, k, n, |start, end| span::<V, _>(src, start, end, b, k, n, &out));
+}
+
+// The caller guarantees disjoint output rows and read-only inputs for concurrent parts.
+pub(super) unsafe fn row_parts(m: usize, k: usize, n: usize, rows: impl Fn(usize, usize)) {
     let threads = crate::pool::threads().min(m / MIN_ROWS);
     if threads > 1 && m * k * n >= MIN_PAR {
-        // parts of four rows, taken as threads free up: a slower core takes fewer
-        let step = 4;
-        let ctx = Apart((src, &out, b));
-        let part = |p: usize| {
-            let &(src, out, b) = ctx.get();
-            span(src, p * step, ((p + 1) * step).min(m), b, k, n, out)
-        };
-        crate::pool::run(threads, m.div_ceil(step), &part);
-        return;
+        let rows = Apart(rows);
+        crate::pool::run(threads, m.div_ceil(4), &|p| (rows.get())(4 * p, (4 * (p + 1)).min(m)));
+    } else {
+        rows(0, m);
     }
-    span(src, 0, m, b, k, n, &out);
 }
 
 // rows anywhere, one segment: row i is rows(i)
@@ -256,7 +294,7 @@ mod tests {
             crate::pool::set_threads(t);
             let mut out = vec![0f32; m * n];
             let o = Apart(out.as_mut_ptr());
-            unsafe { run(&src, m, &packed, k, n, Output { row_start: |i| o.get().add(i * n), col_step: 1 }) };
+            unsafe { run(&src, m, &packed, k, n, Output { row: |i| o.get().add(i * n), stride: 1 }) };
             outs.push(out.iter().map(|v| v.to_bits()).collect::<Vec<u32>>());
         }
         crate::pool::set_threads(1);
@@ -277,7 +315,7 @@ mod tests {
             for _ in 0..reps {
                 {
                     let o = Apart(out.as_mut_ptr());
-                    unsafe { run(&src, m, &packed, k, n, Output { row_start: |i| o.get().add(i * n), col_step: 1 }) };
+                    unsafe { run(&src, m, &packed, k, n, Output { row: |i| o.get().add(i * n), stride: 1 }) };
                 }
             }
             let s = t.elapsed().as_secs_f64();
@@ -290,7 +328,7 @@ mod tests {
                     for kk in 0..k {
                         let x = a[i * k + kk];
                         for (ov, &bv) in o.iter_mut().zip(&b[kk * n..(kk + 1) * n]) {
-                            *ov += x * bv;
+                            *ov = crate::simd::madd(x, bv, *ov);
                         }
                     }
                 }

@@ -2,6 +2,7 @@
 
 mod format;
 mod gemm;
+mod gemm_i8;
 mod kernels;
 pub mod math;
 mod ops;
@@ -14,7 +15,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
 
-use format::Reader;
+use format::{Reader, Weight};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
@@ -89,6 +90,7 @@ pub struct Plan {
 pub struct Model {
     pub name: String,
     weights: Vec<Vec<f32>>,
+    packed: Vec<gemm::Packed>,
     plans: Vec<Plan>,
     data: BTreeMap<String, Vec<u8>>,
 }
@@ -127,8 +129,8 @@ impl Model {
         if !r.done() {
             return Err(Error::Format("trailing bytes in the model section"));
         }
-        let weights = pack(weights, &mut plans);
-        Ok(Model { name, weights, plans, data })
+        let (weights, packed) = pack(weights, &mut plans);
+        Ok(Model { name, weights, packed, plans, data })
     }
 
     pub fn plans(&self) -> &[Plan] {
@@ -145,7 +147,7 @@ impl Model {
 }
 
 impl Plan {
-    fn read(r: &mut Reader, weights: &[Vec<f32>], ffts: &mut [Option<Arc<ops::Fft>>]) -> Result<Plan, Error> {
+    fn read(r: &mut Reader, weights: &[Weight], ffts: &mut [Option<Arc<ops::Fft>>]) -> Result<Plan, Error> {
         let name = r.str()?;
         let arena = r.usize()?;
         let (mut inputs, mut outputs) = (Vec::new(), Vec::new());
@@ -235,17 +237,18 @@ impl Plan {
 }
 
 // the matrices the matrix kernel reads, repacked once each; the weights nothing reads as loaded any more, freed
-fn pack(mut weights: Vec<Vec<f32>>, plans: &mut [Plan]) -> Vec<Vec<f32>> {
-    let mut packed = HashMap::new();
+fn pack(weights: Vec<Weight>, plans: &mut [Plan]) -> (Vec<Vec<f32>>, Vec<gemm::Packed>) {
+    let mut ids_by_layout = HashMap::new();
+    let mut packed = Vec::new();
     for op in plans.iter_mut().flat_map(|p| p.ops.iter_mut()) {
         let ids: Vec<usize> = op
             .gemm_weights()
             .into_iter()
             .map(|key| {
-                *packed.entry(key).or_insert_with(|| {
+                *ids_by_layout.entry(key).or_insert_with(|| {
                     let (w, k, n, ldb, c0) = key;
-                    weights.push(gemm::pack(&weights[w], k, n, ldb, c0));
-                    weights.len() - 1
+                    packed.push(gemm::Packed::new(&weights[w], k, n, ldb, c0));
+                    packed.len() - 1
                 })
             })
             .collect();
@@ -255,13 +258,9 @@ fn pack(mut weights: Vec<Vec<f32>>, plans: &mut [Plan]) -> Vec<Vec<f32>> {
     for op in plans.iter().flat_map(|p| p.ops.iter()) {
         op.raw_weights(&mut keep);
     }
-    let keep: HashSet<usize> = keep.into_iter().chain(packed.into_values()).collect();
-    for (i, w) in weights.iter_mut().enumerate() {
-        if !keep.contains(&i) {
-            *w = Vec::new();
-        }
-    }
-    weights
+    let keep: HashSet<usize> = keep.into_iter().collect();
+    let raw = weights.into_iter().enumerate().map(|(i, w)| if keep.contains(&i) { w.into_floats() } else { Vec::new() }).collect();
+    (raw, packed)
 }
 
 // the arena's size comes from the file: an allocation that fails is an error, not an abort
@@ -351,7 +350,7 @@ impl Session {
     fn exec(&mut self, i: usize) {
         let m = &*self.model;
         // Safety: every instruction was checked against this arena's size at load.
-        unsafe { kernels::exec(self.arena.as_mut_ptr(), &m.plans[self.plan].ops[i], &m.weights, self.frames) }
+        unsafe { kernels::exec(self.arena.as_mut_ptr(), &m.plans[self.plan].ops[i], &m.weights, &m.packed, self.frames) }
     }
 
     pub fn reset(&mut self) {

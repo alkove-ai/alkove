@@ -77,7 +77,7 @@ A reader checks every instruction with `T` at its largest (`len = max`). Every D
 
 ## Weights
 
-A descriptor starts with `dtype` (`u32`), `len` (`usize`, the number of `f32` values once unpacked) and `off` (`usize`, a byte offset into the blobs). The engine unpacks every weight to `f32` when it loads the file.
+A descriptor starts with `dtype` (`u32`), `len` (`usize`, the number of `f32` values once unpacked) and `off` (`usize`, a byte offset into the blobs). INT8 GEMM weights stay packed as signed bytes. The kernel reconstructs each weight in `f32` before multiplying it by an activation.
 
 | `dtype` | Words after `off` | Data at `off` | Value `i` (0 ≤ `i` < `len`) |
 |---|---|---|---|

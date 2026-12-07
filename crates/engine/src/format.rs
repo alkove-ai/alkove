@@ -104,7 +104,60 @@ fn f16(h: u16) -> f32 {
     f32::from_bits(bits)
 }
 
-pub fn weight(r: &mut Reader, blobs: &[u8]) -> Result<Vec<f32>, Error> {
+pub struct Int8<'a> {
+    pub codes: &'a [i8],
+    pub scale: Vec<f32>,
+    pub zero: &'a [i8],
+    pub inner: usize,
+}
+
+impl Int8<'_> {
+    fn unpack(&self) -> Vec<f32> {
+        self.codes
+            .iter()
+            .enumerate()
+            .map(|(i, &q)| {
+                let c = (i / self.inner) % self.scale.len();
+                (i32::from(q) - i32::from(self.zero[c])) as f32 * self.scale[c]
+            })
+            .collect()
+    }
+}
+
+pub enum Weight<'a> {
+    Float(Vec<f32>),
+    I8(Int8<'a>),
+}
+
+impl Weight<'_> {
+    pub fn len(&self) -> usize {
+        match self {
+            Self::Float(w) => w.len(),
+            Self::I8(w) => w.codes.len(),
+        }
+    }
+
+    pub fn floats(&self) -> std::borrow::Cow<'_, [f32]> {
+        match self {
+            Self::Float(w) => w.as_slice().into(),
+            Self::I8(w) => w.unpack().into(),
+        }
+    }
+
+    pub fn into_floats(self) -> Vec<f32> {
+        match self {
+            Self::Float(w) => w,
+            Self::I8(w) => w.unpack(),
+        }
+    }
+}
+
+fn signed(bytes: &[u8]) -> &[i8] {
+    // i8 has the same size and alignment as u8, and every bit pattern is valid.
+    unsafe { std::slice::from_raw_parts(bytes.as_ptr().cast(), bytes.len()) }
+}
+
+pub fn weight<'a>(r: &mut Reader, blobs: &'a [u8]) -> Result<Weight<'a>, Error> {
     let dtype = match r.u32()? {
         0 => Dtype::F32,
         1 => Dtype::I8,
@@ -117,8 +170,8 @@ pub fn weight(r: &mut Reader, blobs: &[u8]) -> Result<Vec<f32>, Error> {
     let bytes = |off: usize, n: usize| blobs.get(off..add(off, n)?).ok_or(Error::Format("weight past the end"));
     let f32s = |off: usize, n: usize| -> Result<Vec<f32>, Error> { Ok(bytes(off, size(&[4, n])?)?.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect()) };
     match dtype {
-        Dtype::F32 => f32s(off, len),
-        Dtype::F16 => Ok(bytes(off, size(&[2, len])?)?.as_chunks::<2>().0.iter().map(|b| f16(u16::from_le_bytes(*b))).collect()),
+        Dtype::F32 => f32s(off, len).map(Weight::Float),
+        Dtype::F16 => Ok(Weight::Float(bytes(off, size(&[2, len])?)?.as_chunks::<2>().0.iter().map(|b| f16(u16::from_le_bytes(*b))).collect())),
         Dtype::I8 => {
             let channels = r.usize()?;
             let inner = r.usize()?;
@@ -127,15 +180,7 @@ pub fn weight(r: &mut Reader, blobs: &[u8]) -> Result<Vec<f32>, Error> {
             if channels == 0 || inner == 0 || len % size(&[channels, inner])? != 0 {
                 return Err(Error::Format("bad int8 weight"));
             }
-            let q = bytes(off, len)?;
-            // as onnxruntime's DequantizeLinear: (q - zero) in int32, to float, times the scale
-            Ok(q.iter()
-                .enumerate()
-                .map(|(i, &v)| {
-                    let c = (i / inner) % channels;
-                    ((v as i8 as i32) - (zero[c] as i8 as i32)) as f32 * scale[c]
-                })
-                .collect())
+            Ok(Weight::I8(Int8 { codes: signed(bytes(off, len)?), scale, zero: signed(zero), inner }))
         }
         Dtype::Q4 => {
             // codes [n][k / block][block / 2], low nibble first, as MatMulNBits; out [k][n]
@@ -160,7 +205,7 @@ pub fn weight(r: &mut Reader, blobs: &[u8]) -> Result<Vec<f32>, Error> {
                     }
                 }
             }
-            Ok(w)
+            Ok(Weight::Float(w))
         }
     }
 }
@@ -182,7 +227,7 @@ mod tests {
         let mut blobs = vec![0u8; 16];
         blobs.extend([0x3c00u16, 0xc000, 0x3555].iter().flat_map(|h| h.to_le_bytes()));
         let got = super::weight(&mut super::Reader::new(&words), &blobs).unwrap();
-        assert_eq!(got, vec![1.0, -2.0, 0.333_251_95]);
+        assert_eq!(got.into_floats(), vec![1.0, -2.0, 0.333_251_95]);
         let short: Vec<u8> = [3u32, 4, 16].iter().flat_map(|w| w.to_le_bytes()).collect();
         assert!(super::weight(&mut super::Reader::new(&short), &blobs).is_err());
     }

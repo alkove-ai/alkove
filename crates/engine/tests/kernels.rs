@@ -141,6 +141,28 @@ fn linear_as_plain_sums() {
 }
 
 #[test]
+fn matmul_fits_the_models_eight_column_scratch() {
+    let mut seed = 17;
+    let (m, k) = (5, 7);
+    for n in [1usize, 8, 9, 16, 17, 33] {
+        let b = m * k;
+        let out = b + k * n;
+        let scratch = out + m * n;
+        let x = noise(out, &mut seed);
+        let mut plan = Plan::default();
+        let words = [1, 1, m, k, n, 0, 0, 0, k, 1, b, 0, 0, n, 1, out, 0, 0, n, 1, scratch];
+        plan.ops.push((15, words.map(|v| v as u32).to_vec()));
+        let got = run(&plan.bytes(scratch + n.next_multiple_of(8) * k, (0, out), (out, m * n)), &x);
+        for i in 0..m {
+            for j in 0..n {
+                let want = (0..k).fold(0.0, |acc, kk| product_sum(x[i * k + kk], x[b + kk * n + j], acc));
+                assert_eq!(got[i * n + j].to_bits(), want.to_bits());
+            }
+        }
+    }
+}
+
+#[test]
 fn conv_as_plain_sums() {
     let mut seed = 11;
     // channels in, out, width in, kernel, stride, dilation, padding, groups, transposed
