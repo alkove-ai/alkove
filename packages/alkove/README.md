@@ -77,7 +77,7 @@ r.raw // the same audio, raw
 r.speech // [{ start, end }]
 ```
 
-The same output as in real time for the same 16 kHz audio. In Node, the same WebAssembly engine as the browser.
+The same output as in real time for the same 16 kHz audio. In Node, alkove runs natively on Linux, macOS and Windows, where npm installs the platform's package (`@alkove/node-<os>-<arch>`) with it, and on the browser's WebAssembly engine otherwise, with the same output to the bit.
 
 ## Primitives
 

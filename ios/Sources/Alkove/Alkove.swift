@@ -44,7 +44,7 @@ public enum Alkove {
     static let info: Value = (try? Native.info()) ?? .null
 
     /// This library's version: the same minor as the web, Python and Android packages means the same core and models.
-    public static let version = "0.6.0"
+    public static let version = "0.6.1"
 
     private static let configLock = Lock()
     nonisolated(unsafe) private static var _config = ModelConfig(models: [:])

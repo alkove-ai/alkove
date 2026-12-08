@@ -17,7 +17,7 @@ dependencyResolutionManagement {
 
 // build.gradle.kts
 dependencies {
-    implementation("ai.alkove:alkove:0.6.0")
+    implementation("ai.alkove:alkove:0.6.1")
 }
 ```
 
@@ -145,7 +145,7 @@ val s = Processor(models, voiceprint = userAlone)   // or a few seconds of it al
 ## In a LiveKit room
 
 ```kotlin
-implementation("ai.alkove:alkove-livekit:0.6.0")   // from maven.alkove.ai, as above
+implementation("ai.alkove:alkove-livekit:0.6.1")   // from maven.alkove.ai, as above
 ```
 
 ```kotlin

@@ -58,7 +58,7 @@ for await (const part of Alkove.stream(blocks, { rate: 48000, focus: true, cue: 
 
 ## In Node
 
-The same WebAssembly engine runs in Node, in your thread. Copy the models once, then read them from disk:
+The same engine runs in Node, in your thread: natively where npm installed the platform's package with `alkove`, in WebAssembly otherwise. Copy the models once, then read them from disk:
 
 ```sh
 npx alkove models ./models

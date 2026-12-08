@@ -5,7 +5,7 @@ sidebar:
   order: 0
 ---
 
-Alkove turns a microphone into clean voice input, on the device. The `alkove` npm library runs five small models in WebAssembly, in the browser or in Node; the `alkove` Python package runs them natively, with plugins for LiveKit Agents and Pipecat, and so does the Android library, in Kotlin. No server, no key, no account, no telemetry: audio and voiceprints never leave the device.
+Alkove turns a microphone into clean voice input, on the device. The `alkove` npm library runs five small models in WebAssembly in the browser, and natively in Node; the `alkove` Python package runs them natively, with plugins for LiveKit Agents and Pipecat, and so does the Android library, in Kotlin. No server, no key, no account, no telemetry: audio and voiceprints never leave the device.
 
 ```ts
 import { createCallInput } from 'alkove'

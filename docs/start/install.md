@@ -97,7 +97,7 @@ See [Errors and diagnostics](/docs/guides/errors/) for every code.
 
 ## Node
 
-`Alkove.process`, `Alkove.stream`, `Timbre`, `Lex` and `Spot.compile` also run in Node, with the same WebAssembly engine as the browser, in the caller's thread. The inputs (`createCallInput`, `createAgentInput`, `createWakeListener`) are browser only.
+`Alkove.process`, `Alkove.stream`, `Timbre`, `Lex` and `Spot.compile` also run in Node, in the caller's thread: natively on Linux, macOS and Windows, where npm installs the platform's package (`@alkove/node-<os>-<arch>`) with `alkove`, and on the browser's WebAssembly engine otherwise, with the same output to the bit. The inputs (`createCallInput`, `createAgentInput`, `createWakeListener`) are browser only.
 
 Node has no Cache Storage: without configuration, models are downloaded from Hugging Face on every run. Copy them once and read them from disk:
 

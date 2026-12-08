@@ -2,6 +2,15 @@
 
 The `alkove` npm package. Before 1.0, a minor version (0.2, 0.3) may break; a patch version never does. See [stability and versions](https://alkove.ai/docs/guides/stability/).
 
+## 0.6.1 (2026-12-08)
+
+npm, PyPI, Android and Swift move to 0.6.1. A patch: nothing breaks, the models do not move, and the engine gives the same output to the bit as 0.6.0 on every target. The integrations, on `alkove>=0.6.0,<0.7`, take it without a release of their own; React Native and Flutter stay on the native SDKs 0.6.0 until their next version.
+
+- Node runs natively: npm installs the platform's package with `alkove` (`@alkove/node-linux-x64-gnu`, `-linux-arm64-gnu`, `-linux-x64-musl`, `-linux-arm64-musl`, `-darwin-arm64`, `-darwin-x64`, `-win32-x64`), and `Alkove.process`, `Alkove.stream`, `Timbre`, `Lex` and `Spot.compile` run on it, with the same output as the WebAssembly engine. On another platform, or with optional dependencies left out, they run on the WebAssembly engine as before.
+- A faster engine: on x86-64, matrix products use AVX2 when the processor has it, chosen at run time (natively only: WebAssembly SIMD has 128 bits); on every target, whole rows stored at once, an unrolled 3×3 depthwise convolution and a one-thread GRU step without the thread pool. The kernel changes start from Erkam Kavak's pull request (#7).
+- Focus without Cue, for an app with a speech detector of its own: `cue: false` with a `voiceprint` and without `normalize` on `Alkove.process` and `Alkove.stream`, and on `process` on Android and iOS; `Chain` and `Live` take `cue=False` in Python, `cue = false` in Kotlin, `cue: false` in Swift. Cue is then neither loaded nor run: no speech events, so no gate, `near`, turns or leveling, and no print learned from the stream.
+- Linux and Android on ARM: under a host that flushes subnormal floats, the compiler could move some of the engine's float operations out of its IEEE mode; they now stay in it, as on the other platforms.
+
 ## 0.6.0 (2026-11-30)
 
 Cue, Spot and Lex leave the preview, Spot and Lex in 11 languages. A minor version before 1.0, so it breaks: words compiled for the previous Spot must be compiled again, and a wake word now loads Cue; voiceprints stay. The [migration guide](https://alkove.ai/docs/guides/migration/) lists what to change.
