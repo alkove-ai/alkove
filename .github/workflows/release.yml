@@ -140,11 +140,13 @@ jobs:
           key: models-${{ hashFiles('crates/core/models.json') }}
       - run: python3 scripts/fetch-models.py
       - run: docker run --rm -v "$PWD:/w" -w /w rust:1-alpine sh -c 'apk add --no-cache musl-dev nodejs && node node/build.mjs'
+      # node:22-alpine has no cargo: the addon test runs without vitest.config's global setup, which builds a test wasm it does not read
       - run: >-
           docker run --rm -v "$PWD:/w" -w /w -e ALKOVE_ADDON_REQUIRED=1 node:22-alpine sh -c
           'corepack enable && pnpm install --frozen-lockfile --filter alkove
           && mkdir -p packages/alkove/node_modules/@alkove && cp -r node/build/node-* packages/alkove/node_modules/@alkove/
-          && pnpm --filter alkove exec vitest run test/addon.test.ts'
+          && printf "export default { test: { testTimeout: 60000 } }\n" > packages/alkove/vitest.musl.mjs
+          && pnpm --filter alkove exec vitest run -c vitest.musl.mjs test/addon.test.ts'
       - uses: actions/upload-artifact@v4
         with:
           name: addon-musl-${{ matrix.os }}
