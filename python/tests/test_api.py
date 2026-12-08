@@ -289,6 +289,24 @@ def test_live_at_48_khz_gives_out_what_comes_in(models):
     assert len(pcm) - 1600 < sum(map(len, out)) <= len(pcm)
 
 
+def test_cue_false_runs_focus_alone(models):
+    # a print given: none is learned without Cue
+    pcm = mix().astype(np.float32) / 32768
+    alone, vp = load(["focus"]), user_print(models)
+    a, b = alkove.Live(models, 16000, voiceprint=vp), alkove.Live(alone, 16000, cue=False, voiceprint=vp)
+    pushed = [(a.push(pcm[i : i + 1600]), b.push(pcm[i : i + 1600])) for i in range(0, len(pcm), 1600)]
+    assert np.array_equal(np.concatenate([x[0] for x, _ in pushed]), np.concatenate([y[0] for _, y in pushed]))
+    assert any(e["type"] == "speechstart" for x, _ in pushed for e in x[1])
+    assert not any(e["type"].startswith("speech") for _, y in pushed for e in y[1])
+    r = alkove.process(alone, pcm, voiceprint=vp, cue=False)
+    assert r.speech == [] and np.array_equal(r.audio, alkove.process(models, pcm, voiceprint=vp).audio)
+    for kw in ({"gate": True}, {"near": True}, {"turn": True}):
+        with pytest.raises(Exception, match="cue"):
+            alkove.Chain(alone, cue=False, **kw)
+    with pytest.raises(Exception, match="cue"):
+        alkove.Live(alone, 16000)
+
+
 def test_live_learns_the_users_print_from_the_stream(models):
     with wave.open(str(FIXTURES / "enroll.wav")) as w:
         voice = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2").astype(np.float32) / 32768

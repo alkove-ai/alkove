@@ -29,7 +29,7 @@ The input can be a `Blob` or `File`, an `ArrayBuffer`, a `Uint8Array`, an `Audio
 The options ([`ProcessOptions`](/docs/reference/interfaces/processoptions/)):
 
 - `focus`: `true`, or `{ voiceprint, strength }`.
-- `cue`: `true`, or speech parameters (see below).
+- `cue`: `true`, or speech parameters (see below). `false`: no speech; with a `voiceprint` and without `normalize`, Cue is neither downloaded nor run.
 - `spot`: `{ words, context }`.
 - `normalize`: level the output on speech (`false` by default here; the inputs always do).
 - `trace`: per-step rows, see the end of this page.

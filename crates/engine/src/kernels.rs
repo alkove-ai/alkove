@@ -135,7 +135,7 @@ unsafe fn finish4(a: *const f32, v: F32x4, i: usize, j: usize, e: &Epilogue, w: 
 #[allow(clippy::too_many_arguments)]
 unsafe fn linear(a: *mut f32, x: Mat, out: Mat, m: usize, k: usize, n: usize, wi: usize, e: &Epilogue, w: &[Vec<f32>]) {
     let src = gemm::Rows { rows: |i: usize| Row { p: a.add(x.off + i * x.rs), s: 1 }, k };
-    gemm::run(&src, m, &w[wi], k, n, |i, j, v| *a.add(out.off + i * out.rs + j) = v);
+    gemm::run(&src, m, &w[wi], k, n, gemm::Contig(|i| a.add(out.off + i * out.rs)));
     for i in 0..m {
         let o = a.add(out.off + i * out.rs);
         let mut j = 0;
@@ -366,10 +366,20 @@ unsafe fn depthwise(a: *mut f32, c: &Conv, [hi, wi, ho, wo]: [usize; 4], w: &[Ve
 
 // four output positions of one channel at a time, every row read in tiles through copies padded with zeros on both sides
 unsafe fn depthwise_rows(a: *mut f32, c: &Conv, [hi, wi, ho, wo]: [usize; 4], w: &[Vec<f32>]) {
+    // constant 3x3 bounds let the compiler unroll the taps
+    if c.k == [3, 3] && c.dil[1] == 1 {
+        depthwise_tile(a, c, [hi, wi, ho, wo], w, [3, 3], 1);
+    } else {
+        depthwise_tile(a, c, [hi, wi, ho, wo], w, c.k, c.dil[1]);
+    }
+}
+
+#[inline(always)]
+unsafe fn depthwise_tile(a: *mut f32, c: &Conv, [hi, wi, ho, wo]: [usize; 4], w: &[Vec<f32>], [kh, kw]: [usize; 2], dw: usize) {
     const ROWS: usize = 8;
     const WIDTH: usize = 96;
     let (wt, n) = (w[c.w].as_ptr(), c.c_out);
-    let (dw, pw, kh, kw) = (c.dil[1], c.pad[1], c.k[0], c.k[1]);
+    let pw = c.pad[1];
     let halo = (kw - 1) * dw;
     if kh > ROWS || halo + 4 > WIDTH {
         return depthwise_slow(a, c, [hi, wi, ho, wo], w);
@@ -456,7 +466,7 @@ unsafe fn gru(a: *mut f32, g: &Gru, w: &[Vec<f32>]) {
     let gx = a.add(g.scratch);
     let gh = gx.add(g.t * nb * 3 * h);
     let xs = gemm::Rows { rows: |i: usize| Row { p: a.add(g.x.off + (i / nb) * g.x.s0 + (i % nb) * g.x.s1), s: 1 }, k: g.i };
-    gemm::run(&xs, g.t * nb, &w[g.packed[0]], g.i, 3 * h, |i, j, v| *gx.add(i * 3 * h + j) = v);
+    gemm::run(&xs, g.t * nb, &w[g.packed[0]], g.i, 3 * h, gemm::Contig(|i| gx.add(i * 3 * h)));
     for step in 0..g.t {
         let t = if g.reverse { g.t - 1 - step } else { step };
         let prev = |b: usize| -> Row {
@@ -470,7 +480,7 @@ unsafe fn gru(a: *mut f32, g: &Gru, w: &[Vec<f32>]) {
             }
         };
         let hs = gemm::Rows { rows: prev, k: h };
-        gemm::run(&hs, nb, &w[g.packed[1]], h, 3 * h, |i, j, v| *gh.add(i * 3 * h + j) = v);
+        gemm::run(&hs, nb, &w[g.packed[1]], h, 3 * h, gemm::Contig(|i| gh.add(i * 3 * h)));
         // each band reads its own rows of gx and gh and writes its own row of y
         let band = gemm::Apart(|b: usize| {
             let (x, r) = (gx.add((t * nb + b) * 3 * h), gh.add(b * 3 * h));
@@ -495,7 +505,11 @@ unsafe fn gru(a: *mut f32, g: &Gru, w: &[Vec<f32>]) {
                 *y.add(u) = (1.0 - z) * n + z * *p.p.offset(u as isize * p.s);
             }
         });
-        let parts = crate::pool::threads().min(nb * h / 512).max(1);
+        let parts = crate::pool::threads().min(nb * h / 512);
+        if parts <= 1 {
+            (0..nb).for_each(band.get());
+            continue;
+        }
         let size = nb.div_ceil(parts);
         crate::pool::run(parts, nb.div_ceil(size), &|q| (q * size..((q + 1) * size).min(nb)).for_each(|b| (band.get())(b)));
     }
@@ -743,7 +757,7 @@ unsafe fn matmul(a: *mut f32, mm: &Matmul, t: usize) {
                 }
             }
             let rows = gemm::Rows { rows: |i: usize| Row { p: a.add(xa + i * x[3]), s: x[4] as isize }, k };
-            gemm::run(&rows, m, packed, k, n, |i, j, v| *a.add(ob + i * o[3] + j) = v);
+            gemm::run8(&rows, m, packed, k, n, gemm::Contig(|i| a.add(ob + i * o[3])));
         }
     }
 }

@@ -31,6 +31,13 @@ pub fn needed(m: Option<Arc<Model>>, name: &'static str) -> Result<Arc<Model>, E
     m.ok_or(Error::Missing(name))
 }
 
+fn with_cue(cue: Option<Arc<Model>>, options: &Value) -> Result<Option<Arc<Model>>, Error> {
+    if options.get("cue").and_then(Value::bool) == Some(false) {
+        return Ok(None);
+    }
+    needed(cue, "cue").map(Some)
+}
+
 // Cue's file and Spot's bottom, the tops added one by one with `spot_add`
 pub fn spot(cue: Option<Arc<Model>>, bottom: Option<Arc<Model>>) -> Result<SpotModels, Error> {
     Ok(SpotModels::new(&needed(cue, "cue")?, &needed(bottom, "spot")?))
@@ -112,7 +119,7 @@ pub struct ChainState {
 
 impl ChainState {
     pub fn new(focus: Option<Arc<Model>>, cue: Option<Arc<Model>>, timbre: Option<Arc<Model>>, options: &Value) -> Result<ChainState, Error> {
-        let mut chain = Chain::new(&needed(focus, "focus")?, &needed(cue, "cue")?, ChainOptions::from_value(options))?;
+        let mut chain = Chain::new(&needed(focus, "focus")?, with_cue(cue, options)?.as_ref(), ChainOptions::from_value(options))?;
         if let Some(t) = &timbre {
             chain.attach_timbre(t)?;
         }
@@ -137,7 +144,7 @@ pub struct LiveState {
 
 impl LiveState {
     pub fn new(focus: Option<Arc<Model>>, cue: Option<Arc<Model>>, timbre: Option<Arc<Model>>, rate: f64, options: &Value) -> Result<LiveState, Error> {
-        let mut live = Live::new(&needed(focus, "focus")?, &needed(cue, "cue")?, rate, ChainOptions::from_value(options))?;
+        let mut live = Live::new(&needed(focus, "focus")?, with_cue(cue, options)?.as_ref(), rate, ChainOptions::from_value(options))?;
         if let Some(t) = &timbre {
             live.attach_timbre(t)?;
         }

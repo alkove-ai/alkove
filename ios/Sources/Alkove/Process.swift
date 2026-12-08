@@ -97,7 +97,9 @@ func processOptions(focus: Bool, print: Voiceprint?, strength: Double, cue: Bool
 }
 
 private func check(_ models: Models, _ opts: Value) throws {
-    if opts["focus"]?.isNull == false { try models.need("focus", "cue") } else if opts["cue"] == .bool(true) { try models.need("cue") }
+    // kept in step with the core's `alone` (process.rs)
+    let alone = opts["cue"] == .bool(false) && opts["normalize"] != .bool(true) && (opts["focus"]?["print"]?.isNull == false || opts["focus"]?["sample"] != nil)
+    if opts["focus"]?.isNull == false { try alone ? models.need("focus") : models.need("focus", "cue") } else if opts["cue"] == .bool(true) { try models.need("cue") }
     if opts["spot"]?.isNull == false { try models.need("spot") }
 }
 
@@ -148,10 +150,10 @@ func processWith(_ models: Models, _ pcm: [Float], _ rate: Int, _ opts: Value) t
     }
 }
 
-func chainOptions(gate: Bool, normalize: Bool, strength: Double, print: Voiceprint?, sample: [Float]?, speech: SpeechParams?, sleep: Bool, near: Bool, lowPower: Bool? = nil) -> Value {
+func chainOptions(gate: Bool, normalize: Bool, strength: Double, print: Voiceprint?, sample: [Float]?, speech: SpeechParams?, sleep: Bool, near: Bool, lowPower: Bool? = nil, cue: Bool = true) -> Value {
     var f: [(String, Value)] = [("gate", .bool(gate)), ("normalize", .bool(normalize)), ("strength", .num(strength)), ("print", print.map { .floats($0.embedding) } ?? .null)]
     if let sample { f.append(("sample", .floats(sample))) }
-    return .obj(f + [("speech", (speech ?? SpeechParams()).value), ("sleep", .bool(sleep)), ("levels", true), ("near", .bool(near)), ("lowPower", .of(lowPower))])
+    return .obj(f + [("speech", (speech ?? SpeechParams()).value), ("sleep", .bool(sleep)), ("levels", true), ("near", .bool(near)), ("lowPower", .of(lowPower)), ("cue", .bool(cue))])
 }
 
 /// The real-time chain, one hop of 256 samples at 16 kHz at a time: Focus, Cue, the mix with the raw mic, the level, the gate; its output is `delay` samples late, each speech end carries its `PhraseLevel`. `voiceprint` as for `Processor`; `near`: a voice 10 dB under the session's main one is no speech, but a diag `speech.far`.
@@ -164,12 +166,12 @@ public final class Chain: @unchecked Sendable {
     private let lock = Lock()
     private var records = [Double](repeating: 0, count: 4 * 16)
 
-    /// `lowPower`: true, Focus without its separator (a step-by-step chain never adapts to the device by itself; `Live` does).
-    public init(models: Models, gate: Bool = false, normalize: Bool = true, strength: Double = 1, voiceprint: VoiceprintSource? = nil, speech: SpeechParams? = nil, sleep: Bool = true, near: Bool = false, lowPower: Bool? = nil) throws {
-        try models.need("focus", "cue")
+    /// `lowPower`: true, Focus without its separator (a step-by-step chain never adapts to the device by itself; `Live` does). `cue`: false, Focus alone, Cue neither needed nor run: no speech events, so no `gate` or `near`, no leveling with `normalize`, and no print learned from the stream (give a `voiceprint`).
+    public init(models: Models, gate: Bool = false, normalize: Bool = true, strength: Double = 1, voiceprint: VoiceprintSource? = nil, speech: SpeechParams? = nil, sleep: Bool = true, near: Bool = false, lowPower: Bool? = nil, cue: Bool = true) throws {
+        try cue ? models.need("focus", "cue") : models.need("focus")
         self.models = models
         let (print, sample) = try voiceOf(models, voiceprint)
-        let o = chainOptions(gate: gate, normalize: normalize, strength: strength, print: print, sample: sample, speech: speech, sleep: sleep, near: near, lowPower: lowPower)
+        let o = chainOptions(gate: gate, normalize: normalize, strength: strength, print: print, sample: sample, speech: speech, sleep: sleep, near: near, lowPower: lowPower, cue: cue)
         handle = try models.pinned {
             try Handle(Native.bytes(o.encoded()) { p, n in try Native.call { alk_chain_new(models.ptr("focus"), models.ptr("cue"), models.ptr("timbre"), p, n, $0) } }) { alk_chain_free($0) }
         }
@@ -248,13 +250,13 @@ public final class Live: @unchecked Sendable {
     private let lock = Lock()
     private var out = [Float]()
 
-    /// `lowPower`: true, Focus without its separator; false, never cut; nil, adapts to the device: more threads, then without the separator, then the raw mic (diag `focus.mode`).
-    public init(models: Models, rate: Int, gate: Bool = false, normalize: Bool = false, strength: Double = 1, voiceprint: VoiceprintSource? = nil, speech: SpeechParams? = nil, sleep: Bool = true, near: Bool = false, lowPower: Bool? = nil) throws {
-        try models.need("focus", "cue")
+    /// `lowPower`: true, Focus without its separator; false, never cut; nil, adapts to the device: more threads, then without the separator, then the raw mic (diag `focus.mode`). `cue` as for `Chain`.
+    public init(models: Models, rate: Int, gate: Bool = false, normalize: Bool = false, strength: Double = 1, voiceprint: VoiceprintSource? = nil, speech: SpeechParams? = nil, sleep: Bool = true, near: Bool = false, lowPower: Bool? = nil, cue: Bool = true) throws {
+        try cue ? models.need("focus", "cue") : models.need("focus")
         self.rate = rate
         self.models = models
         let (print, sample) = try voiceOf(models, voiceprint)
-        let o = chainOptions(gate: gate, normalize: normalize, strength: strength, print: print, sample: sample, speech: speech, sleep: sleep, near: near, lowPower: lowPower)
+        let o = chainOptions(gate: gate, normalize: normalize, strength: strength, print: print, sample: sample, speech: speech, sleep: sleep, near: near, lowPower: lowPower, cue: cue)
         handle = try models.pinned {
             try Handle(Native.bytes(o.encoded()) { p, n in try Native.call { alk_live_new(models.ptr("focus"), models.ptr("cue"), models.ptr("timbre"), Double(rate), p, n, $0) } }) { alk_live_free($0) }
         }

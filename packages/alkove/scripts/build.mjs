@@ -18,13 +18,15 @@ execFileSync('cargo', ['build', '--release', '-p', 'alkove-wasm', '--target', 'w
 const wasm = join(workspace, 'target/wasm32-unknown-unknown/release/alkove_wasm.wasm')
 
 const bytes = readFileSync(wasm)
-const generated = `// written by scripts/build.mjs from the engine's wasm it packs
+const generated = `// written by scripts/build.mjs from the engine's wasm it packs, and package.json
 export const ENGINE_WASM = {
   name: 'alkove-engine',
   file: 'alkove-engine.wasm',
   bytes: ${bytes.length},
   sha256: '${createHash('sha256').update(bytes).digest('hex')}',
 }
+
+export const VERSION = '${JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version}'
 `
 const genPath = join(root, 'src/engine.generated.ts')
 if (readFileSync(genPath, 'utf8') !== generated) writeFileSync(genPath, generated)

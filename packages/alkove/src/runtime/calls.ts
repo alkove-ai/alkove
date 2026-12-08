@@ -1,13 +1,13 @@
-import type { Engine } from '../core/engine'
-import type { NativeLearner, Value } from '../core/native'
+import type { CallEngine, LearnerCore } from '../core/engine'
+import type { Value } from '../core/native'
 import type { VoiceprintJSON } from '../core/timbre'
 import type { Lang } from '../manifest'
 import { type ProcessOptions, processPcm, Processor } from '../process'
 
 // what the background worker (or Node, in its own thread) answers, without state of its own beyond the loaded models
-export function makeCalls(engine: () => Engine) {
+export function makeCalls(engine: () => CallEngine) {
   // ids come from the page: a worker started again never hands out one still held by an older object
-  const learners = new Map<number, NativeLearner>()
+  const learners = new Map<number, LearnerCore>()
   const streams = new Map<number, Processor>()
   const held = <T>(map: Map<number, T>, id: number, what: string): T => {
     const x = map.get(id)

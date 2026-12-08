@@ -58,6 +58,13 @@ audio, events = live.push(frame)
 # {'type': 'interruptstart', 'start': …}, then {'type': 'interrupt', 'start': …, 'at': …} or {'type': 'interruptcancel', 'start': …, 'end': …}
 ```
 
+With a speech detector of your own, `cue=False` runs Focus alone: Cue is neither needed nor run on any stream. No speech events come then, so neither `gate`, `near`, `turn` nor `interrupt`; `normalize` levels nothing, and no print is learned from the stream, so give a `voiceprint`:
+
+```python
+models = alkove.Models.load(["focus"])
+live = alkove.Live(models, 16000, cue=False, voiceprint=me)
+```
+
 `alkove.Turns(models, rate)` runs Cue alone on the raw audio, without Focus, and gives the same events, from `push(frame)`: `turn=True` by default, `interrupt` and `far_end_active()` as above.
 
 ## A file

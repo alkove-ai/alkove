@@ -129,11 +129,20 @@ export function send(alk: Alk, v: unknown): void {
 export function receive<T = Value>(alk: Alk, n: number): T {
   const out = decode(new Uint8Array(alk.heap, alk.x.alk_value_out(), alk.x.alk_value_len()).slice()) as T
   if (n >= 0) return out
-  const e = out as unknown as { kind: string; code: string | null; message: string }
-  if (e.kind === 'TypeError') throw new TypeError(e.message)
-  if (e.kind === 'RangeError') throw new RangeError(e.message)
-  if (e.kind === 'AlkoveError') throw new AlkoveError(e.code as ErrorCode, e.message)
-  throw new Error(e.message)
+  throw thrown(out as unknown as CoreError)
+}
+
+export interface CoreError {
+  kind: string
+  code: string | null
+  message: string
+}
+
+export function thrown(e: CoreError): Error {
+  if (e.kind === 'TypeError') return new TypeError(e.message)
+  if (e.kind === 'RangeError') return new RangeError(e.message)
+  if (e.kind === 'AlkoveError') return new AlkoveError(e.code as ErrorCode, e.message)
+  return new Error(e.message)
 }
 
 // a released handle is 0: a call with it would reach whatever the core keeps at address 0

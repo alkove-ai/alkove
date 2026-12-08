@@ -120,4 +120,16 @@ describe('what the primitives say', () => {
     expect(maxDiff(r.audio, given.audio)).toBe(0)
     expect(r.speech.length).toBeGreaterThan(0)
   })
+
+  it('process with focus and cue false: Focus alone, Cue neither loaded nor run, the same audio', async () => {
+    const mix = wav('mix.wav')
+    const learned = Float32Array.from(engine.recordingPrint(mix, coreOptions({ focus: true, cue: true }) as unknown as Value)!)
+    const voiceprint = new Voiceprint([{ embedding: learned, id: learned, seconds: 3 }])
+    const asked: string[] = []
+    const alone = new WasmEngine(await loadEngine(), (name) => (asked.push(name), modelBytes(name)))
+    const r = processPcm(alone, mix, { focus: { voiceprint }, cue: false })
+    expect(asked).not.toContain('cue')
+    expect(r.speech).toEqual([])
+    expect(maxDiff(r.audio, processPcm(engine, mix, { focus: { voiceprint } }).audio)).toBe(0)
+  })
 })
