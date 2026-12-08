@@ -1,6 +1,6 @@
 [workspace]
-members = ["crates/engine", "crates/core", "crates/wasm", "crates/spot-mcu", "crates/native", "integrations/esphome/lib", "python", "android/jni", "ios/ffi"]
-# the Python extension builds with maturin, against a Python; the Android library with cargo-ndk; the Swift one with ios/build.sh
+members = ["crates/engine", "crates/core", "crates/wasm", "crates/spot-mcu", "crates/native", "integrations/esphome/lib", "python", "android/jni", "ios/ffi", "node"]
+# the Python extension builds with maturin, against a Python; the Android library with cargo-ndk; the Swift one with ios/build.sh; the Node addon with node/build.mjs
 default-members = ["crates/engine", "crates/core", "crates/wasm"]
 resolver = "2"
 
@@ -33,5 +33,10 @@ inherits = "release"
 panic = "unwind"
 
 [profile.ios]
+inherits = "release"
+panic = "unwind"
+
+# the Node addon: a panic throws in JavaScript instead of ending the process
+[profile.node]
 inherits = "release"
 panic = "unwind"

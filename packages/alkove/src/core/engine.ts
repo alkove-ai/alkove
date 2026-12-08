@@ -3,7 +3,7 @@ import { AlkoveError } from '../errors'
 import type { Lang, ModelName } from '../manifest'
 import { searchLangs } from './spot/spot'
 import { Chain, type ChainOptions } from './chain'
-import { compileCommandsNative, compileNative, NativeCoach, NativeEnroller, NativeLearner, NativeLex, NativeListener, NativePipeline, NativeProcessor, NativeSpot, NativeTimbre, recordingPrint, type Value, voiceprintOp } from './native'
+import { compileCommandsNative, compileNative, type LearnerState, NativeCoach, NativeEnroller, NativeLearner, NativeLex, NativeListener, NativePipeline, type NativePronunciation, NativeProcessor, NativeSpot, NativeTimbre, recordingPrint, type Value, voiceprintOp } from './native'
 
 export type StreamModel = 'focus' | 'cue'
 
@@ -19,13 +19,52 @@ export interface Net {
   reset(): void
 }
 
-// what the primitives run on: the wasm engine by default, a native bridge later
+export type ProcessorOptions = { focus: { print?: unknown; sample?: unknown } | null; cue: boolean | null; normalize?: boolean; spot: unknown }
+
+// the models a processor runs on: Cue's unless Focus runs alone (the core's `alone`), Timbre's with Focus
+export function processorModels(options: ProcessorOptions): { focus: boolean; cue: boolean } {
+  const focus = !!options.focus
+  const alone = options.cue === false && !options.normalize && !!(options.focus?.print || options.focus?.sample)
+  return { focus, cue: !alone && (focus || !!options.cue) }
+}
+
+export interface ProcessorCore {
+  push(pcm: Float32Array): Record<string, unknown>
+  end(): Record<string, unknown>
+  release(): void
+}
+
+export interface TimbreCore {
+  embed(pcm: Float32Array, source: string): Value
+}
+
+export interface LearnerCore {
+  offer(timbre: TimbreCore, pcm: Float32Array): LearnerState & { accepted: number; rejected: number; restarted: boolean }
+  progress(): number
+  ready(): boolean
+  voiceprint(raw?: boolean): Value
+  forget(): void
+  release(): void
+}
+
+// what process(), stream() and the worker's or Node's calls run on: the wasm engine, or Node's addon
+export interface CallEngine {
+  processor(options: ProcessorOptions): ProcessorCore
+  recordingPrint(pcm: Float32Array, options: Value): number[] | null
+  lex(langs: readonly Lang[]): { phonemize(texts: string[], lang: string): NativePronunciation[][] }
+  compile(text: string, lang: string[], chain?: string): { word: Value; warnings: Value[] }
+  commands(spec: unknown, langs: readonly Lang[]): Value[]
+  timbre(): TimbreCore
+  learner(source: string, start: Value): LearnerCore
+}
+
+// what the primitives run on: the wasm engine
 export interface Engine {
   stream(model: StreamModel): StreamNet
   net(model: 'timbre', plan?: string): Net
   chain(opts?: ChainOptions): Chain
   // the core's processor, on the models its options need
-  processor(options: { focus: { print?: unknown; sample?: unknown } | null; cue: boolean | null; normalize?: boolean; spot: unknown }): NativeProcessor
+  processor(options: ProcessorOptions): NativeProcessor
   recordingPrint(pcm: Float32Array, options: Value): number[] | null
   listener(words: Value[], context: string): NativeListener
   enroller(word: Value, takes: number, chain: string): NativeEnroller
@@ -44,7 +83,7 @@ export interface Engine {
 }
 
 // one model per name (weights unpacked once), one session per stream: each keeps its own state
-export class WasmEngine implements Engine {
+export class WasmEngine implements Engine, CallEngine {
   private models = new Map<ModelName, Model>()
   private calls = new Map<string, Session>()
   private lexer: NativeLex | null = null
@@ -84,12 +123,10 @@ export class WasmEngine implements Engine {
     return new Chain(this.alk, this.model('focus'), this.model('cue'), opts)
   }
 
-  processor(options: { focus: { print?: unknown; sample?: unknown } | null; cue: boolean | null; normalize?: boolean; spot: unknown }): NativeProcessor {
-    const focus = !!options.focus
+  processor(options: ProcessorOptions): NativeProcessor {
+    const { focus, cue } = processorModels(options)
     const spot = options.spot ? this.bareSpot(searchLangs((options.spot as { words: unknown[] }).words ?? [])) : undefined
-    // Focus alone: the core's `alone`
-    const alone = options.cue === false && !options.normalize && !!(options.focus?.print || options.focus?.sample)
-    const models = { focus: focus ? this.model('focus') : undefined, cue: !alone && (focus || options.cue) ? this.model('cue') : undefined, spot, timbre: focus ? this.model('timbre') : undefined }
+    const models = { focus: focus ? this.model('focus') : undefined, cue: cue ? this.model('cue') : undefined, spot, timbre: focus ? this.model('timbre') : undefined }
     return new NativeProcessor(this.alk, models, options as Value)
   }
 

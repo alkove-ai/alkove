@@ -1,0 +1,25 @@
+[package]
+name = "alkove-node"
+description = "The Node addon of Alkove: the core and the engine natively, under the npm package's wasm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+name = "alkove_node"
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[dependencies]
+alkove-core = { path = "../crates/core" }
+alkove-engine = { path = "../crates/engine" }
+alkove-native = { path = "../crates/native" }
+napi = "3.17"
+napi-derive = "3.8"
+
+[build-dependencies]
+napi-build = "2.7"

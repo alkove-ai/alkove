@@ -1,7 +1,7 @@
 import type { ChainEvent } from './core/chain'
 import { type SpeechParams, SPEECH_DEFAULTS } from './core/cue'
-import type { Engine } from './core/engine'
-import type { NativeProcessor, Value } from './core/native'
+import type { CallEngine, ProcessorCore } from './core/engine'
+import type { Value } from './core/native'
 import { type Context, type WakeEvent, type Word, type WordJSON, wordOf } from './core/spot/spot'
 import { Voiceprint, type VoiceprintJSON } from './core/timbre'
 import { encodeWav } from './dsp/wav'
@@ -95,11 +95,11 @@ export async function withVoice<T extends ProcessOptions>(opts: T): Promise<T> {
 
 // every chosen primitive over 16 kHz audio pushed in blocks, as real time feeds them, in the core; the output comes back aligned with the input
 export class Processor {
-  private core: NativeProcessor
+  private core: ProcessorCore
   private closed = false
 
   constructor(
-    engine: Engine,
+    engine: CallEngine,
     readonly opts: Omit<ProcessOptions, 'onProgress' | 'signal'> = {},
     wire = coreOptions(opts),
   ) {
@@ -130,7 +130,7 @@ export class Processor {
 
 const BLOCK = 16000
 
-export function processPcm(engine: Engine, pcm: Float32Array, opts: ProcessOptions = {}): ProcessResult {
+export function processPcm(engine: CallEngine, pcm: Float32Array, opts: ProcessOptions = {}): ProcessResult {
   const { onProgress, signal, ...rest } = opts
   const wire = coreOptions(rest)
   // without a print, Focus runs the whole recording with the one it learns from it first
