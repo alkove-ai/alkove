@@ -25,7 +25,7 @@ export interface Engine {
   net(model: 'timbre', plan?: string): Net
   chain(opts?: ChainOptions): Chain
   // the core's processor, on the models its options need
-  processor(options: { focus: unknown; cue: boolean | null; spot: unknown }): NativeProcessor
+  processor(options: { focus: { print?: unknown; sample?: unknown } | null; cue: boolean | null; normalize?: boolean; spot: unknown }): NativeProcessor
   recordingPrint(pcm: Float32Array, options: Value): number[] | null
   listener(words: Value[], context: string): NativeListener
   enroller(word: Value, takes: number, chain: string): NativeEnroller
@@ -84,10 +84,12 @@ export class WasmEngine implements Engine {
     return new Chain(this.alk, this.model('focus'), this.model('cue'), opts)
   }
 
-  processor(options: { focus: unknown; cue: boolean | null; spot: unknown }): NativeProcessor {
+  processor(options: { focus: { print?: unknown; sample?: unknown } | null; cue: boolean | null; normalize?: boolean; spot: unknown }): NativeProcessor {
     const focus = !!options.focus
     const spot = options.spot ? this.bareSpot(searchLangs((options.spot as { words: unknown[] }).words ?? [])) : undefined
-    const models = { focus: focus ? this.model('focus') : undefined, cue: focus || options.cue ? this.model('cue') : undefined, spot, timbre: focus ? this.model('timbre') : undefined }
+    // Focus alone: the core's `alone`
+    const alone = options.cue === false && !options.normalize && !!(options.focus?.print || options.focus?.sample)
+    const models = { focus: focus ? this.model('focus') : undefined, cue: !alone && (focus || options.cue) ? this.model('cue') : undefined, spot, timbre: focus ? this.model('timbre') : undefined }
     return new NativeProcessor(this.alk, models, options as Value)
   }
 

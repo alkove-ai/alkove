@@ -36,7 +36,7 @@ use alkove_engine::Model;
 
 let focus = Arc::new(Model::load(&std::fs::read("alkove-focus-1.alk")?)?);
 let cue = Arc::new(Model::load(&std::fs::read("alkove-cue-1-preview.alk")?)?);
-let mut chain = Chain::new(&focus, &cue, ChainOptions::default())?;
+let mut chain = Chain::new(&focus, Some(&cue), ChainOptions::default())?;
 let mut events = Vec::new();
 for hop in mic.chunks_exact(256) {
     events.clear();
@@ -44,13 +44,15 @@ for hop in mic.chunks_exact(256) {
 }
 ```
 
+Without Cue (`None`), Focus runs alone: no speech events, so no gate, no `near`, no leveling, and no print learned from the stream. An app with its own speech detector saves Cue's share of the work.
+
 ## C ABI
 
 `crates/wasm` exports the chain next to the engine:
 
 | Function | |
 |---|---|
-| `alk_chain(focus, cue, gate, normalize, sleep, strength, confidence, exitConfidence, startSecs, stopSecs, print, printLen)` | a chain on two models, or null (`alk_error` says why); `print` may be null |
+| `alk_chain(focus, cue, gate, normalize, sleep, strength, confidence, exitConfidence, startSecs, stopSecs, print, printLen)` | a chain on Focus and Cue, or null (`alk_error` says why); `cue` null for Focus alone, `print` may be null |
 | `alk_chain_free(c)` | |
 | `alk_chain_hop(c)` | where the next 256 samples go |
 | `alk_chain_step(c)` | runs them; returns the 256 output samples |

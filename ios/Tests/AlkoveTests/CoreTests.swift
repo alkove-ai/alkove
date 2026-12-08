@@ -170,6 +170,21 @@ final class SampleTests: XCTestCase {
         XCTAssertNotEqual(told.audio, try process(models: models, pcm: pcm, voiceprint: print).audio, "Focus reads the sample")
     }
 
+    // a print given (none is learned without Cue's phrases) and nothing that follows the phrases: the same audio as with Cue, and no speech
+    func testCueFalseRunsFocusAlone() throws {
+        let pcm = Fixtures.stream(21, 8)
+        let models = try Fixtures.load("focus", "cue"), alone = try Fixtures.load("focus")
+        let speech = { (events: [Event]) in events.contains { switch $0 { case .speechStart, .speechEnd: return true; default: return false } } }
+        let (a, heard) = try Live(models: models, rate: 16000, voiceprint: fixturePrint()).push(pcm)
+        let (b, none) = try Live(models: alone, rate: 16000, voiceprint: fixturePrint(), cue: false).push(pcm)
+        XCTAssertEqual(a, b, "to the bit")
+        XCTAssertTrue(speech(heard))
+        XCTAssertFalse(speech(none))
+        XCTAssertTrue(try process(models: alone, pcm: pcm, voiceprint: fixturePrint(), cue: false).speech.isEmpty)
+        XCTAssertThrowsError(try Chain(models: alone, gate: true, cue: false))
+        XCTAssertThrowsError(try Live(models: alone, rate: 16000)) { XCTAssertEqual(($0 as? AlkoveError)?.kind, .argument) }
+    }
+
     func testAVoiceprintRunsFocus() throws {
         let models = try Fixtures.load("focus", "cue")
         let pcm = Fixtures.stream(21, 6)

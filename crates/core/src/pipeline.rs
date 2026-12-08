@@ -500,7 +500,7 @@ impl Pipeline {
     pub fn new(focus: Option<&Arc<Model>>, cue: Option<&Arc<Model>>, spot: Option<&SpotModels>, opts: PipelineOptions) -> Result<Pipeline, Error> {
         let turns = opts.chain.as_ref().filter(|_| opts.turn.is_some() || opts.interrupt.is_some()).map(|c| Turns::new(opts.turn, opts.interrupt, &c.speech));
         let chain = match (opts.chain, focus, cue) {
-            (Some(o), Some(f), Some(c)) => Some(Chain::new(f, c, o)?),
+            (Some(o), Some(f), Some(c)) => Some(Chain::new(f, Some(c), o)?),
             (Some(_), _, _) => return Err(Error::Missing("focus and cue")),
             _ => None,
         };

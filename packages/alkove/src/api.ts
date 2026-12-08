@@ -156,7 +156,9 @@ export const Alkove = {
 
 function modelsOf(opts: ProcessOptions): ModelName[] {
   const names: ModelName[] = []
-  if (opts.focus) names.push('focus', 'cue', 'timbre')
+  // Focus alone: the core's `alone`
+  const alone = opts.cue === false && !opts.normalize && typeof opts.focus === 'object' && !!opts.focus.voiceprint
+  if (opts.focus) names.push('focus', ...(alone ? [] : (['cue'] as const)), 'timbre')
   else if (opts.cue) names.push('cue')
   // a processor runs no language head
   if (opts.spot?.words.length) names.push(...spotModels(searchLangs(opts.spot.words)).filter((n) => n !== 'spot-lang'))

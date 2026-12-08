@@ -102,7 +102,8 @@ pub struct Chain {
     ran: (bool, bool),
     focus_ms: Option<f64>,
     told_mode: Option<Mode>,
-    cue: Cue,
+    // None: Focus alone, no phrase, so nothing that follows them (gate, near, level, the print learned from the stream)
+    cue: Option<Cue>,
     opts: ChainOptions,
     cue_in: Chunker,
     tracker: SpeechTracker,
@@ -164,7 +165,10 @@ pub struct Chain {
 }
 
 impl Chain {
-    pub fn new(focus: &Arc<Model>, cue: &Arc<Model>, opts: ChainOptions) -> Result<Chain, Error> {
+    pub fn new(focus: &Arc<Model>, cue: Option<&Arc<Model>>, opts: ChainOptions) -> Result<Chain, Error> {
+        if cue.is_none() && (opts.gate || opts.near.is_some()) {
+            return Err(Error::Missing("cue"));
+        }
         let mut focus = Focus::new(focus)?;
         if let Some(p) = &opts.print {
             check_print(p)?;
@@ -182,7 +186,7 @@ impl Chain {
             focus_ms: None,
             told_mode: None,
             focus,
-            cue: Cue::new(cue)?,
+            cue: cue.map(Cue::new).transpose()?,
             cue_in: Chunker::new(CUE.chunk),
             tracker: SpeechTracker::cue(opts.speech),
             raw_delay: Delay::new(lag),
@@ -210,7 +214,7 @@ impl Chain {
             mic_level: 0.0,
             floor: 1.0,
             t: 0,
-            near: (opts.levels || opts.near.is_some()).then(|| Near::new(opts.near, &opts.speech, CUE.chunk as f64 / RATE)),
+            near: (cue.is_some() && (opts.levels || opts.near.is_some())).then(|| Near::new(opts.near, &opts.speech, CUE.chunk as f64 / RATE)),
             powers: [0.0; CUE.lag_steps + 1],
             input: InputGain::default(),
             gained: vec![0.0; HOP],
@@ -280,11 +284,15 @@ impl Chain {
     // the end of turn head from zero, at a turn's end
     // whether the far end speaks, for Cue's end of turn head, before each step
     pub fn far_end(&mut self, on: bool) {
-        self.cue.far_end(on);
+        if let Some(c) = &mut self.cue {
+            c.far_end(on);
+        }
     }
 
     pub fn reset_turn(&mut self) {
-        self.cue.reset_turn();
+        if let Some(c) = &mut self.cue {
+            c.reset_turn();
+        }
     }
 
     // Focus's output of the last hop
@@ -570,7 +578,7 @@ impl Chain {
         self.kept.push(first, &self.raw, if self.asleep { &self.raw } else { &self.focus_out });
         let mut at_cue = 0;
         let far = self.raw_passes();
-        while let Some(c) = self.cue_in.next(if far { &self.raw } else { &self.focus_out }, &mut at_cue) {
+        while let Some(c) = if self.cue.is_some() { self.cue_in.next(if far { &self.raw } else { &self.focus_out }, &mut at_cue) } else { None } {
             self.cue_chunk.copy_from_slice(c);
             self.cue_frame(events);
         }
@@ -661,13 +669,13 @@ impl Chain {
         self.cue_frames += 1;
         let lag = CUE.lag_steps as i64;
         let (mut p, mut turn, mut hesitation) = (0.0, f64::NAN, f64::NAN);
-        if !self.asleep {
-            let v = self.cue.step(&self.cue_chunk);
+        if let (false, Some(cue)) = (self.asleep, &mut self.cue) {
+            let v = cue.step(&self.cue_chunk);
             let s = self.cue_steps;
             self.cue_steps += 1;
             if let (true, Some(v)) = (s >= CUE.lag_steps, v) {
                 p = v as f64;
-                if let Some((a, b)) = self.cue.turn() {
+                if let Some((a, b)) = cue.turn() {
                     (turn, hesitation) = (a as f64, b as f64);
                 }
             }
@@ -790,7 +798,7 @@ mod tests {
         let at = b.windows(4).position(|w| w == b"data").unwrap() + 8;
         let voice: Vec<f32> = b[at..].as_chunks::<2>().0.iter().map(|s| i16::from_le_bytes(*s) as f32 / 32768.0).collect();
         let run = |low_power: Option<bool>, ms: Option<f64>| {
-            let mut ch = Chain::new(&f, &c, ChainOptions { sample: Some(voice.clone()), low_power, sleep: false, ..ChainOptions::default() }).unwrap();
+            let mut ch = Chain::new(&f, Some(&c), ChainOptions { sample: Some(voice.clone()), low_power, sleep: false, ..ChainOptions::default() }).unwrap();
             let (mut events, mut split, mut modes) = (Vec::new(), 0, Vec::new());
             for hop in voice.as_chunks::<HOP>().0.iter().cycle().take(1000) {
                 events.clear();
@@ -812,6 +820,33 @@ mod tests {
         assert_eq!(run(Some(false), Some(12.0)).0, 1000);
     }
 
+    #[test]
+    fn focus_runs_alone_without_cue() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/alkove");
+        let (Ok(f), Ok(c)) = (std::fs::read(root.join(".cache/models/alkove-focus-1.alk")), std::fs::read(root.join(".cache/models/alkove-cue-1.alk"))) else { return };
+        let (f, c) = (Arc::new(Model::load(&f).unwrap()), Arc::new(Model::load(&c).unwrap()));
+        let b = std::fs::read(root.join("test/fixtures/enroll.wav")).unwrap();
+        let at = b.windows(4).position(|w| w == b"data").unwrap() + 8;
+        let voice: Vec<f32> = b[at..].as_chunks::<2>().0.iter().map(|s| i16::from_le_bytes(*s) as f32 / 32768.0).collect();
+        let run = |cue: Option<&Arc<Model>>| {
+            let mut ch = Chain::new(&f, cue, ChainOptions { normalize: false, ..ChainOptions::default() }).unwrap();
+            let (mut events, mut out, mut heard) = (Vec::new(), Vec::new(), 0);
+            for hop in voice.as_chunks::<HOP>().0 {
+                events.clear();
+                out.extend(ch.step(hop, &mut events).iter().map(|x| x.to_bits()));
+                heard += events.iter().filter(|e| matches!(e, ChainEvent::Speech(_) | ChainEvent::Cue { .. })).count();
+            }
+            (out, heard)
+        };
+        let ((with, heard), (alone, none)) = (run(Some(&c)), run(None));
+        assert!(heard > 0 && none == 0, "{heard} {none}");
+        // nothing that follows the phrases is on: the same audio to the bit
+        assert!(with == alone);
+        for o in [ChainOptions { gate: true, ..ChainOptions::default() }, ChainOptions { near: Some(10.0), ..ChainOptions::default() }] {
+            assert!(matches!(Chain::new(&f, None, o), Err(Error::Missing("cue"))));
+        }
+    }
+
     // WAKE_CHECK=<file of scene dirs, one a line> WAKE_MODELS=<dir with focus.alk, cue.alk, timbre.alk>: per scene in.f32, enroll.f32 (the print as the SDK makes it) and wake.txt (a word's start and end in s, one a line); the chain over in.f32, Chain::wake 0.3 s after each word's end; gaps.txt: the gap in dB (or none) and far, one a word
     #[test]
     fn wake_on_files() {
@@ -823,7 +858,7 @@ mod tests {
         for line in std::fs::read_to_string(&list).unwrap().lines().filter(|l| !l.trim().is_empty()) {
             let dir = std::path::Path::new(line.trim());
             let print = crate::timbre::Timbre::new(&tm).unwrap().embed(&floats(&dir.join("enroll.f32")), "check").unwrap().embedding().to_vec();
-            let mut c = Chain::new(&fm, &cm, ChainOptions { print: Some(print), ..ChainOptions::default() }).unwrap();
+            let mut c = Chain::new(&fm, Some(&cm), ChainOptions { print: Some(print), ..ChainOptions::default() }).unwrap();
             c.attach_timbre(&tm).unwrap();
             let wakes: Vec<(f64, f64)> = std::fs::read_to_string(dir.join("wake.txt"))
                 .unwrap()

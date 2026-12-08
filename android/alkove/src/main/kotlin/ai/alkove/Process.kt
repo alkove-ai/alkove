@@ -136,7 +136,10 @@ internal fun processOptions(focus: Boolean, print: Voiceprint?, strength: Double
 }
 
 private fun check(models: Models, opts: Map<String, Any?>) {
-    if (opts["focus"] != null) models.need("focus", "cue") else if (opts["cue"] == true) models.need("cue")
+    // Focus alone: the core's `alone` (process.rs)
+    val focus = opts["focus"] as Map<*, *>?
+    val alone = opts["cue"] == false && opts["normalize"] != true && (focus?.get("print") != null || focus?.get("sample") != null)
+    if (focus != null) { if (alone) models.need("focus") else models.need("focus", "cue") } else if (opts["cue"] == true) models.need("cue")
     if (opts["spot"] != null) models.need("spot")
 }
 
@@ -215,8 +218,8 @@ internal fun processWith(models: Models, pcm: FloatArray, rate: Int, opts: Map<S
     return partOf(models.pinned { Native.process(models.ptr("focus"), models.ptr("cue"), spot, models.ptr("timbre"), x, x.size, o) })
 }
 
-private fun chainOptions(gate: Boolean, normalize: Boolean, strength: Double, print: Voiceprint?, sample: FloatArray?, speech: SpeechParams?, sleep: Boolean, near: Boolean, lowPower: Boolean?) =
-    Values.encode(mapOf("gate" to gate, "normalize" to normalize, "strength" to strength, "print" to print?.embedding, "sample" to sample, "speech" to (speech ?: SpeechParams()).value(), "sleep" to sleep, "levels" to true, "near" to near, "lowPower" to lowPower))
+private fun chainOptions(gate: Boolean, normalize: Boolean, strength: Double, print: Voiceprint?, sample: FloatArray?, speech: SpeechParams?, sleep: Boolean, near: Boolean, lowPower: Boolean?, cue: Boolean) =
+    Values.encode(mapOf("gate" to gate, "normalize" to normalize, "strength" to strength, "print" to print?.embedding, "sample" to sample, "speech" to (speech ?: SpeechParams()).value(), "sleep" to sleep, "levels" to true, "near" to near, "lowPower" to lowPower, "cue" to cue))
 
 /** The real-time chain, one hop of 256 samples at 16 kHz at a time: Focus, Cue, the mix with the raw mic, the level, the gate; its output is [delay] samples late, each speech end carries its [PhraseLevel]. `voiceprint` as for [Processor]; `near`: a voice 10 dB under the session's main one is no speech, but a diag `speech.far`. */
 class Chain @JvmOverloads constructor(
@@ -230,14 +233,16 @@ class Chain @JvmOverloads constructor(
     near: Boolean = false,
     /** True: Focus without its separator (a step-by-step chain never adapts to the device by itself; [Live] does). */
     lowPower: Boolean? = null,
+    /** False: Focus alone, Cue neither needed nor run: no speech events, so no `gate` or `near`, no leveling with `normalize`, and no print learned from the stream (give a `voiceprint`). */
+    cue: Boolean = true,
 ) : AutoCloseable {
     private val handle: Handle
     private val records = DoubleArray(4 * 16)
 
     init {
-        models.need("focus", "cue")
+        if (cue) models.need("focus", "cue") else models.need("focus")
         val (print, sample) = voiceOf(models, voiceprint)
-        val o = chainOptions(gate, normalize, strength, print, sample, speech, sleep, near, lowPower)
+        val o = chainOptions(gate, normalize, strength, print, sample, speech, sleep, near, lowPower, cue)
         handle = models.pinned { Handle(Native.chainNew(models.ptr("focus"), models.ptr("cue"), models.ptr("timbre"), o), Native::chainFree) }
     }
 
@@ -320,14 +325,16 @@ class Live @JvmOverloads constructor(
     near: Boolean = false,
     /** True: Focus without its separator; false: never cut; null: adapts to the device, more threads, then without the separator, then the raw mic (diag `focus.mode`). */
     lowPower: Boolean? = null,
+    /** As for [Chain]. */
+    cue: Boolean = true,
 ) : AutoCloseable {
     private val handle: Handle
     private var out = FloatArray(0)
 
     init {
-        models.need("focus", "cue")
+        if (cue) models.need("focus", "cue") else models.need("focus")
         val (print, sample) = voiceOf(models, voiceprint)
-        val o = chainOptions(gate, normalize, strength, print, sample, speech, sleep, near, lowPower)
+        val o = chainOptions(gate, normalize, strength, print, sample, speech, sleep, near, lowPower, cue)
         handle = models.pinned { Handle(Native.liveNew(models.ptr("focus"), models.ptr("cue"), models.ptr("timbre"), rate.toDouble(), o), Native::liveFree) }
     }
 

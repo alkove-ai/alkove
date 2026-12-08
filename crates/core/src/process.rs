@@ -31,7 +31,7 @@ impl Default for FocusOptions {
 #[derive(Debug, Clone)]
 pub struct ProcessOptions {
     pub focus: Option<FocusOptions>,
-    // None: speech found behind Focus, no Cue without it; Some(false): no speech at all
+    // None: speech found behind Focus, no Cue without it; Some(false): no speech at all (and no Cue, see `alone`)
     pub cue: Option<bool>,
     pub speech: SpeechParams,
     pub normalize: bool,
@@ -121,6 +121,11 @@ pub struct Processor {
     auto: Option<AutoPrint>,
 }
 
+// Focus without Cue: no speech asked, a print or a sample given (none learned from Cue's phrases), no leveling on them
+pub fn alone(opts: &ProcessOptions) -> bool {
+    opts.cue == Some(false) && !opts.normalize && opts.focus.as_ref().is_some_and(|f| f.print.is_some() || f.sample.is_some())
+}
+
 // Spot on what it is given, its wakes and trace rows into `part`
 fn feed_spot(listener: &mut Option<Listener>, part: &mut Part, pcm: &[f32], shift: f64, trace: bool) {
     let Some(l) = listener else { return };
@@ -153,7 +158,8 @@ impl Processor {
                 near: None,
                 low_power: Some(f.low_power),
             };
-            let mut c = Chain::new(&model(&models.focus, "focus")?, &model(&models.cue, "cue")?, o)?;
+            let cue = if alone(&opts) { None } else { Some(model(&models.cue, "cue")?) };
+            let mut c = Chain::new(&model(&models.focus, "focus")?, cue.as_ref(), o)?;
             if let Some(t) = &models.timbre {
                 c.attach_timbre(t)?;
                 if f.print.is_none() && f.sample.is_none() {
@@ -370,7 +376,7 @@ const PRINT_WINDOWS: usize = 40;
 pub fn recording_print(models: &Models, pcm: &[f32], opts: &ProcessOptions) -> Result<Option<Vec<f32>>, Error> {
     let (Some(focus), Some(cue), Some(timbre)) = (&models.focus, &models.cue, &models.timbre) else { return Ok(None) };
     let o = ChainOptions { gate: false, normalize: opts.normalize, strength: 1.0, print: None, sample: None, speech: opts.speech, sleep: true, levels: false, near: None, low_power: Some(true) };
-    let mut chain = Chain::new(focus, cue, o)?;
+    let mut chain = Chain::new(focus, Some(cue), o)?;
     let mut auto = AutoPrint::new(timbre)?;
     let mut events = Vec::new();
     for hop in pcm.as_chunks::<{ FOCUS.chunk }>().0 {

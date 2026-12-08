@@ -32,7 +32,7 @@ unsafe fn print<'a>(p: *const f32, len: usize) -> Option<&'a [f32]> {
     (!p.is_null()).then(|| std::slice::from_raw_parts(p, len))
 }
 
-// Safety: `focus` and `cue` are live models, `print` null or `print_len` floats; null on failure (`alk_error` says why).
+// Safety: `focus` is a live model, `cue` one or null (Focus alone), `print` null or `print_len` floats; null on failure (`alk_error` says why).
 #[no_mangle]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn alk_chain(
@@ -64,7 +64,7 @@ pub unsafe extern "C" fn alk_chain(
         // -1 unset, 0 never cut, 1 no separator
         low_power: (low_power >= 0).then_some(low_power == 1),
     };
-    match Chain::new(&shared(focus), &shared(cue), opts) {
+    match Chain::new(&shared(focus), model(cue).as_ref(), opts) {
         Ok(chain) => Box::into_raw(Box::new(ChainHandle { chain, hop: vec![0.0; 256], events: Vec::with_capacity(16), records: Vec::with_capacity(64) })),
         Err(e) => {
             fail(e);

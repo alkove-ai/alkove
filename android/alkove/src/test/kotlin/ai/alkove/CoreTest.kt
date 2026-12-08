@@ -225,6 +225,22 @@ class CoreTest {
         assertTrue(Live(models, 16000, voiceprint = recording).use(live).contentEquals(Live(models, 16000).use { it.setVoiceprint(recording); live(it) }))
     }
 
+    // a print given (none is learned without Cue's phrases) and nothing that follows the phrases: the same audio as with Cue, and no speech
+    @Test
+    fun cueFalseRunsFocusAlone() {
+        val pcm = stream(21, 8)
+        val print = Timbre(models).use { it.embed(Fixtures.wav("enroll.wav").copyOfRange(0, 4 * 16000)) }
+        val alone = Fixtures.load("focus")
+        val (a, heard) = Live(models, 16000, voiceprint = print).use { it.push(pcm) }
+        val (b, none) = Live(alone, 16000, voiceprint = print, cue = false).use { it.push(pcm) }
+        assertTrue(a.contentEquals(b))
+        assertTrue(heard.any { it is Event.SpeechStart })
+        assertTrue(none.none { it is Event.SpeechStart || it is Event.SpeechEnd })
+        assertTrue(ai.alkove.process(alone, pcm, voiceprint = print, cue = false).speech.isEmpty())
+        assertTrue(runCatching { Chain(alone, gate = true, cue = false) }.isFailure)
+        assertTrue(runCatching { Live(alone, 16000) }.exceptionOrNull() is IllegalArgumentException)
+    }
+
     // an agent learns from its first farEndActive() on: the pipeline already running takes `learn`, its windows go to the coach's learner
     @Test
     fun anAgentLearnsOnceTold() =

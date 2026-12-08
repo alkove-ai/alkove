@@ -31,7 +31,7 @@ pub struct Live {
 }
 
 impl Live {
-    pub fn new(focus: &Arc<Model>, cue: &Arc<Model>, rate: f64, opts: ChainOptions) -> Result<Live, Error> {
+    pub fn new(focus: &Arc<Model>, cue: Option<&Arc<Model>>, rate: f64, opts: ChainOptions) -> Result<Live, Error> {
         Ok(Live {
             chain: Chain::new(focus, cue, opts)?,
             down: Resampler::new(rate, RATE, false)?,
@@ -190,7 +190,7 @@ mod tests {
         let mut listener = Listener::new(&spot, Vec::new(), Context::Anywhere).unwrap();
         listener.push(&audio, |_| {});
         let raw = listener.events();
-        let mut live = Live::new(&f, &c, RATE, ChainOptions::default()).unwrap();
+        let mut live = Live::new(&f, Some(&c), RATE, ChainOptions::default()).unwrap();
         live.attach_spot(&spot).unwrap();
         let (mut out, mut events) = (Vec::new(), Vec::new());
         live.push(&audio, &mut out, &mut events);
@@ -208,7 +208,7 @@ mod tests {
     #[test]
     fn without_a_print_the_stream_gives_one() {
         let Some([f, c, t]) = models() else { return };
-        let mut live = Live::new(&f, &c, RATE, ChainOptions::default()).unwrap();
+        let mut live = Live::new(&f, Some(&c), RATE, ChainOptions::default()).unwrap();
         live.attach_timbre(&t).unwrap();
         let learned = run(&mut live, &voice(), 20);
         assert!(live.chain().has_print(), "{:?}", kinds(&learned));
@@ -220,7 +220,7 @@ mod tests {
         let Some([f, c, t]) = models() else { return };
         let pcm: Vec<f32> = voice().iter().cycle().take(12 * RATE as usize).copied().collect();
         let run = |pause: u64| {
-            let mut live = Live::new(&f, &c, RATE, ChainOptions::default()).unwrap();
+            let mut live = Live::new(&f, Some(&c), RATE, ChainOptions::default()).unwrap();
             live.attach_timbre(&t).unwrap();
             let (mut out, mut events, mut at) = (Vec::new(), Vec::new(), Vec::new());
             for (k, b) in pcm.chunks(FOCUS.chunk).enumerate() {
@@ -238,7 +238,7 @@ mod tests {
     #[test]
     fn nothing_is_learned_while_the_far_end_speaks_or_over_the_hosts_print() {
         let Some([f, c, t]) = models() else { return };
-        let mut live = Live::new(&f, &c, RATE, ChainOptions::default()).unwrap();
+        let mut live = Live::new(&f, Some(&c), RATE, ChainOptions::default()).unwrap();
         live.attach_timbre(&t).unwrap();
         live.far_end_active(true);
         assert!(run(&mut live, &voice(), 20).is_empty());

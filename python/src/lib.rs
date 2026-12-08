@@ -181,9 +181,12 @@ fn turn_options(turn: Option<&Bound<'_, PyAny>>, interrupt: Option<&Bound<'_, Py
     Ok((turn, interrupt))
 }
 
-// None unless one of them is on
-fn turns(turn: Option<&Bound<'_, PyAny>>, interrupt: Option<&Bound<'_, PyAny>>, speech: &SpeechParams) -> PyResult<Option<Turns>> {
+// None unless one of them is on; they come from Cue's head
+fn turns(turn: Option<&Bound<'_, PyAny>>, interrupt: Option<&Bound<'_, PyAny>>, speech: &SpeechParams, cue: Option<&Model>) -> PyResult<Option<Turns>> {
     let (turn, interrupt) = turn_options(turn, interrupt)?;
+    if cue.is_none() && (turn.is_some() || interrupt.is_some()) {
+        return Err(error(alkove_core::Error::Missing("cue")));
+    }
     Ok((turn.is_some() || interrupt.is_some()).then(|| Turns::new(turn, interrupt, speech)))
 }
 
@@ -204,7 +207,7 @@ impl Chain {
     #[allow(clippy::too_many_arguments)]
     fn new(
         focus: &Model,
-        cue: &Model,
+        cue: Option<&Model>,
         gate: bool,
         normalize: bool,
         strength: f64,
@@ -219,8 +222,8 @@ impl Chain {
         low_power: Option<bool>,
     ) -> PyResult<Self> {
         let opts = ChainOptions { gate, normalize, strength, print: print.map(floats).transpose()?, sample: None, speech: speech(speech_params), sleep, levels, near, low_power };
-        let turns = turns(turn, interrupt, &opts.speech)?;
-        let mut inner = alkove_core::Chain::new(&focus.inner, &cue.inner, opts).map_err(error)?;
+        let turns = turns(turn, interrupt, &opts.speech, cue)?;
+        let mut inner = alkove_core::Chain::new(&focus.inner, cue.map(|c| &c.inner), opts).map_err(error)?;
         if let Some(t) = timbre {
             inner.attach_timbre(&t.inner).map_err(error)?;
         }
@@ -376,7 +379,7 @@ impl Live {
     #[allow(clippy::too_many_arguments)]
     fn new(
         focus: &Model,
-        cue: &Model,
+        cue: Option<&Model>,
         rate: f64,
         gate: bool,
         normalize: bool,
@@ -393,8 +396,8 @@ impl Live {
         spot: Option<&SpotModels>,
     ) -> PyResult<Self> {
         let opts = ChainOptions { gate, normalize, strength, print: print.map(floats).transpose()?, sample: None, speech: speech(speech_params), sleep, levels, near, low_power };
-        let turns = turns(turn, interrupt, &opts.speech)?;
-        let mut inner = alkove_core::Live::new(&focus.inner, &cue.inner, rate, opts).map_err(error)?;
+        let turns = turns(turn, interrupt, &opts.speech, cue)?;
+        let mut inner = alkove_core::Live::new(&focus.inner, cue.map(|c| &c.inner), rate, opts).map_err(error)?;
         if let Some(t) = timbre {
             inner.attach_timbre(&t.inner).map_err(error)?;
         }
