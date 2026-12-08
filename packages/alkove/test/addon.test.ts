@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { type Addon, NodeEngine } from '../src/core/addon'
+import { type Addon, loadAddon, NodeEngine } from '../src/core/addon'
 import { WasmEngine } from '../src/core/engine'
 import type { Value } from '../src/core/native'
 import { Voiceprint } from '../src/core/timbre'
@@ -25,8 +25,10 @@ describe.skipIf(!existsSync(lib) && !process.env.ALKOVE_ADDON_REQUIRED)('the Nod
   let native: ReturnType<typeof makeCalls>
   let engine: NodeEngine
   beforeAll(async () => {
-    const m = { exports: {} }
-    process.dlopen(m, lib)
+    // the platform's package when installed, as alkove loads it (release.yml), else the workspace's build
+    const installed = await loadAddon()
+    const m = { exports: installed ?? {} }
+    if (!installed) process.dlopen(m, lib)
     engine = new NodeEngine(m.exports as Addon, modelBytes)
     native = makeCalls(() => engine)
     const w = new WasmEngine(await loadEngine(), modelBytes)

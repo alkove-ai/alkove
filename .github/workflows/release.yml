@@ -1,10 +1,12 @@
 name: release
 
-# a tag per package, published to PyPI by trusted publishing (no token here), one environment per project as PyPI takes a pending publisher once per configuration:
-# python-vX.Y.Z the alkove wheels on every target and its sdist; livekit-v, pipecat-v, wyoming-v their integration; esphome-v alkove-esphome, once the release of that tag holds the bundle bundle.json names
+# a tag per package, published to PyPI or npm by trusted publishing (no token here), one environment per project as PyPI takes a pending publisher once per configuration:
+# python-vX.Y.Z the alkove wheels on every target and its sdist; npm-vX.Y.Z alkove on npm with its Node addons; livekit-v, pipecat-v, wyoming-v their integration; esphome-v alkove-esphome, once the release of that tag holds the bundle bundle.json names
 on:
   push:
-    tags: ['python-v*', 'livekit-v*', 'pipecat-v*', 'wyoming-v*', 'esphome-v*']
+    tags: ['python-v*', 'npm-v*', 'livekit-v*', 'pipecat-v*', 'wyoming-v*', 'esphome-v*']
+  # the Node addons built and tested on every platform, nothing published: before an npm-v tag
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -70,9 +72,120 @@ jobs:
           path: dist
       - uses: pypa/gh-action-pypi-publish@release/v1
 
+  # the Node addon of each platform, tested as alkove loads it: installed as its package, call by call against the wasm
+  addon:
+    if: startsWith(github.ref_name, 'npm-v') || github.event_name == 'workflow_dispatch'
+    strategy:
+      matrix:
+        include:
+          # Node runs on glibc 2.28 and later: zig links against that one
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu.2.28 }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu.2.28 }
+          - { os: macos-latest, target: aarch64-apple-darwin }
+          - { os: macos-15-intel, target: x86_64-apple-darwin }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: corepack enable && pnpm install --frozen-lockfile
+      - run: pip install cargo-zigbuild
+        if: runner.os == 'Linux'
+      # a target named: no build of the workspace's own, so the test can only load the package
+      - run: node node/build.mjs --target ${{ matrix.target }}
+      - if: runner.os == 'Linux'
+        run: |
+          v=$(objdump -T node/build/*/alkove.node | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -uV | tail -1)
+          echo "glibc $v" && printf '%s\n2.28\n' "$v" | sort -VC
+      - run: cargo build --release -p alkove-wasm --target wasm32-unknown-unknown
+        env:
+          RUSTFLAGS: -C target-feature=+simd128,+bulk-memory
+      - uses: actions/cache@v4
+        with:
+          path: packages/alkove/.cache/models
+          key: models-${{ hashFiles('crates/core/models.json') }}
+      - run: python scripts/fetch-models.py
+      - run: mkdir -p packages/alkove/node_modules/@alkove && cp -r node/build/node-* packages/alkove/node_modules/@alkove/
+      - run: pnpm --filter alkove exec vitest run test/addon.test.ts
+        env:
+          ALKOVE_ADDON_REQUIRED: 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: addon-${{ matrix.target }}
+          path: node/build
+
+  # musl (Alpine): built and tested in its containers, the C runtime linked dynamically, as Node's own
+  addon-musl:
+    if: startsWith(github.ref_name, 'npm-v') || github.event_name == 'workflow_dispatch'
+    strategy:
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --release -p alkove-wasm --target wasm32-unknown-unknown
+        env:
+          RUSTFLAGS: -C target-feature=+simd128,+bulk-memory
+      - uses: actions/cache@v4
+        with:
+          path: packages/alkove/.cache/models
+          key: models-${{ hashFiles('crates/core/models.json') }}
+      - run: python3 scripts/fetch-models.py
+      - run: docker run --rm -v "$PWD:/w" -w /w rust:1-alpine sh -c 'apk add --no-cache musl-dev nodejs && node node/build.mjs'
+      - run: >-
+          docker run --rm -v "$PWD:/w" -w /w -e ALKOVE_ADDON_REQUIRED=1 node:22-alpine sh -c
+          'corepack enable && pnpm install --frozen-lockfile --filter alkove
+          && mkdir -p packages/alkove/node_modules/@alkove && cp -r node/build/node-* packages/alkove/node_modules/@alkove/
+          && pnpm --filter alkove exec vitest run test/addon.test.ts'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: addon-musl-${{ matrix.os }}
+          path: node/build
+
+  # alkove and its addons on npm by trusted publishing: the addons first, then alkove naming them at its version in its optionalDependencies; a rerun skips what npm already has
+  npm:
+    if: startsWith(github.ref_name, 'npm-v')
+    needs: [addon, addon-musl]
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: npm install -g npm@^11.5.1
+      - run: corepack enable && pnpm install --frozen-lockfile
+      - run: pnpm --filter alkove build
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: addon-*
+          path: node/build
+          merge-multiple: true
+      - run: |
+          v=${GITHUB_REF_NAME#npm-v}
+          test "$(jq -r .version packages/alkove/package.json)" = "$v"
+          test "$(ls -d node/build/node-* | wc -l)" = 7
+          for d in node/build/node-*; do test "$(jq -r .version "$d/package.json")" = "$v"; done
+          deps=$(jq -s 'map({(.name): .version}) | add' node/build/node-*/package.json)
+          jq --argjson d "$deps" '.optionalDependencies = $d' packages/alkove/package.json > alkove.json && mv alkove.json packages/alkove/package.json
+          for d in node/build/node-* packages/alkove; do
+            if [ -n "$(npm view "$(jq -r '.name + "@" + .version' "$d/package.json")" version 2>/dev/null)" ]; then echo "$d: already on npm"; else npm publish "./$d" --access public; fi
+          done
+
   # the integration the tag names, built and checked against the tag's version
   integration:
-    if: "!startsWith(github.ref_name, 'python-v')"
+    if: startsWith(github.ref_name, 'livekit-v') || startsWith(github.ref_name, 'pipecat-v') || startsWith(github.ref_name, 'wyoming-v') || startsWith(github.ref_name, 'esphome-v')
     runs-on: ubuntu-latest
     outputs:
       name: ${{ steps.which.outputs.name }}

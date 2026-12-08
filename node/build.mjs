@@ -5,7 +5,9 @@ import { execFileSync } from 'node:child_process'
 
 const workspace = join(import.meta.dirname, '..')
 const at = process.argv.indexOf('--target')
-const target = at > 0 ? process.argv[at + 1] : null
+const asked = at > 0 ? process.argv[at + 1] : null
+// a glibc version after the triple (x86_64-unknown-linux-gnu.2.28): cargo-zigbuild links against that one
+const target = asked?.replace(/\.[\d.]+$/, '') ?? null
 const host = execFileSync('rustc', ['-vV'], { encoding: 'utf8' }).match(/^host: (.+)$/m)[1]
 const triple = target ?? host
 
@@ -19,7 +21,7 @@ const name = `node-${os}-${arch}${libc ? `-${libc}` : ''}`
 const sysroot = execFileSync('rustc', ['--print', 'sysroot'], { encoding: 'utf8' }).trim()
 const cargoHome = process.env.CARGO_HOME ?? join(homedir(), '.cargo')
 const flags = [`--remap-path-prefix=${sysroot}=/rust`, `--remap-path-prefix=${workspace}=/alkove`, `--remap-path-prefix=${cargoHome}=/cargo`, ...(libc === 'musl' ? ['-C', 'target-feature=-crt-static'] : [])]
-execFileSync('cargo', ['build', '--profile', 'node', '-p', 'alkove-node', ...(target ? ['--target', target] : [])], { cwd: workspace, stdio: 'inherit', env: { ...process.env, CARGO_ENCODED_RUSTFLAGS: flags.join('\x1f') } })
+execFileSync('cargo', [asked === target ? 'build' : 'zigbuild', '--profile', 'node', '-p', 'alkove-node', ...(asked ? ['--target', asked] : [])], { cwd: workspace, stdio: 'inherit', env: { ...process.env, CARGO_ENCODED_RUSTFLAGS: flags.join('\x1f') } })
 const lib = { darwin: 'libalkove_node.dylib', win32: 'alkove_node.dll', linux: 'libalkove_node.so' }[os]
 
 const sdk = JSON.parse(readFileSync(join(workspace, 'packages/alkove/package.json'), 'utf8'))
