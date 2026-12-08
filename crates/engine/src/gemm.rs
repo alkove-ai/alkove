@@ -57,6 +57,35 @@ fn pack_by(b: &[f32], k: usize, n: usize, ldb: usize, c0: usize, w: usize) -> Ve
     out
 }
 
+// where out[i][j] goes: one element at a time, or a whole row of contiguous columns
+pub trait Out {
+    unsafe fn put(&self, i: usize, j: usize, v: f32);
+    fn row(&self, _i: usize) -> Option<*mut f32> {
+        None
+    }
+}
+
+impl<F: Fn(usize, usize, f32) + ?Sized> Out for F {
+    #[inline(always)]
+    unsafe fn put(&self, i: usize, j: usize, v: f32) {
+        self(i, j, v)
+    }
+}
+
+// row i's columns contiguous from row(i)
+pub struct Contig<F: Fn(usize) -> *mut f32>(pub F);
+
+impl<F: Fn(usize) -> *mut f32> Out for Contig<F> {
+    #[inline(always)]
+    unsafe fn put(&self, i: usize, j: usize, v: f32) {
+        *(self.0)(i).add(j) = v
+    }
+    #[inline(always)]
+    fn row(&self, i: usize) -> Option<*mut f32> {
+        Some((self.0)(i))
+    }
+}
+
 // k runs over segments (one for a matrix, one per tap for a convolution); each gives the rows of a and where it starts in k
 pub trait Source {
     fn segs(&self) -> usize;
@@ -121,15 +150,7 @@ pub const SEGS: usize = 16;
 
 #[inline(always)]
 #[allow(clippy::too_many_arguments)]
-unsafe fn panels<L: Lanes, const R: usize, const P: usize, const V: usize>(
-    segs: &[(usize, usize, [Row; R])],
-    i0: usize,
-    q0: usize,
-    b: *const f32,
-    k: usize,
-    n: usize,
-    out: &impl Fn(usize, usize, f32),
-) {
+unsafe fn panels<L: Lanes, const R: usize, const P: usize, const V: usize>(segs: &[(usize, usize, [Row; R])], i0: usize, q0: usize, b: *const f32, k: usize, n: usize, out: &impl Out) {
     let w = V * L::N;
     let mut acc = [[[L::splat(0.0); V]; P]; R];
     for (k0, len, rows) in segs {
@@ -148,13 +169,19 @@ unsafe fn panels<L: Lanes, const R: usize, const P: usize, const V: usize>(
     }
     let mut lanes = [0f32; 8];
     for r in 0..R {
+        let row = out.row(i0 + r);
         for p in 0..P {
             for h in 0..V {
-                acc[r][p][h].store(lanes.as_mut_ptr());
-                for (l, &x) in lanes[..L::N].iter().enumerate() {
-                    let j = (q0 + p) * w + L::N * h + l;
-                    if j < n {
-                        out(i0 + r, j, x);
+                let j0 = (q0 + p) * w + L::N * h;
+                match row {
+                    Some(o) if j0 + L::N <= n => acc[r][p][h].store(o.add(j0)),
+                    _ => {
+                        acc[r][p][h].store(lanes.as_mut_ptr());
+                        for (l, &x) in lanes[..L::N].iter().enumerate() {
+                            if j0 + l < n {
+                                out.put(i0 + r, j0 + l, x);
+                            }
+                        }
                     }
                 }
             }
@@ -164,7 +191,7 @@ unsafe fn panels<L: Lanes, const R: usize, const P: usize, const V: usize>(
 
 // the rows of every segment once per tile of rows, then every panel of columns against them
 #[inline(always)]
-unsafe fn rows<L: Lanes, const R: usize, const V: usize, S: Source>(src: &S, i0: usize, b: *const f32, k: usize, n: usize, out: &impl Fn(usize, usize, f32)) {
+unsafe fn rows<L: Lanes, const R: usize, const V: usize, S: Source>(src: &S, i0: usize, b: *const f32, k: usize, n: usize, out: &impl Out) {
     let count = src.segs();
     assert!(count <= SEGS, "more than {SEGS} segments");
     let mut segs = [(0usize, 0usize, [NO_ROW; R]); SEGS];
@@ -196,7 +223,7 @@ unsafe fn rows<L: Lanes, const R: usize, const V: usize, S: Source>(src: &S, i0:
 }
 
 #[inline(always)]
-unsafe fn span<L: Lanes, const V: usize, S: Source>(src: &S, i0: usize, i1: usize, b: &[f32], k: usize, n: usize, out: &impl Fn(usize, usize, f32)) {
+unsafe fn span<L: Lanes, const V: usize, S: Source>(src: &S, i0: usize, i1: usize, b: &[f32], k: usize, n: usize, out: &impl Out) {
     let mut i = i0;
     while i < i1 {
         match i1 - i {
@@ -212,7 +239,7 @@ unsafe fn span<L: Lanes, const V: usize, S: Source>(src: &S, i0: usize, i1: usiz
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "avx2")]
 #[allow(clippy::too_many_arguments)]
-unsafe fn span_avx2<const V: usize, S: Source>(src: &S, i0: usize, i1: usize, b: &[f32], k: usize, n: usize, out: &impl Fn(usize, usize, f32)) {
+unsafe fn span_avx2<const V: usize, S: Source>(src: &S, i0: usize, i1: usize, b: &[f32], k: usize, n: usize, out: &impl Out) {
     span::<F32x8, V, S>(src, i0, i1, b, k, n, out)
 }
 
@@ -220,7 +247,7 @@ unsafe fn span_avx2<const V: usize, S: Source>(src: &S, i0: usize, i1: usize, b:
 #[allow(clippy::too_many_arguments)]
 #[cfg_attr(not(target_arch = "x86_64"), allow(unused_variables))]
 #[inline(never)]
-unsafe fn span_by<S: Source>(src: &S, i0: usize, i1: usize, b: &[f32], k: usize, n: usize, out: &impl Fn(usize, usize, f32), w: usize) {
+unsafe fn span_by<S: Source>(src: &S, i0: usize, i1: usize, b: &[f32], k: usize, n: usize, out: &impl Out, w: usize) {
     #[cfg(target_arch = "x86_64")]
     if wide() {
         return if w == PANEL { span_avx2::<1, S>(src, i0, i1, b, k, n, out) } else { span_avx2::<2, S>(src, i0, i1, b, k, n, out) };
@@ -245,16 +272,16 @@ impl<T> Apart<T> {
 }
 
 // Safety: every row the source hands out is readable over its segment; b is `pack` of a k by n matrix.
-pub unsafe fn run<S: Source>(src: &S, m: usize, b: &[f32], k: usize, n: usize, out: impl Fn(usize, usize, f32)) {
+pub unsafe fn run<S: Source>(src: &S, m: usize, b: &[f32], k: usize, n: usize, out: impl Out) {
     run_by(src, m, b, k, n, out, panel());
 }
 
 // as `run`, b packed by panels of PANEL columns
-pub unsafe fn run8<S: Source>(src: &S, m: usize, b: &[f32], k: usize, n: usize, out: impl Fn(usize, usize, f32)) {
+pub unsafe fn run8<S: Source>(src: &S, m: usize, b: &[f32], k: usize, n: usize, out: impl Out) {
     run_by(src, m, b, k, n, out, PANEL);
 }
 
-unsafe fn run_by<S: Source>(src: &S, m: usize, b: &[f32], k: usize, n: usize, out: impl Fn(usize, usize, f32), w: usize) {
+unsafe fn run_by<S: Source>(src: &S, m: usize, b: &[f32], k: usize, n: usize, out: impl Out, w: usize) {
     debug_assert_eq!(b.len(), n.div_ceil(w) * k * w);
     let threads = crate::pool::threads().min(m / MIN_ROWS);
     if threads > 1 && m * k * n >= MIN_PAR {
@@ -331,6 +358,10 @@ mod tests {
         let want = bits(&|out| unsafe { span::<F32x4, 2, _>(&src, 0, m, &narrow, k, n, &out) });
         assert_eq!(bits(&|out| unsafe { run(&src, m, &pack(&b, k, n, n, 0), k, n, out) }), want);
         assert_eq!(bits(&|out| unsafe { run8(&src, m, &narrow, k, n, out) }), want);
+        let mut contig = vec![0f32; m * n];
+        let o = Apart(contig.as_mut_ptr());
+        unsafe { run(&src, m, &pack(&b, k, n, n, 0), k, n, Contig(|i| o.get().add(i * n))) };
+        assert_eq!(contig.iter().map(|v| v.to_bits()).collect::<Vec<u32>>(), want);
     }
 
     #[test]

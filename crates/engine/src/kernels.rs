@@ -135,7 +135,7 @@ unsafe fn finish4(a: *const f32, v: F32x4, i: usize, j: usize, e: &Epilogue, w: 
 #[allow(clippy::too_many_arguments)]
 unsafe fn linear(a: *mut f32, x: Mat, out: Mat, m: usize, k: usize, n: usize, wi: usize, e: &Epilogue, w: &[Vec<f32>]) {
     let src = gemm::Rows { rows: |i: usize| Row { p: a.add(x.off + i * x.rs), s: 1 }, k };
-    gemm::run(&src, m, &w[wi], k, n, |i, j, v| *a.add(out.off + i * out.rs + j) = v);
+    gemm::run(&src, m, &w[wi], k, n, gemm::Contig(|i| a.add(out.off + i * out.rs)));
     for i in 0..m {
         let o = a.add(out.off + i * out.rs);
         let mut j = 0;
@@ -466,7 +466,7 @@ unsafe fn gru(a: *mut f32, g: &Gru, w: &[Vec<f32>]) {
     let gx = a.add(g.scratch);
     let gh = gx.add(g.t * nb * 3 * h);
     let xs = gemm::Rows { rows: |i: usize| Row { p: a.add(g.x.off + (i / nb) * g.x.s0 + (i % nb) * g.x.s1), s: 1 }, k: g.i };
-    gemm::run(&xs, g.t * nb, &w[g.packed[0]], g.i, 3 * h, |i, j, v| *gx.add(i * 3 * h + j) = v);
+    gemm::run(&xs, g.t * nb, &w[g.packed[0]], g.i, 3 * h, gemm::Contig(|i| gx.add(i * 3 * h)));
     for step in 0..g.t {
         let t = if g.reverse { g.t - 1 - step } else { step };
         let prev = |b: usize| -> Row {
@@ -480,7 +480,7 @@ unsafe fn gru(a: *mut f32, g: &Gru, w: &[Vec<f32>]) {
             }
         };
         let hs = gemm::Rows { rows: prev, k: h };
-        gemm::run(&hs, nb, &w[g.packed[1]], h, 3 * h, |i, j, v| *gh.add(i * 3 * h + j) = v);
+        gemm::run(&hs, nb, &w[g.packed[1]], h, 3 * h, gemm::Contig(|i| gh.add(i * 3 * h)));
         // each band reads its own rows of gx and gh and writes its own row of y
         let band = gemm::Apart(|b: usize| {
             let (x, r) = (gx.add((t * nb + b) * 3 * h), gh.add(b * 3 * h));
@@ -757,7 +757,7 @@ unsafe fn matmul(a: *mut f32, mm: &Matmul, t: usize) {
                 }
             }
             let rows = gemm::Rows { rows: |i: usize| Row { p: a.add(xa + i * x[3]), s: x[4] as isize }, k };
-            gemm::run8(&rows, m, packed, k, n, |i, j, v| *a.add(ob + i * o[3] + j) = v);
+            gemm::run8(&rows, m, packed, k, n, gemm::Contig(|i| a.add(ob + i * o[3])));
         }
     }
 }
