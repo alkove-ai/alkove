@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/alkove"><img alt="npm" src="https://img.shields.io/npm/v/alkove?color=e0702c&label=npm&cacheSeconds=3600"></a>
+  <a href="https://www.npmjs.com/package/alkove"><img alt="npm" src="https://img.shields.io/npm/v/alkove.svg?color=e0702c&label=npm&cacheSeconds=3600"></a>
   <a href="https://pypi.org/project/alkove/"><img alt="PyPI" src="https://img.shields.io/pypi/v/alkove.svg?color=e0702c&label=pypi&cacheSeconds=3600"></a>
   <a href="https://alkove.ai/docs/start/android/"><img alt="Android" src="https://img.shields.io/badge/android-v0.6.1-e0702c"></a>
   <a href="https://alkove.ai/docs/start/ios/"><img alt="iOS" src="https://img.shields.io/badge/ios-v0.6.1-e0702c"></a>
