@@ -1,3 +1,4 @@
+import { VERSION } from '../engine.generated'
 import { AlkoveError } from '../errors'
 import type { Lang, ModelName } from '../manifest'
 import type { CallEngine, LearnerCore, ProcessorCore, ProcessorOptions, TimbreCore } from './engine'
@@ -5,7 +6,6 @@ import { processorModels } from './engine'
 import { type CoreError, decode, encode, type LearnerState, type NativePronunciation, thrown, type Value } from './native'
 import { searchLangs } from './spot/spot'
 
-// node/src/lib.rs as Node sees it: values in and out as the wasm's tagged bytes
 type Bytes = Uint8Array
 interface AddonModel {
   readonly _model: never
@@ -45,7 +45,6 @@ export interface Addon {
   recordingPrint(focus: AddonModel, cue: AddonModel, timbre: AddonModel, pcm: Float32Array, v: Bytes): Bytes
 }
 
-// the platform's package: @alkove/node-darwin-arm64, -linux-x64-gnu, -linux-arm64-musl, -win32-x64…
 export function addonPackage(): string {
   const { platform, arch } = process
   const report = platform === 'linux' ? (process.report?.getReport() as { header?: { glibcVersionRuntime?: string } } | undefined) : undefined
@@ -53,17 +52,19 @@ export function addonPackage(): string {
   return `@alkove/node-${platform}-${arch}${libc}`
 }
 
-// the addon when its platform's package is installed, else null: the wasm runs instead
 export async function loadAddon(): Promise<Addon | null> {
   const { createRequire } = await import('node:module')
+  const require = createRequire(import.meta.url)
+  const name = addonPackage()
   try {
-    return createRequire(import.meta.url)(addonPackage()) as Addon
+    // another release's addon: its core may read these options otherwise
+    if ((require(`${name}/package.json`) as { version: string }).version !== VERSION) return null
+    return require(name) as Addon
   } catch {
     return null
   }
 }
 
-// the core's error thrown in the addon's message, as the wasm throws it
 function rethrow(e: unknown): never {
   const m = e instanceof Error ? e.message : ''
   if (m.startsWith('{')) throw thrown(JSON.parse(m) as CoreError)
@@ -138,7 +139,6 @@ class NodeProcessor implements ProcessorCore {
   }
 }
 
-// the calls on the addon, as WasmEngine runs them: one model per name, one Lex, one Timbre and one Spot per engine
 export class NodeEngine implements CallEngine {
   private models = new Map<ModelName, AddonModel>()
   private lexer: AddonLex | null = null

@@ -5,7 +5,7 @@ import { loadFile, loadModel } from '../loader'
 import { ENGINE_WASM, type ModelName } from '../manifest'
 import { makeCalls } from './calls'
 
-// Node: the platform's native addon when its package is installed, else the browser's wasm engine, in the caller's thread
+// Node: the native addon of the platform when installed, else the browser's wasm engine, in the caller's thread
 export class NodeBackend {
   private engine: CallEngine | null = null
   private boot: Promise<void> | null = null

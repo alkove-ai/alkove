@@ -190,7 +190,6 @@ jobs:
       - run: python3 scripts/fetch-models.py
       - run: pnpm --filter alkove test
 
-  # the Node addon on every target: the same bits as the wasm, call by call
   node:
     strategy:
       matrix:
@@ -214,6 +213,8 @@ jobs:
           key: models-${{ hashFiles('crates/core/models.json') }}
       - run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} scripts/fetch-models.py
       - run: pnpm --filter alkove exec vitest run test/addon.test.ts
+        env:
+          ALKOVE_ADDON_REQUIRED: 1
 
   # the wheels on every target but Intel macOS, which release.yml builds and tests; the digests of the web SDK, the models from Hugging Face
   python:

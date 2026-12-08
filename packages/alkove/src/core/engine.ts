@@ -21,7 +21,7 @@ export interface Net {
 
 export type ProcessorOptions = { focus: { print?: unknown; sample?: unknown } | null; cue: boolean | null; normalize?: boolean; spot: unknown }
 
-// the models a processor runs on: Cue's unless Focus runs alone (the core's `alone`), Timbre's with Focus
+// kept in step with the core's `alone` (process.rs)
 export function processorModels(options: ProcessorOptions): { focus: boolean; cue: boolean } {
   const focus = !!options.focus
   const alone = options.cue === false && !options.normalize && !!(options.focus?.print || options.focus?.sample)
@@ -47,7 +47,6 @@ export interface LearnerCore {
   release(): void
 }
 
-// what process(), stream() and the worker's or Node's calls run on: the wasm engine, or Node's addon
 export interface CallEngine {
   processor(options: ProcessorOptions): ProcessorCore
   recordingPrint(pcm: Float32Array, options: Value): number[] | null

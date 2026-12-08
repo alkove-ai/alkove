@@ -9,7 +9,6 @@ import type { ProcessOptions } from '../src/process'
 import { makeCalls } from '../src/runtime/calls'
 import { loadEngine, modelBytes, noise, wav, workspace } from './helpers'
 
-// built by `cargo build --profile node -p alkove-node`: CI fails without it
 const lib = join(workspace, 'target/node', { darwin: 'libalkove_node.dylib', win32: 'alkove_node.dll' }[process.platform as string] ?? 'libalkove_node.so')
 
 // floats as their bits, so that -0, NaN and the last bit count
@@ -21,7 +20,7 @@ const rng = (seed: number) => {
   return () => (s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32
 }
 
-describe.skipIf(!existsSync(lib) && !process.env.CI)('the Node addon gives what the wasm gives', () => {
+describe.skipIf(!existsSync(lib) && !process.env.ALKOVE_ADDON_REQUIRED)('the Node addon gives what the wasm gives', () => {
   let wasm: ReturnType<typeof makeCalls>
   let native: ReturnType<typeof makeCalls>
   let engine: NodeEngine

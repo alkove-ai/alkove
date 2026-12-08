@@ -1,5 +1,3 @@
-//! The core for Node: the npm package's calls run here when the addon for the platform is installed, on its wasm otherwise.
-
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
 
@@ -13,7 +11,7 @@ use alkove_native as native;
 use napi::bindgen_prelude::Uint8Array;
 use napi_derive::napi;
 
-// the error in the message, as the wasm gives it: { kind, code, message }
+// addon.ts turns this JSON back into the error the wasm throws
 fn fail(e: Error) -> napi::Error {
     let kind = match e {
         Error::Type(_) => "TypeError",
@@ -77,7 +75,6 @@ impl Timbre {
         run(|| CoreTimbre::new(&model.0).map(Timbre))
     }
 
-    // { source } → the print
     #[napi]
     pub fn embed(&mut self, pcm: &[f32], v: &[u8]) -> napi::Result<Uint8Array> {
         out(|| input(v).and_then(|v| native::timbre_embed(&mut self.0, pcm, &v)))
@@ -89,7 +86,6 @@ pub struct Learner(CoreLearner);
 
 #[napi]
 impl Learner {
-    // { source, start: print | null }
     #[napi(constructor)]
     pub fn new(v: &[u8]) -> napi::Result<Self> {
         run(|| input(v).and_then(|v| native::learner(&v)).map(Learner))
@@ -126,38 +122,32 @@ impl Lex {
         run(|| CoreLex::new(&model.0).map(Lex))
     }
 
-    // another language's model
     #[napi]
     pub fn add(&mut self, model: &Model) -> napi::Result<()> {
         run(|| native::lex_add(&mut self.0, Some(model.0.clone())))
     }
 
-    // { texts, lang } → [[{ ids, ipa, p }]]
     #[napi]
     pub fn phonemize(&mut self, v: &[u8]) -> napi::Result<Uint8Array> {
         out(|| input(v).and_then(|v| native::phonemize(&mut self.0, &v)))
     }
 
-    // { spec, langs } → one compiled value per language
     #[napi]
     pub fn commands(&mut self, v: &[u8]) -> napi::Result<Uint8Array> {
         out(|| input(v).and_then(|v| native::commands(&mut self.0, &v)))
     }
 }
 
-// { text, lang: [..], chain } → { word, warnings }; no Lex for phonemes between slashes
 #[napi]
 pub fn compile(lex: Option<&mut Lex>, v: &[u8]) -> napi::Result<Uint8Array> {
     out(|| input(v).and_then(|v| native::compile(lex.map(|l| &mut l.0), &v)))
 }
 
-// { op: 'verify' | 'identify' | 'merge' | 'read', .. }
 #[napi]
 pub fn voiceprint(v: &[u8]) -> napi::Result<Uint8Array> {
     out(|| input(v).and_then(|v| native::voiceprint(&v)))
 }
 
-// Cue's file and Spot's bottom, a top added per language
 #[napi]
 pub struct Spot(SpotModels);
 
@@ -168,14 +158,12 @@ impl Spot {
         Spot(SpotModels::new(&cue.0, &bottom.0))
     }
 
-    // its language
     #[napi]
     pub fn add(&mut self, top: &Model) -> napi::Result<String> {
         run(|| native::spot_add(&mut self.0, Some(top.0.clone())).map(|l| l.str().unwrap_or_default().to_string()))
     }
 }
 
-// process() and stream() over blocks: each part's audio first, as float32, then { start, speech, wakes, diag, trace? }
 #[napi]
 pub struct Processor(Option<CoreProcessor>);
 
@@ -207,7 +195,6 @@ impl Processor {
     }
 }
 
-// the print Focus learns from a whole recording at 16 kHz, with process()'s options; null without enough speech
 #[napi]
 pub fn recording_print(focus: &Model, cue: &Model, timbre: &Model, pcm: &[f32], v: &[u8]) -> napi::Result<Uint8Array> {
     let models = Models { focus: Some(focus.0.clone()), cue: Some(cue.0.clone()), spot: None, timbre: Some(timbre.0.clone()) };

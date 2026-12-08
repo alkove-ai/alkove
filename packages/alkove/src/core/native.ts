@@ -138,7 +138,6 @@ export interface CoreError {
   message: string
 }
 
-// the core's error as the TypeScript threw it
 export function thrown(e: CoreError): Error {
   if (e.kind === 'TypeError') return new TypeError(e.message)
   if (e.kind === 'RangeError') return new RangeError(e.message)

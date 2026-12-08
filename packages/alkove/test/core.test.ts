@@ -11,6 +11,7 @@ import { Voiceprint } from '../src/core/timbre'
 import { cos, exp, ln, log10, pow, sin } from '../src/dsp/math'
 import { Resampler } from '../src/dsp/resample'
 import { Alk } from '../src/engine/alk'
+import { VERSION } from '../src/engine.generated'
 import { HF_ORG, MODELS } from '../src/manifest'
 import { coreOptions, Processor, type ProcessOptions, type ProcessPart } from '../src/process'
 import { f32, loadHarness, modelBytes, noise, wav, workspace } from './helpers'
@@ -119,6 +120,10 @@ describe('the manifest every SDK reads', () => {
   it('src/models.generated.ts holds crates/core/models.json (pnpm build writes it)', () => {
     const { org, models } = JSON.parse(readFileSync(join(workspace, 'crates/core/models.json'), 'utf8'))
     expect({ org: HF_ORG, models: MODELS }).toEqual({ org, models })
+  })
+
+  it('src/engine.generated.ts holds the version of package.json, the one the Node addon must have', () => {
+    expect(VERSION).toBe(JSON.parse(readFileSync(join(workspace, 'packages/alkove/package.json'), 'utf8')).version)
   })
 })
 

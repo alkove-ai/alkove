@@ -1,7 +1,9 @@
-// written by scripts/build.mjs from the engine's wasm it packs
+// written by scripts/build.mjs from the engine's wasm it packs, and package.json
 export const ENGINE_WASM = {
   name: 'alkove-engine',
   file: 'alkove-engine.wasm',
   bytes: 802026,
-  sha256: '43d4568412176d5837b080e1ac9262aa9b5e3e243b24cb6266a3953e22fd8490',
+  sha256: '6938de3c416790d26a732907c0ecf486ca72184c99c812b58ff3e0b2087b6f5c',
 }
+
+export const VERSION = '0.6.0'

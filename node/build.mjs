@@ -1,4 +1,3 @@
-// node/build.mjs [--target <rust triple>]: the addon for this machine or that target, as its npm package in node/build/<name>
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -16,10 +15,10 @@ if (!arch || !os) throw new Error(`no npm package for ${triple}`)
 const libc = os === 'linux' ? (triple.endsWith('musl') ? 'musl' : 'gnu') : null
 const name = `node-${os}-${arch}${libc ? `-${libc}` : ''}`
 
-// no home directory in the binary, the same bytes on every machine
+// no home directory in the binary; musl links its C runtime statically by default, which drops a cdylib
 const sysroot = execFileSync('rustc', ['--print', 'sysroot'], { encoding: 'utf8' }).trim()
 const cargoHome = process.env.CARGO_HOME ?? join(homedir(), '.cargo')
-const flags = [`--remap-path-prefix=${sysroot}=/rust`, `--remap-path-prefix=${workspace}=/alkove`, `--remap-path-prefix=${cargoHome}=/cargo`]
+const flags = [`--remap-path-prefix=${sysroot}=/rust`, `--remap-path-prefix=${workspace}=/alkove`, `--remap-path-prefix=${cargoHome}=/cargo`, ...(libc === 'musl' ? ['-C', 'target-feature=-crt-static'] : [])]
 execFileSync('cargo', ['build', '--profile', 'node', '-p', 'alkove-node', ...(target ? ['--target', target] : [])], { cwd: workspace, stdio: 'inherit', env: { ...process.env, CARGO_ENCODED_RUSTFLAGS: flags.join('\x1f') } })
 const lib = { darwin: 'libalkove_node.dylib', win32: 'alkove_node.dll', linux: 'libalkove_node.so' }[os]
 
@@ -50,5 +49,5 @@ writeFileSync(
     2,
   )}\n`,
 )
-writeFileSync(join(out, 'README.md'), `# @alkove/${name}\n\nThe native core of alkove (https://www.npmjs.com/package/alkove) for Node on ${os} ${arch}${libc ? ` (${libc})` : ''}. Install \`alkove\`, not this package: it comes with it as an optional dependency, and alkove runs its wasm where none matches.\n`)
+writeFileSync(join(out, 'README.md'), `# @alkove/${name}\n\nThe native core of alkove (https://www.npmjs.com/package/alkove) for Node on ${os} ${arch}${libc ? ` (${libc})` : ''}: alkove runs on it when it is installed, on its wasm otherwise.\n`)
 console.log(`node/build/${name}: ${(readFileSync(join(out, 'alkove.node')).length / 1024).toFixed(0)} KB`)
