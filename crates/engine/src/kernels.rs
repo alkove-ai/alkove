@@ -1,6 +1,6 @@
 use core::slice::{from_raw_parts as view, from_raw_parts_mut as view_mut};
 
-use crate::gemm::{self, Output, Row, Source, NO_ROW};
+use crate::gemm::{self, Row, Source, NO_ROW};
 use crate::math;
 use crate::ops::{Act, Bin, Conv, Dim, Epilogue, Fbank, Fft, Gather, Gru, Mat, Matmul, Op, Operand, Red, Src, Un, View4};
 use crate::simd::{madd, F32x4};
@@ -133,9 +133,9 @@ unsafe fn finish4(a: *const f32, v: F32x4, i: usize, j: usize, e: &Epilogue, w: 
 }
 
 #[allow(clippy::too_many_arguments)]
-unsafe fn linear(a: *mut f32, x: Mat, out: Mat, m: usize, k: usize, n: usize, weights: &gemm::Packed, e: &Epilogue, w: &[Vec<f32>]) {
+unsafe fn linear(a: *mut f32, x: Mat, out: Mat, m: usize, k: usize, n: usize, wi: usize, e: &Epilogue, w: &[Vec<f32>]) {
     let src = gemm::Rows { rows: |i: usize| Row { p: a.add(x.off + i * x.rs), s: 1 }, k };
-    weights.run(&src, m, k, n, Output { row: |i| a.add(out.off + i * out.rs), stride: 1 });
+    gemm::run(&src, m, &w[wi], k, n, |i, j, v| *a.add(out.off + i * out.rs + j) = v);
     for i in 0..m {
         let o = a.add(out.off + i * out.rs);
         let mut j = 0;
@@ -228,7 +228,7 @@ impl Source for ConvRows<'_> {
 }
 
 // a tap in the padding adds 0 * w, as ONNX's zero padding does
-unsafe fn conv(a: *mut f32, c: &Conv, t: usize, w: &[Vec<f32>], packed: &[gemm::Packed]) {
+unsafe fn conv(a: *mut f32, c: &Conv, t: usize, w: &[Vec<f32>]) {
     let (hi, wi, ho, wo) = (c.h_in.at(t), c.w_in.at(t), c.h_out.at(t), c.w_out.at(t));
     let out = |y: usize, x: usize, ch: usize| a.add(c.out.off + y * c.out.h + x * c.out.w + ch * c.out.c);
     if c.depthwise() {
@@ -240,9 +240,9 @@ unsafe fn conv(a: *mut f32, c: &Conv, t: usize, w: &[Vec<f32>], packed: &[gemm::
         let src = ConvRows { c, a, g, hw: [hi, wi, wo], hw_one: ho == 1, order };
         if ho == 1 {
             let o = out(0, 0, g * cog);
-            packed[c.packed[g]].run(&src, wo, k, cog, Output { row: |i| o.add(order.pos(i) * c.out.w), stride: c.out.c });
+            gemm::run(&src, wo, &w[c.packed[g]], k, cog, |i, j, v| *o.add(order.pos(i) * c.out.w + j * c.out.c) = v);
         } else {
-            packed[c.packed[g]].run(&src, ho * wo, k, cog, Output { row: |i| out(i / wo, i % wo, g * cog), stride: c.out.c });
+            gemm::run(&src, ho * wo, &w[c.packed[g]], k, cog, |i, j, v| *out(i / wo, i % wo, g * cog + j) = v);
         }
     }
     epilogue_plane(a, c, ho, wo, w);
@@ -366,7 +366,7 @@ unsafe fn depthwise(a: *mut f32, c: &Conv, [hi, wi, ho, wo]: [usize; 4], w: &[Ve
 
 // four output positions of one channel at a time, every row read in tiles through copies padded with zeros on both sides
 unsafe fn depthwise_rows(a: *mut f32, c: &Conv, [hi, wi, ho, wo]: [usize; 4], w: &[Vec<f32>]) {
-    // Fixing the common 3x3 bounds lets the compiler unroll the tap loop.
+    // constant 3x3 bounds let the compiler unroll the taps
     if c.k == [3, 3] && c.dil[1] == 1 {
         depthwise_tile(a, c, [hi, wi, ho, wo], w, [3, 3], 1);
     } else {
@@ -460,13 +460,13 @@ unsafe fn layer_norm(a: *mut f32, x: Mat, out: Mat, m: usize, n: usize, gamma: &
 }
 
 // ONNX GRU, gates z r h, linear_before_reset = 1: x times W for every step at once, then step by step h times R and the gates
-unsafe fn gru(a: *mut f32, g: &Gru, w: &[Vec<f32>], packed: &[gemm::Packed]) {
+unsafe fn gru(a: *mut f32, g: &Gru, w: &[Vec<f32>]) {
     let (h, nb) = (g.h, g.batch);
     let (bw, br) = (&w[g.bw], &w[g.br]);
     let gx = a.add(g.scratch);
     let gh = gx.add(g.t * nb * 3 * h);
     let xs = gemm::Rows { rows: |i: usize| Row { p: a.add(g.x.off + (i / nb) * g.x.s0 + (i % nb) * g.x.s1), s: 1 }, k: g.i };
-    packed[g.packed[0]].run(&xs, g.t * nb, g.i, 3 * h, Output { row: |i| gx.add(i * 3 * h), stride: 1 });
+    gemm::run(&xs, g.t * nb, &w[g.packed[0]], g.i, 3 * h, |i, j, v| *gx.add(i * 3 * h + j) = v);
     for step in 0..g.t {
         let t = if g.reverse { g.t - 1 - step } else { step };
         let prev = |b: usize| -> Row {
@@ -480,7 +480,7 @@ unsafe fn gru(a: *mut f32, g: &Gru, w: &[Vec<f32>], packed: &[gemm::Packed]) {
             }
         };
         let hs = gemm::Rows { rows: prev, k: h };
-        packed[g.packed[1]].run(&hs, nb, h, 3 * h, Output { row: |i| gh.add(i * 3 * h), stride: 1 });
+        gemm::run(&hs, nb, &w[g.packed[1]], h, 3 * h, |i, j, v| *gh.add(i * 3 * h + j) = v);
         // each band reads its own rows of gx and gh and writes its own row of y
         let band = gemm::Apart(|b: usize| {
             let (x, r) = (gx.add((t * nb + b) * 3 * h), gh.add(b * 3 * h));
@@ -743,21 +743,21 @@ unsafe fn gather(a: *mut f32, g: &Gather, w: &[Vec<f32>]) {
 unsafe fn matmul(a: *mut f32, mm: &Matmul, t: usize) {
     let (x, y, o) = (&mm.a, &mm.b, &mm.out);
     let (m, k, n) = (mm.m.at(t), mm.k.at(t), mm.n.at(t));
-    let panels = n.div_ceil(gemm::SCRATCH_PANEL);
-    let packed = view_mut(a.add(mm.scratch), panels * gemm::SCRATCH_PANEL * k);
+    let panels = n.div_ceil(gemm::PANEL);
+    let packed = view_mut(a.add(mm.scratch), panels * gemm::PANEL * k);
     for b0 in 0..mm.batch[0] {
         for b1 in 0..mm.batch[1] {
             let (xa, yb, ob) = (x[0] + b0 * x[1] + b1 * x[2], y[0] + b0 * y[1] + b1 * y[2], o[0] + b0 * o[1] + b1 * o[2]);
             for q in 0..panels {
                 for kk in 0..k {
-                    for l in 0..gemm::SCRATCH_PANEL {
-                        let j = q * gemm::SCRATCH_PANEL + l;
-                        packed[(q * k + kk) * gemm::SCRATCH_PANEL + l] = if j < n { *a.add(yb + kk * y[3] + j * y[4]) } else { 0.0 };
+                    for l in 0..gemm::PANEL {
+                        let j = q * gemm::PANEL + l;
+                        packed[(q * k + kk) * gemm::PANEL + l] = if j < n { *a.add(yb + kk * y[3] + j * y[4]) } else { 0.0 };
                     }
                 }
             }
             let rows = gemm::Rows { rows: |i: usize| Row { p: a.add(xa + i * x[3]), s: x[4] as isize }, k };
-            gemm::run_scratch(&rows, m, packed, k, n, Output { row: |i| a.add(ob + i * o[3]), stride: 1 });
+            gemm::run(&rows, m, packed, k, n, |i, j, v| *a.add(ob + i * o[3] + j) = v);
         }
     }
 }
@@ -916,13 +916,13 @@ unsafe fn softmax(a: *mut f32, x: Mat, out: Mat, m: usize, n: usize, log: bool) 
 }
 
 // Safety: `op` was decoded against an arena of this size, every view checked to fit for frames up to the model's maximum.
-pub unsafe fn exec(a: *mut f32, op: &Op, w: &[Vec<f32>], matrices: &[gemm::Packed], t: usize) {
+pub unsafe fn exec(a: *mut f32, op: &Op, w: &[Vec<f32>], t: usize) {
     match op {
         Op::Fbank(f) => fbank(a, f, f.frames.at(t), w),
-        Op::Linear { x, out, m, k, n, packed, epi, .. } => linear(a, *x, *out, m.at(t), *k, *n, &matrices[*packed], epi, w),
-        Op::Conv(c) => conv(a, c, t, w, matrices),
+        Op::Linear { x, out, m, k, n, packed, epi, .. } => linear(a, *x, *out, m.at(t), *k, *n, *packed, epi, w),
+        Op::Conv(c) => conv(a, c, t, w),
         Op::LayerNorm { x, out, m, n, gamma, beta, eps } => layer_norm(a, *x, *out, m.at(t), *n, &w[*gamma], &w[*beta], *eps),
-        Op::Gru(g) => gru(a, g, w, matrices),
+        Op::Gru(g) => gru(a, g, w),
         Op::Copy { dims: d, src, dst } => {
             let d = dims(d, t);
             if src.s[3] == 1 && dst.s[3] == 1 {

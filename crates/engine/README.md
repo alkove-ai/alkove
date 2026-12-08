@@ -14,7 +14,7 @@ Rust, no dependencies, Apache-2.0.
   The rules are in [FORMAT.md](./FORMAT.md#how-results-are-computed).
 - **No allocation while it runs.** A session owns one arena of `f32`, sized when the file loads; inputs, outputs, state and work space live at fixed places in it.
 - **A file is checked when it loads.** Every instruction is checked against the arena and the weights before anything runs, as is every size. A malformed or crafted file is refused; it cannot make the engine read or write outside its memory.
-- **One thread, float compute.** GEMM reads packed int8 weights and applies their scales in registers. Activations and accumulation use `f32`.
+- **One thread, float compute.** Weights stored as int8 or 4 bits are unpacked to `f32` when the file loads.
 
 ## Use
 

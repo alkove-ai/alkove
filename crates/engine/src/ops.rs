@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use crate::format::{add, size, Reader, Weight, NONE};
-use crate::gemm::{PANEL, SCRATCH_PANEL, SEGS};
+use crate::format::{add, size, Reader, NONE};
+use crate::gemm::{PANEL, SEGS};
 use crate::Error;
 
 pub const FBANK: u32 = 1;
@@ -381,7 +381,7 @@ impl Span {
 
 struct Check<'a> {
     arena: usize,
-    weights: &'a [Weight<'a>],
+    weights: &'a [Vec<f32>],
     frames: usize,
 }
 
@@ -505,11 +505,11 @@ fn elementwise(out: (&View4, Span), ins: &[(&Operand, Option<Span>)]) -> Result<
 }
 
 // a table's length fixes its FFT's size: one plan per table, however many instructions read it
-fn fft(ffts: &mut [Option<Arc<Fft>>], weights: &[Weight<'_>], w: usize, m: usize) -> Arc<Fft> {
-    ffts[w].get_or_insert_with(|| Arc::new(Fft::new(m, &weights[w].floats()))).clone()
+fn fft(ffts: &mut [Option<Arc<Fft>>], weights: &[Vec<f32>], w: usize, m: usize) -> Arc<Fft> {
+    ffts[w].get_or_insert_with(|| Arc::new(Fft::new(m, &weights[w]))).clone()
 }
 
-pub fn decode(code: u32, words: &[u8], arena: usize, weights: &[Weight<'_>], ffts: &mut [Option<Arc<Fft>>], frames: usize) -> Result<Op, Error> {
+pub fn decode(code: u32, words: &[u8], arena: usize, weights: &[Vec<f32>], ffts: &mut [Option<Arc<Fft>>], frames: usize) -> Result<Op, Error> {
     let c = Check { arena, weights, frames };
     let r = &mut Reader::new(words);
     let op = match code {
@@ -777,7 +777,7 @@ pub fn decode(code: u32, words: &[u8], arena: usize, weights: &[Weight<'_>], fft
             let mut five = || -> Result<[usize; 5], Error> { Ok([r.usize()?, r.usize()?, r.usize()?, r.usize()?, r.usize()?]) };
             let (a, b, out) = (five()?, five()?, five()?);
             let scratch = r.usize()?;
-            let ss = c.span(scratch, &[(size(&[n.div_ceil(SCRATCH_PANEL), SCRATCH_PANEL, k])?, 1)])?;
+            let ss = c.span(scratch, &[(size(&[n.div_ceil(PANEL), PANEL, k])?, 1)])?;
             let sa = c.span(a[0], &[(batch[0], a[1]), (batch[1], a[2]), (m, a[3]), (k, a[4])])?;
             let sb = c.span(b[0], &[(batch[0], b[1]), (batch[1], b[2]), (k, b[3]), (n, b[4])])?;
             let so = c.span(out[0], &[(batch[0], out[1]), (batch[1], out[2]), (m, out[3]), (n, out[4])])?;

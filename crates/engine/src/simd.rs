@@ -139,17 +139,6 @@ mod imp {
             Self(vld1q_f32(p))
         }
         #[inline(always)]
-        pub unsafe fn load_i8_pair(p: *const i8) -> [Self; 2] {
-            let words = vmovl_s8(vld1_s8(p));
-            [Self(vcvtq_f32_s32(vmovl_s16(vget_low_s16(words)))), Self(vcvtq_f32_s32(vmovl_high_s16(words)))]
-        }
-        #[cfg(target_endian = "little")]
-        #[inline(always)]
-        pub unsafe fn load_i8(p: *const i8) -> Self {
-            let bytes = vcreate_s8(p.cast::<u32>().read_unaligned() as u64);
-            Self(vcvtq_f32_s32(vmovl_s16(vget_low_s16(vmovl_s8(bytes)))))
-        }
-        #[inline(always)]
         pub unsafe fn store(self, p: *mut f32) {
             vst1q_f32(p, self.0)
         }
@@ -247,106 +236,6 @@ mod imp {
 #[cfg(target_arch = "x86_64")]
 mod imp {
     use core::arch::x86_64::*;
-
-    #[cfg(target_feature = "avx512f")]
-    #[derive(Clone, Copy)]
-    pub struct F32x16(__m512);
-
-    #[cfg(target_feature = "avx512f")]
-    impl F32x16 {
-        #[inline(always)]
-        pub fn splat(x: f32) -> Self {
-            unsafe { Self(_mm512_set1_ps(x)) }
-        }
-        #[inline(always)]
-        pub unsafe fn load(p: *const f32) -> Self {
-            Self(_mm512_loadu_ps(p))
-        }
-        #[inline(always)]
-        pub unsafe fn load_i8(p: *const i8) -> Self {
-            Self(_mm512_cvtepi32_ps(_mm512_cvtepi8_epi32(_mm_loadu_si128(p.cast()))))
-        }
-        #[cfg(all(target_feature = "avx512bw", target_feature = "avx512vl"))]
-        #[inline(always)]
-        pub unsafe fn load_partial_i8(p: *const i8, count: usize) -> Self {
-            let bytes = _mm_maskz_loadu_epi8(((1u32 << count) - 1) as u16, p);
-            Self(_mm512_cvtepi32_ps(_mm512_cvtepi8_epi32(bytes)))
-        }
-        #[inline(always)]
-        pub unsafe fn store(self, p: *mut f32) {
-            _mm512_storeu_ps(p, self.0)
-        }
-        #[inline(always)]
-        pub fn sub(self, rhs: Self) -> Self {
-            unsafe { Self(_mm512_sub_ps(self.0, rhs.0)) }
-        }
-        #[inline(always)]
-        pub fn mul(self, rhs: Self) -> Self {
-            unsafe { Self(_mm512_mul_ps(self.0, rhs.0)) }
-        }
-        #[inline(always)]
-        pub fn mul_add(self, b: Self, c: Self) -> Self {
-            #[cfg(all(feature = "fma", target_feature = "fma"))]
-            unsafe {
-                Self(_mm512_fmadd_ps(self.0, b.0, c.0))
-            }
-            #[cfg(not(all(feature = "fma", target_feature = "fma")))]
-            unsafe {
-                Self(_mm512_add_ps(_mm512_mul_ps(self.0, b.0), c.0))
-            }
-        }
-    }
-
-    #[cfg(target_feature = "avx2")]
-    #[derive(Clone, Copy)]
-    pub struct F32x8(__m256);
-
-    #[cfg(target_feature = "avx2")]
-    impl F32x8 {
-        #[inline(always)]
-        pub fn splat(x: f32) -> Self {
-            unsafe { Self(_mm256_set1_ps(x)) }
-        }
-        #[inline(always)]
-        pub unsafe fn load(p: *const f32) -> Self {
-            Self(_mm256_loadu_ps(p))
-        }
-        #[cfg(not(target_feature = "avx512f"))]
-        #[inline(always)]
-        pub unsafe fn load_i8(p: *const i8) -> Self {
-            Self(_mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(_mm_loadl_epi64(p.cast()))))
-        }
-        #[cfg(not(target_feature = "avx512f"))]
-        #[inline(always)]
-        pub fn mul(self, rhs: Self) -> Self {
-            unsafe { Self(_mm256_mul_ps(self.0, rhs.0)) }
-        }
-        #[cfg(not(target_feature = "avx512f"))]
-        #[inline(always)]
-        pub fn sub(self, rhs: Self) -> Self {
-            unsafe { Self(_mm256_sub_ps(self.0, rhs.0)) }
-        }
-        #[inline(always)]
-        pub unsafe fn store(self, p: *mut f32) {
-            _mm256_storeu_ps(p, self.0)
-        }
-        #[inline(always)]
-        pub fn mul_add(self, b: Self, c: Self) -> Self {
-            #[cfg(all(feature = "fma", target_feature = "fma"))]
-            unsafe {
-                Self(_mm256_fmadd_ps(self.0, b.0, c.0))
-            }
-            #[cfg(not(all(feature = "fma", target_feature = "fma")))]
-            unsafe {
-                Self(_mm256_add_ps(_mm256_mul_ps(self.0, b.0), c.0))
-            }
-        }
-        #[inline(always)]
-        pub unsafe fn four_rows(p: *const f32) -> [Self; 4] {
-            let a = F32x4::load(p);
-            [a.lane::<0>(), a.lane::<1>(), a.lane::<2>(), a.lane::<3>()].map(|v| Self(_mm256_broadcastss_ps(v.0)))
-        }
-    }
 
     #[derive(Clone, Copy)]
     pub struct F32x4(__m128);
@@ -582,26 +471,7 @@ mod imp {
     }
 }
 
-#[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
-pub use imp::F32x16;
-#[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-pub use imp::F32x8;
 pub use imp::{F32x4, I32x4};
-
-#[cfg(not(all(target_arch = "x86_64", target_feature = "avx2")))]
-impl F32x4 {
-    #[cfg(not(all(target_arch = "aarch64", target_endian = "little")))]
-    #[inline(always)]
-    pub unsafe fn load_i8(p: *const i8) -> Self {
-        let lanes = [0, 1, 2, 3].map(|i| *p.add(i) as f32);
-        Self::load(lanes.as_ptr())
-    }
-    #[inline(always)]
-    pub unsafe fn four_rows(p: *const f32) -> [Self; 4] {
-        let a = Self::load(p);
-        [a.lane::<0>(), a.lane::<1>(), a.lane::<2>(), a.lane::<3>()]
-    }
-}
 
 // self * b + c: two roundings, or one in the `fma` build (the only place that decides, with `madd`)
 impl F32x4 {

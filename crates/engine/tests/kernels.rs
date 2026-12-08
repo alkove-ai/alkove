@@ -99,15 +99,6 @@ fn noise(n: usize, seed: &mut u64) -> Vec<f32> {
         .collect()
 }
 
-// Match the selected rounding mode, keeping the reference loop independent of SIMD.
-fn product_sum(a: f32, b: f32, acc: f32) -> f32 {
-    if cfg!(all(feature = "fma", not(all(target_arch = "wasm32", target_feature = "simd128")), not(all(target_arch = "x86_64", not(target_feature = "fma"))))) {
-        a.mul_add(b, acc)
-    } else {
-        acc + a * b
-    }
-}
-
 fn run(bytes: &[u8], x: &[f32]) -> Vec<f32> {
     let model = Arc::new(Model::load(bytes).expect("load"));
     let mut s = Session::new(model).unwrap();
@@ -131,32 +122,10 @@ fn linear_as_plain_sums() {
             for j in 0..n {
                 let mut acc = 0f32;
                 for kk in 0..k {
-                    acc = product_sum(x[i * k + kk], wv[kk * n + j], acc);
+                    acc += x[i * k + kk] * wv[kk * n + j];
                 }
                 let want = alkove_engine::math::sigmoid(acc + bias[j]);
                 assert_eq!(got[i * n + j].to_bits(), want.to_bits(), "{m}x{k}x{n} at {i},{j}");
-            }
-        }
-    }
-}
-
-#[test]
-fn matmul_fits_the_models_eight_column_scratch() {
-    let mut seed = 17;
-    let (m, k) = (5, 7);
-    for n in [1usize, 8, 9, 16, 17, 33] {
-        let b = m * k;
-        let out = b + k * n;
-        let scratch = out + m * n;
-        let x = noise(out, &mut seed);
-        let mut plan = Plan::default();
-        let words = [1, 1, m, k, n, 0, 0, 0, k, 1, b, 0, 0, n, 1, out, 0, 0, n, 1, scratch];
-        plan.ops.push((15, words.map(|v| v as u32).to_vec()));
-        let got = run(&plan.bytes(scratch + n.next_multiple_of(8) * k, (0, out), (out, m * n)), &x);
-        for i in 0..m {
-            for j in 0..n {
-                let want = (0..k).fold(0.0, |acc, kk| product_sum(x[i * k + kk], x[b + kk * n + j], acc));
-                assert_eq!(got[i * n + j].to_bits(), want.to_bits());
             }
         }
     }
@@ -204,7 +173,7 @@ fn conv_as_plain_sums() {
                     };
                     for c in 0..cig {
                         let xv = ix.filter(|&i| i < wi).map_or(0.0, |i| x[(gr * cig + c) * wi + i]);
-                        acc = product_sum(xv, wv[(k * cig + c) * co + o], acc);
+                        acc += xv * wv[(k * cig + c) * co + o];
                     }
                 }
                 assert_eq!(got[o * wo + t].to_bits(), acc.to_bits(), "conv {ci}->{co} k{kw} s{st} g{g} tr {tr} at {o},{t}");
@@ -254,7 +223,7 @@ fn conv_2d_as_plain_sums() {
                             let (iy, ix) = (at(y, ky, 0).filter(|&i| i < hi), at(xo, kx, 1).filter(|&i| i < wi));
                             for c in 0..cig {
                                 let xv = iy.zip(ix).map_or(0.0, |(iy, ix)| x[((gr * cig + c) * hi + iy) * wi + ix]);
-                                acc = product_sum(xv, wv[((ky * k[1] + kx) * cig + c) * co + o], acc);
+                                acc += xv * wv[((ky * k[1] + kx) * cig + c) * co + o];
                             }
                         }
                     }
