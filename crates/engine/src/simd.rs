@@ -237,6 +237,37 @@ mod imp {
 mod imp {
     use core::arch::x86_64::*;
 
+    // AVX instructions: only in code that runs once avx2 is detected (gemm's wide kernel)
+    #[derive(Clone, Copy)]
+    pub struct F32x8(__m256);
+
+    impl F32x8 {
+        #[inline(always)]
+        pub fn splat(x: f32) -> Self {
+            unsafe { Self(_mm256_set1_ps(x)) }
+        }
+        #[inline(always)]
+        pub unsafe fn load(p: *const f32) -> Self {
+            Self(_mm256_loadu_ps(p))
+        }
+        #[inline(always)]
+        pub unsafe fn store(self, p: *mut f32) {
+            _mm256_storeu_ps(p, self.0)
+        }
+        // fused exactly where F32x4's is, so both widths give the same bits
+        #[inline(always)]
+        pub fn mul_add(self, b: Self, c: Self) -> Self {
+            #[cfg(all(feature = "fma", target_feature = "fma"))]
+            unsafe {
+                Self(_mm256_fmadd_ps(self.0, b.0, c.0))
+            }
+            #[cfg(not(all(feature = "fma", target_feature = "fma")))]
+            unsafe {
+                Self(_mm256_add_ps(_mm256_mul_ps(self.0, b.0), c.0))
+            }
+        }
+    }
+
     #[derive(Clone, Copy)]
     pub struct F32x4(__m128);
     #[derive(Clone, Copy)]
@@ -471,7 +502,70 @@ mod imp {
     }
 }
 
+#[cfg(target_arch = "x86_64")]
+pub use imp::F32x8;
 pub use imp::{F32x4, I32x4};
+
+// what the matrix kernel needs of a vector
+pub trait Lanes: Copy {
+    const N: usize;
+    fn splat(x: f32) -> Self;
+    unsafe fn load(p: *const f32) -> Self;
+    unsafe fn store(self, p: *mut f32);
+    fn mul_add(self, b: Self, c: Self) -> Self;
+    // the four floats at p, each in every lane
+    unsafe fn four(p: *const f32) -> [Self; 4];
+}
+
+impl Lanes for F32x4 {
+    const N: usize = 4;
+    #[inline(always)]
+    fn splat(x: f32) -> Self {
+        F32x4::splat(x)
+    }
+    #[inline(always)]
+    unsafe fn load(p: *const f32) -> Self {
+        F32x4::load(p)
+    }
+    #[inline(always)]
+    unsafe fn store(self, p: *mut f32) {
+        F32x4::store(self, p)
+    }
+    #[inline(always)]
+    fn mul_add(self, b: Self, c: Self) -> Self {
+        F32x4::mul_add(self, b, c)
+    }
+    #[inline(always)]
+    unsafe fn four(p: *const f32) -> [Self; 4] {
+        let a = F32x4::load(p);
+        [a.lane::<0>(), a.lane::<1>(), a.lane::<2>(), a.lane::<3>()]
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+impl Lanes for F32x8 {
+    const N: usize = 8;
+    #[inline(always)]
+    fn splat(x: f32) -> Self {
+        F32x8::splat(x)
+    }
+    #[inline(always)]
+    unsafe fn load(p: *const f32) -> Self {
+        F32x8::load(p)
+    }
+    #[inline(always)]
+    unsafe fn store(self, p: *mut f32) {
+        F32x8::store(self, p)
+    }
+    #[inline(always)]
+    fn mul_add(self, b: Self, c: Self) -> Self {
+        F32x8::mul_add(self, b, c)
+    }
+    #[inline(always)]
+    unsafe fn four(p: *const f32) -> [Self; 4] {
+        [0, 1, 2, 3].map(|r| F32x8::splat(*p.add(r)))
+    }
+}
 
 // self * b + c: two roundings, or one in the `fma` build (the only place that decides, with `madd`)
 impl F32x4 {

@@ -757,7 +757,7 @@ unsafe fn matmul(a: *mut f32, mm: &Matmul, t: usize) {
                 }
             }
             let rows = gemm::Rows { rows: |i: usize| Row { p: a.add(xa + i * x[3]), s: x[4] as isize }, k };
-            gemm::run(&rows, m, packed, k, n, |i, j, v| *a.add(ob + i * o[3] + j) = v);
+            gemm::run8(&rows, m, packed, k, n, |i, j, v| *a.add(ob + i * o[3] + j) = v);
         }
     }
 }

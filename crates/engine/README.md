@@ -6,9 +6,10 @@ Rust, no dependencies, Apache-2.0.
 
 ## What it guarantees
 
-- **The same result to the bit on every target.** It has been checked on ARM (NEON), x86-64 (SSE2), WebAssembly with SIMD, and WebAssembly without SIMD. To get there:
+- **The same result to the bit on every target.** It has been checked on ARM (NEON), x86-64 (SSE2, and AVX2 where the processor has it), WebAssembly with SIMD, and WebAssembly without SIMD. To get there:
   - no fused multiply-add, unless the `fma` feature is turned on;
   - every sum in a fixed order;
+  - matrix products on x86-64 use AVX2 when the processor has it, chosen at run time: eight columns per instruction instead of four, each column's sum in the same order;
   - its own `exp`, `ln`, `erf`, `tanh`, `sigmoid` and `gelu`, with four-lane versions equal to the scalar ones.
 
   The rules are in [FORMAT.md](./FORMAT.md#how-results-are-computed).
