@@ -8,7 +8,7 @@ import { decodeWav, encodeWav } from './dsp/wav'
 import { AlkoveError } from './errors'
 import { configure, isCached, onDiag, type Progress } from './loader'
 import { ENGINE_WASM, type Lang, lexModels, type ModelName, MODELS, RATE, spotModels } from './manifest'
-import { type ProcessOptions, type ProcessPart, type ProcessResult, withVoice } from './process'
+import { printOf, type ProcessOptions, type ProcessPart, type ProcessResult, type VoiceprintInput, withVoice } from './process'
 import { micPermission, supported } from './recipes/mic'
 import type { CallName } from './runtime/calls'
 import { Host } from './runtime/host'
@@ -156,8 +156,9 @@ export const Alkove = {
 
 function modelsOf(opts: ProcessOptions): ModelName[] {
   const names: ModelName[] = []
-  // Focus alone: the core's `alone`
-  const alone = opts.cue === false && !opts.normalize && typeof opts.focus === 'object' && !!opts.focus.voiceprint
+  // on the parsed print, as the core's `alone`: another Timbre's print is none
+  const f = typeof opts.focus === 'object' ? (opts.focus as { voiceprint?: VoiceprintInput; sample?: Float32Array }) : null
+  const alone = opts.cue === false && !opts.normalize && !!(printOf(f?.voiceprint) || f?.sample)
   if (opts.focus) names.push('focus', ...(alone ? [] : (['cue'] as const)), 'timbre')
   else if (opts.cue) names.push('cue')
   // a processor runs no language head

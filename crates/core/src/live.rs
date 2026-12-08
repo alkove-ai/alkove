@@ -59,7 +59,8 @@ impl Live {
     pub fn attach_timbre(&mut self, timbre: &Arc<Model>) -> Result<(), Error> {
         self.chain.attach_timbre(timbre)?;
         self.timbre = Some(timbre.clone());
-        if !self.chain.has_print() {
+        // a PrintThread learns only from Cue's phrases: without Cue it would wait forever
+        if !self.chain.has_print() && self.chain.has_cue() {
             self.auto = Some(PrintThread::new(timbre)?);
         }
         Ok(())
@@ -69,7 +70,7 @@ impl Live {
     pub fn set_print(&mut self, print: Option<&[f32]>) -> Result<(), Error> {
         self.chain.set_print(print)?;
         self.auto = match (print, &self.timbre) {
-            (None, Some(t)) => Some(PrintThread::new(t)?),
+            (None, Some(t)) if self.chain.has_cue() => Some(PrintThread::new(t)?),
             _ => None,
         };
         Ok(())
@@ -213,6 +214,18 @@ mod tests {
         let learned = run(&mut live, &voice(), 20);
         assert!(live.chain().has_print(), "{:?}", kinds(&learned));
         assert!(kinds(&learned).contains(&"voiceprint"), "{:?}", kinds(&learned));
+    }
+
+    #[test]
+    fn without_cue_no_print_is_learned() {
+        let Some([f, _, t]) = models() else { return };
+        let mut live = Live::new(&f, None, RATE, ChainOptions::default()).unwrap();
+        live.attach_timbre(&t).unwrap();
+        assert!(live.auto.is_none());
+        live.set_print(None).unwrap();
+        assert!(live.auto.is_none());
+        assert!(run(&mut live, &voice(), 5).is_empty());
+        assert!(!live.chain().has_print());
     }
 
     #[test]

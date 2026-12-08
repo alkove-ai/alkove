@@ -181,7 +181,7 @@ fn turn_options(turn: Option<&Bound<'_, PyAny>>, interrupt: Option<&Bound<'_, Py
     Ok((turn, interrupt))
 }
 
-// None unless one of them is on; they come from Cue's head
+// None unless one of them is on
 fn turns(turn: Option<&Bound<'_, PyAny>>, interrupt: Option<&Bound<'_, PyAny>>, speech: &SpeechParams, cue: Option<&Model>) -> PyResult<Option<Turns>> {
     let (turn, interrupt) = turn_options(turn, interrupt)?;
     if cue.is_none() && (turn.is_some() || interrupt.is_some()) {

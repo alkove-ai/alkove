@@ -121,7 +121,7 @@ pub struct Processor {
     auto: Option<AutoPrint>,
 }
 
-// Focus without Cue: no speech asked, a print or a sample given (none learned from Cue's phrases), no leveling on them
+// without a print or a sample Cue stays: the print is learned from its phrases
 pub fn alone(opts: &ProcessOptions) -> bool {
     opts.cue == Some(false) && !opts.normalize && opts.focus.as_ref().is_some_and(|f| f.print.is_some() || f.sample.is_some())
 }

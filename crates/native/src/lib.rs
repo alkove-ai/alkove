@@ -31,7 +31,6 @@ pub fn needed(m: Option<Arc<Model>>, name: &'static str) -> Result<Arc<Model>, E
     m.ok_or(Error::Missing(name))
 }
 
-// `cue: false` in the options: Focus alone, without Cue's phrases
 fn with_cue(cue: Option<Arc<Model>>, options: &Value) -> Result<Option<Arc<Model>>, Error> {
     if options.get("cue").and_then(Value::bool) == Some(false) {
         return Ok(None);

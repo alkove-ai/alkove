@@ -102,7 +102,7 @@ pub struct Chain {
     ran: (bool, bool),
     focus_ms: Option<f64>,
     told_mode: Option<Mode>,
-    // None: Focus alone, no phrase, so nothing that follows them (gate, near, level, the print learned from the stream)
+    // None: `normalize` does nothing and no print is learned from the stream
     cue: Option<Cue>,
     opts: ChainOptions,
     cue_in: Chunker,
@@ -257,6 +257,10 @@ impl Chain {
 
     pub fn has_print(&self) -> bool {
         self.printed
+    }
+
+    pub fn has_cue(&self) -> bool {
+        self.cue.is_some()
     }
 
     pub fn speaking(&self) -> bool {
@@ -840,7 +844,6 @@ mod tests {
         };
         let ((with, heard), (alone, none)) = (run(Some(&c)), run(None));
         assert!(heard > 0 && none == 0, "{heard} {none}");
-        // nothing that follows the phrases is on: the same audio to the bit
         assert!(with == alone);
         for o in [ChainOptions { gate: true, ..ChainOptions::default() }, ChainOptions { near: Some(10.0), ..ChainOptions::default() }] {
             assert!(matches!(Chain::new(&f, None, o), Err(Error::Missing("cue"))));

@@ -290,7 +290,7 @@ def test_live_at_48_khz_gives_out_what_comes_in(models):
 
 
 def test_cue_false_runs_focus_alone(models):
-    # a print given (none is learned without Cue's phrases) and nothing that follows the phrases: the same audio as with Cue, and no speech
+    # a print given: none is learned without Cue
     pcm = mix().astype(np.float32) / 32768
     alone, vp = load(["focus"]), user_print(models)
     a, b = alkove.Live(models, 16000, voiceprint=vp), alkove.Live(alone, 16000, cue=False, voiceprint=vp)

@@ -60,6 +60,14 @@ describe('every option does something', () => {
     expect(maxDiff(recorded.audio, plain.audio)).toBeGreaterThan(1e-3)
   })
 
+  it('cue false with another Timbre model print: Cue learns the print, as with none', async () => {
+    const pcm = mix()
+    const old = { ...(await (await Timbre.create()).embed(wav('enroll.wav'))).toJSON(), model: 'alkove-timbre-0' }
+    const r = await Alkove.process({ pcm, rate: 16000 }, { focus: { voiceprint: old }, cue: false })
+    expect(r.speech).toEqual([])
+    expect(maxDiff(r.audio, (await Alkove.process({ pcm, rate: 16000 }, { focus: true, cue: false })).audio)).toBe(0)
+  })
+
   it('cue params: a longer stopSecs joins segments, a higher confidence finds less speech', () => {
     const s = wav('speech.wav')
     const base = processPcm(engine, s, { cue: true }).speech

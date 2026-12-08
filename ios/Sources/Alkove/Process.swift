@@ -97,7 +97,7 @@ func processOptions(focus: Bool, print: Voiceprint?, strength: Double, cue: Bool
 }
 
 private func check(_ models: Models, _ opts: Value) throws {
-    // Focus alone: the core's `alone` (process.rs)
+    // kept in step with the core's `alone` (process.rs)
     let alone = opts["cue"] == .bool(false) && opts["normalize"] != .bool(true) && (opts["focus"]?["print"]?.isNull == false || opts["focus"]?["sample"] != nil)
     if opts["focus"]?.isNull == false { try alone ? models.need("focus") : models.need("focus", "cue") } else if opts["cue"] == .bool(true) { try models.need("cue") }
     if opts["spot"]?.isNull == false { try models.need("spot") }

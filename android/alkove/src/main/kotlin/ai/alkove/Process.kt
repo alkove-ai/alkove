@@ -136,7 +136,7 @@ internal fun processOptions(focus: Boolean, print: Voiceprint?, strength: Double
 }
 
 private fun check(models: Models, opts: Map<String, Any?>) {
-    // Focus alone: the core's `alone` (process.rs)
+    // kept in step with the core's `alone` (process.rs)
     val focus = opts["focus"] as Map<*, *>?
     val alone = opts["cue"] == false && opts["normalize"] != true && (focus?.get("print") != null || focus?.get("sample") != null)
     if (focus != null) { if (alone) models.need("focus") else models.need("focus", "cue") } else if (opts["cue"] == true) models.need("cue")

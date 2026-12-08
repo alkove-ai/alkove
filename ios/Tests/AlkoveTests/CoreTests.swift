@@ -170,7 +170,7 @@ final class SampleTests: XCTestCase {
         XCTAssertNotEqual(told.audio, try process(models: models, pcm: pcm, voiceprint: print).audio, "Focus reads the sample")
     }
 
-    // a print given (none is learned without Cue's phrases) and nothing that follows the phrases: the same audio as with Cue, and no speech
+    // a print given: none is learned without Cue
     func testCueFalseRunsFocusAlone() throws {
         let pcm = Fixtures.stream(21, 8)
         let models = try Fixtures.load("focus", "cue"), alone = try Fixtures.load("focus")

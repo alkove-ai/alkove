@@ -225,7 +225,7 @@ class CoreTest {
         assertTrue(Live(models, 16000, voiceprint = recording).use(live).contentEquals(Live(models, 16000).use { it.setVoiceprint(recording); live(it) }))
     }
 
-    // a print given (none is learned without Cue's phrases) and nothing that follows the phrases: the same audio as with Cue, and no speech
+    // a print given: none is learned without Cue
     @Test
     fun cueFalseRunsFocusAlone() {
         val pcm = stream(21, 8)

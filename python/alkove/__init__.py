@@ -301,7 +301,7 @@ class Processor:
 
 def _check(models: Models, opts: dict) -> None:
     if opts["focus"]:
-        # Focus alone: the core's `alone` (process.rs)
+        # kept in step with the core's `alone` (process.rs)
         alone = opts["cue"] is False and not opts["normalize"] and (opts["focus"]["print"] is not None or opts["focus"].get("sample") is not None)
         _needs(models, "focus", *([] if alone else ["cue"]))
     elif opts["cue"]:
