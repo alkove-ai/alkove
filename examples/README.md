@@ -20,6 +20,7 @@ Plain HTML pages on the built package (`pnpm build` first), served from the repo
 | [`call.html`](./call.html) | `createCallInput`: listen to your own voice after Focus, raw / processed toggle |
 | [`wake-then-voice.html`](./wake-then-voice.html) | `createAgentInput` and `agent.spot()`: only the sentence opened by the word is kept |
 | [`align.html`](./align.html) | `createAligner` and `Alkove.align`: a text whose words light up as you read it, or as a recording of it plays |
+| [`whisper.html`](./whisper.html) | `createAgentInput` and the diag `speech.whisper`: a whisper let through, each phrase to play back |
 
 They load the models from `../models/` (`npx alkove models models`); remove `modelBaseUrl` to load them from Hugging Face.
 

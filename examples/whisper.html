@@ -1,0 +1,89 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alkove whispers</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; color: #111; background: #fff; }
+  button { font: inherit; padding: 0.4rem; }
+  #now { font-size: 1.6rem; padding: 1rem; background: #f4f4f4; }
+  #now.whisper { background: #ffd9c2; }
+  li { margin: 0.6rem 0; }
+  audio { display: block; }
+</style>
+<h1>A whisper, let through</h1>
+<p>Speak, whisper, cough. Once a whisper has lasted 1 s, the raw microphone passes instead of Focus, until you speak aloud or stay quiet for 10 s.</p>
+<p><button id="start">Start</button></p>
+<p id="now">Stopped</p>
+<ol id="phrases" reversed></ol>
+<script type="module">
+  import { Alkove, createAgentInput } from '../packages/alkove/dist/index.js'
+
+  Alkove.configure({ modelBaseUrl: '../models/' })
+  const $ = (id) => document.getElementById(id)
+  let input = null
+  let whispers = []
+
+  function now(text, whisper = false) {
+    $('now').textContent = text
+    $('now').className = whisper ? 'whisper' : ''
+  }
+
+  // 16 kHz float samples as a WAV the page can play
+  function wav(pcm) {
+    const x = new Float32Array(pcm)
+    const v = new DataView(new ArrayBuffer(44 + x.length * 2))
+    const tag = (at, s) => [...s].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)))
+    tag(0, 'RIFF')
+    v.setUint32(4, 36 + x.length * 2, true)
+    tag(8, 'WAVEfmt ')
+    v.setUint32(16, 16, true)
+    v.setUint16(20, 1, true)
+    v.setUint16(22, 1, true)
+    v.setUint32(24, 16000, true)
+    v.setUint32(28, 32000, true)
+    v.setUint16(32, 2, true)
+    v.setUint16(34, 16, true)
+    tag(36, 'data')
+    v.setUint32(40, x.length * 2, true)
+    x.forEach((s, i) => v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, s)) * 32767, true))
+    return URL.createObjectURL(new Blob([v], { type: 'audio/wav' }))
+  }
+
+  $('start').onclick = async () => {
+    if (input) {
+      input.dispose()
+      input = null
+      $('start').textContent = 'Start'
+      return now('Stopped')
+    }
+    $('start').disabled = true
+    now('Loading the models…')
+    try {
+      whispers = []
+      input = await createAgentInput()
+      const ready = ({ mode, reason }) => input && now(mode !== 'raw' ? 'Listening' : !reason || reason === 'loading' ? 'Loading the models…' : `Not ready: ${reason}`)
+      ready({ mode: input.mode })
+      input.on('mode', ready)
+      input.on('diag', (d) => {
+        if (d.code !== 'speech.whisper') return
+        if (d.on) whispers.push({ start: d.start, end: Infinity })
+        else if (whispers.length) whispers.at(-1).end = d.at
+        now(d.on ? `Whisper since ${d.start.toFixed(1)} s, told at ${d.at.toFixed(1)} s` : 'Listening', d.on)
+      })
+      input.on('utterance', ({ pcm, start, end }) => {
+        const whispered = whispers.some((w) => w.start < end && w.end > start)
+        const li = document.createElement('li')
+        const player = Object.assign(document.createElement('audio'), { controls: true, src: wav(pcm) })
+        // the loudspeaker would open phrases of its own
+        player.onplay = () => input?.listen(false)
+        player.onpause = () => input?.listen(true)
+        li.append(`${whispered ? 'whisper' : 'voice'}, ${start.toFixed(1)} to ${end.toFixed(1)} s`, player)
+        $('phrases').prepend(li)
+      })
+      $('start').textContent = 'Stop'
+    } catch (e) {
+      now(e.message)
+    }
+    $('start').disabled = false
+  }
+</script>
