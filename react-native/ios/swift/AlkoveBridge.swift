@@ -306,7 +306,8 @@ import Alkove
       turn: turn ?? TurnParams(),
       wake: wake,
       lowPower: o["lowPower"] as? Bool,
-      langs: o["langs"] as? [String] ?? []
+      langs: o["langs"] as? [String] ?? [],
+      whispers: o["whispers"] as? Bool ?? false
     )
   }
 

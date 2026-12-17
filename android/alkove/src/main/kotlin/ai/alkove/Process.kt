@@ -127,11 +127,11 @@ internal fun voiceOf(models: Models, voiceprint: Any?): Pair<Voiceprint?, FloatA
 }
 
 // a print runs Focus; `sample` apart from the print only for the tests
-internal fun processOptions(focus: Boolean, print: Voiceprint?, strength: Double, cue: Boolean?, speech: SpeechParams?, normalize: Boolean, trace: Boolean, rate: Int, words: List<Any>?, context: String, sample: FloatArray? = null, lowPower: Boolean = false): Map<String, Any?> {
+internal fun processOptions(focus: Boolean, print: Voiceprint?, strength: Double, cue: Boolean?, speech: SpeechParams?, normalize: Boolean, trace: Boolean, rate: Int, words: List<Any>?, context: String, sample: FloatArray? = null, lowPower: Boolean = false, whispers: Boolean = false): Map<String, Any?> {
     val ws = words.orEmpty().map { Word.of(it).value }
     return mapOf(
         // ProcessOptions reads the print and the sample as JSON numbers, not as a FloatArray
-        "focus" to if (focus || print != null) mapOf("print" to print?.embedding?.map(Float::toDouble), "strength" to strength, "lowPower" to lowPower) + (if (sample != null) mapOf("sample" to sample.map(Float::toDouble)) else emptyMap()) else null,
+        "focus" to if (focus || print != null) mapOf("print" to print?.embedding?.map(Float::toDouble), "strength" to strength, "lowPower" to lowPower, "whispers" to whispers) + (if (sample != null) mapOf("sample" to sample.map(Float::toDouble)) else emptyMap()) else null,
         "cue" to cue,
         "speech" to (speech ?: SpeechParams()).value(),
         "normalize" to normalize,
@@ -164,12 +164,14 @@ class Processor @JvmOverloads constructor(
     context: String = "anywhere",
     /** Focus without its separator, as a device too slow for it runs; a recording never depends on the device's speed. */
     lowPower: Boolean = false,
+    /** True: a whisper of half a second or more passes as the microphone gives it, Focus removing whispers (diag `speech.whisper`). */
+    whispers: Boolean = false,
 ) : AutoCloseable {
     private val handle: Handle
 
     init {
         val (print, sample) = voiceOf(models, voiceprint)
-        val opts = processOptions(focus, print, strength, cue, speech, normalize, trace, rate, words, context, sample, lowPower)
+        val opts = processOptions(focus, print, strength, cue, speech, normalize, trace, rate, words, context, sample, lowPower, whispers)
         check(models, opts)
         val o = Values.encode(opts)
         val spot = models.spotPtr()
@@ -210,9 +212,10 @@ fun process(
     words: List<Any>? = null,
     context: String = "anywhere",
     lowPower: Boolean = false,
+    whispers: Boolean = false,
 ): Part {
     val (print, sample) = voiceOf(models, voiceprint)
-    return processWith(models, pcm, rate, processOptions(focus, print, strength, cue, speech, normalize, trace, Alkove.RATE, words, context, sample, lowPower))
+    return processWith(models, pcm, rate, processOptions(focus, print, strength, cue, speech, normalize, trace, Alkove.RATE, words, context, sample, lowPower, whispers))
 }
 
 // the options as they are, a sample apart from the print included
@@ -224,8 +227,8 @@ internal fun processWith(models: Models, pcm: FloatArray, rate: Int, opts: Map<S
     return partOf(models.pinned { Native.process(models.ptr("focus"), models.ptr("cue"), spot, models.ptr("timbre"), x, x.size, o) })
 }
 
-private fun chainOptions(gate: Boolean, normalize: Boolean, strength: Double, print: Voiceprint?, sample: FloatArray?, speech: SpeechParams?, sleep: Boolean, near: Boolean, lowPower: Boolean?, cue: Boolean) =
-    Values.encode(mapOf("gate" to gate, "normalize" to normalize, "strength" to strength, "print" to print?.embedding, "sample" to sample, "speech" to (speech ?: SpeechParams()).value(), "sleep" to sleep, "levels" to true, "near" to near, "lowPower" to lowPower, "cue" to cue))
+private fun chainOptions(gate: Boolean, normalize: Boolean, strength: Double, print: Voiceprint?, sample: FloatArray?, speech: SpeechParams?, sleep: Boolean, near: Boolean, lowPower: Boolean?, cue: Boolean, whispers: Boolean) =
+    Values.encode(mapOf("gate" to gate, "normalize" to normalize, "strength" to strength, "print" to print?.embedding, "sample" to sample, "speech" to (speech ?: SpeechParams()).value(), "sleep" to sleep, "levels" to true, "near" to near, "lowPower" to lowPower, "cue" to cue, "whispers" to whispers))
 
 /** The real-time chain, one hop of 256 samples at 16 kHz at a time: Focus, Cue, the mix with the raw mic, the level, the gate; its output is [delay] samples late, each speech end carries its [PhraseLevel]. `voiceprint` as for [Processor]; `near`: a voice 10 dB under the session's main one is no speech, but a diag `speech.far`. */
 class Chain @JvmOverloads constructor(
@@ -241,6 +244,8 @@ class Chain @JvmOverloads constructor(
     lowPower: Boolean? = null,
     /** False: Focus alone, Cue neither needed nor run: no speech events, so no `gate` or `near`, no leveling with `normalize`, and no print learned from the stream (give a `voiceprint`). */
     cue: Boolean = true,
+    /** True: a whisper of half a second or more passes as the microphone gives it, Focus removing whispers (diag `speech.whisper`); Cue then runs a second time, on the microphone. */
+    whispers: Boolean = false,
 ) : AutoCloseable {
     private val handle: Handle
     private val records = DoubleArray(4 * 16)
@@ -248,7 +253,7 @@ class Chain @JvmOverloads constructor(
     init {
         if (cue) models.need("focus", "cue") else models.need("focus")
         val (print, sample) = voiceOf(models, voiceprint)
-        val o = chainOptions(gate, normalize, strength, print, sample, speech, sleep, near, lowPower, cue)
+        val o = chainOptions(gate, normalize, strength, print, sample, speech, sleep, near, lowPower, cue, whispers)
         handle = models.pinned { Handle(Native.chainNew(models.ptr("focus"), models.ptr("cue"), models.ptr("timbre"), o), Native::chainFree) }
     }
 
@@ -333,6 +338,8 @@ class Live @JvmOverloads constructor(
     lowPower: Boolean? = null,
     /** As for [Chain]. */
     cue: Boolean = true,
+    /** As for [Chain]. */
+    whispers: Boolean = false,
 ) : AutoCloseable {
     private val handle: Handle
     private var out = FloatArray(0)
@@ -340,7 +347,7 @@ class Live @JvmOverloads constructor(
     init {
         if (cue) models.need("focus", "cue") else models.need("focus")
         val (print, sample) = voiceOf(models, voiceprint)
-        val o = chainOptions(gate, normalize, strength, print, sample, speech, sleep, near, lowPower, cue)
+        val o = chainOptions(gate, normalize, strength, print, sample, speech, sleep, near, lowPower, cue, whispers)
         handle = models.pinned { Handle(Native.liveNew(models.ptr("focus"), models.ptr("cue"), models.ptr("timbre"), rate.toDouble(), o), Native::liveFree) }
     }
 

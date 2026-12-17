@@ -1,6 +1,6 @@
 # Alkove for Android
 
-On-device voice input for Android: Focus keeps the user's voice, and a whisper gets past it; Cue finds speech; Spot hears any typed word, or follows a text as it is read (`AlignInput`); Timbre knows a voice. The same core as the web and Python packages, natively, in Kotlin: for the same 16 kHz audio, the output is the same to the bit.
+On-device voice input for Android: Focus keeps the user's voice, and with `whispers` a whisper gets past it; Cue finds speech; Spot hears any typed word, or follows a text as it is read (`AlignInput`); Timbre knows a voice. The same core as the web and Python packages, natively, in Kotlin: for the same 16 kHz audio, the output is the same to the bit.
 
 ```kotlin
 // settings.gradle.kts

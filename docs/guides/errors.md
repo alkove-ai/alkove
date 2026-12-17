@@ -125,7 +125,7 @@ const off = Alkove.onDiag((d) => console.warn(d.code, d))
 | `mic.twice` | warn | two inputs on the same microphone | | use `input.spot()` on one input |
 | `mic.browser` | info | raw for 2 s on a microphone the SDK opened: the browser's noise suppression and gain on; off once the models run | `noiseSuppression`, `autoGainControl` asked; `applied`, what the track reports (`null` when the browser does not tell) | nothing |
 | `speech.far` | info | with `near`, a voice far under the session's kept out of the phrases | `start`, `end`, `voiceDb`, `noiseDb`, `refDb` | nothing |
-| `speech.whisper` | info | the user has whispered for 0.5 s or more: the raw microphone passes ([Whispers](/docs/models/focus/#whispers)); then again when it is over and Focus is back | `on`, `at`; `start` when `on` | nothing |
+| `speech.whisper` | info | with `whispers` on, the user has whispered for 0.5 s or more: the raw microphone passes ([Whispers](/docs/models/focus/#whispers)); then again when it is over and Focus is back | `on`, `at`; `start` when `on` | nothing |
 | `speech.other-voice` | info | with `onlyMyVoice`, a phrase in another voice than the print's was not told; after a `speechcancel` when a phrase heard whole turned out to be another voice's | `start`, `voice` (the likeness to the print) | nothing |
 | `config.late` | warn | `Alkove.configure()` after the first input | | configure first |
 | `models.default-host` | warn | a model comes from Hugging Face | | self-host in production |

@@ -20,11 +20,12 @@ pub struct FocusOptions {
     pub sample: Option<Vec<f32>>,
     // Focus without its separator, as on a device too slow for it; a recording is never judged by the device's speed
     pub low_power: bool,
+    pub whispers: bool,
 }
 
 impl Default for FocusOptions {
     fn default() -> Self {
-        FocusOptions { print: None, strength: 1.0, sample: None, low_power: false }
+        FocusOptions { print: None, strength: 1.0, sample: None, low_power: false, whispers: false }
     }
 }
 
@@ -157,7 +158,7 @@ impl Processor {
                 levels: false,
                 near: None,
                 low_power: Some(f.low_power),
-                whisper: true,
+                whisper: f.whispers,
             };
             let cue = if alone(&opts) { None } else { Some(model(&models.cue, "cue")?) };
             let mut c = Chain::new(&model(&models.focus, "focus")?, cue.as_ref(), o)?;
@@ -428,7 +429,7 @@ pub fn process(models: &Models, pcm: &[f32], opts: ProcessOptions) -> Result<Par
 }
 
 impl ProcessOptions {
-    // { focus: null | { print, strength, sample, lowPower }, cue: null | bool, speech: { confidence, exitConfidence, startSecs, stopSecs }, normalize, trace, rate, spot: null | { words, context } }
+    // { focus: null | { print, strength, sample, lowPower, whispers }, cue: null | bool, speech: { confidence, exitConfidence, startSecs, stopSecs }, normalize, trace, rate, spot: null | { words, context } }
     pub fn from_value(v: &Value) -> Result<ProcessOptions, Error> {
         let d = ProcessOptions::default();
         let num = |o: &Value, k: &str, or: f64| o.get(k).and_then(Value::num).unwrap_or(or);
@@ -437,7 +438,13 @@ impl ProcessOptions {
             Some(f @ Value::Obj(_)) => {
                 let print = f.get("print").and_then(Value::arr).map(|a| a.iter().map(|x| x.num().unwrap_or(f64::NAN) as f32).collect());
                 let sample = f.get("sample").and_then(Value::arr).map(|a| a.iter().map(|x| x.num().unwrap_or(f64::NAN) as f32).collect());
-                Some(FocusOptions { print, strength: num(f, "strength", 1.0), sample, low_power: f.get("lowPower").and_then(Value::bool).unwrap_or(false) })
+                Some(FocusOptions {
+                    print,
+                    strength: num(f, "strength", 1.0),
+                    sample,
+                    low_power: f.get("lowPower").and_then(Value::bool).unwrap_or(false),
+                    whispers: f.get("whispers").and_then(Value::bool).unwrap_or(false),
+                })
             }
             _ => None,
         };

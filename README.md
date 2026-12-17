@@ -44,7 +44,7 @@
 
 - **The other voices stay out.** On meetings recorded on headset microphones (AMI), words from other people reaching the transcript drop from 17 per minute to 2.3. Denoisers let 19 or more through.
 - **Far voices stay out without a voiceprint.** With `near`, a colleague across the room or a video on another device opens no turn: it goes by loudness against the user's own voice, nothing biometric.
-- **A whisper gets through.** A whisper has no voice in it, and to Focus it is noise: once one has lasted half a second, the SDK lets the microphone pass until the user speaks aloud again. [How it works](https://alkove.ai/docs/models/focus/#whispers).
+- **A whisper can get through.** A whisper has no voice in it, and to Focus it is noise: with `whispers` on, once one has lasted half a second, the SDK lets the microphone pass until the user speaks aloud again. [How it works](https://alkove.ai/docs/models/focus/#whispers).
 - **Any word is a wake word.** Type it in one of 11 languages: no training, no recording session. 85 % recall at one false alarm per hour.
 - **A text followed as it is read.** Give a script: the word being read comes about 0.3 s after it starts, then each word with when it was said, on the microphone or in a file, in the same 11 languages. [The guide](https://alkove.ai/docs/guides/alignment/).
 - **Answers sooner.** At the same share of turns cut off, Cue ends a turn about 290 ms sooner than a silence timeout.

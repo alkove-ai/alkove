@@ -923,6 +923,8 @@ data class AgentOptions @JvmOverloads constructor(
     val lowPower: Boolean? = null,
     /** An [Event.Language] per utterance among these, the wake words' and the commands' languages: Spot's bottom and its language head on Focus's output, no top. */
     val langs: List<String> = emptyList(),
+    /** True: a whisper of half a second or more passes as the microphone gives it, Focus removing whispers (diag `speech.whisper`); Cue then runs a second time, on the microphone. */
+    val whispers: Boolean = false,
 ) {
     init {
         checkVoice(voiceprint)
@@ -932,7 +934,7 @@ data class AgentOptions @JvmOverloads constructor(
 
 internal fun agentPipelineOptions(opts: AgentOptions, print: Voiceprint?, output: Map<String, Any?>, sample: FloatArray? = null, learn: Boolean = false) =
     mapOf(
-        "chain" to mapOf("gate" to false, "normalize" to true, "strength" to 1.0, "print" to print?.embedding, "sample" to sample, "levels" to true, "near" to opts.near, "lowPower" to opts.lowPower),
+        "chain" to mapOf("gate" to false, "normalize" to true, "strength" to 1.0, "print" to print?.embedding, "sample" to sample, "levels" to true, "near" to opts.near, "lowPower" to opts.lowPower, "whispers" to opts.whispers),
         "learn" to learn,
         "keepRecent" to opts.keepRecent,
         "trace" to opts.trace,

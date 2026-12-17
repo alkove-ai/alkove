@@ -97,7 +97,7 @@ fn main() {
             continue;
         }
         let run = |whisper: bool| {
-            let chain = obj(&[("levels", true.into()), ("near", true.into()), ("whisper", whisper.into())]);
+            let chain = obj(&[("levels", true.into()), ("near", true.into()), ("whispers", whisper.into())]);
             let o = PipelineOptions::from_value(&obj(&[("chain", chain), ("turn", true.into()), ("output", obj(&[("utterance", true.into())]))])).unwrap();
             let mut p = Pipeline::new(Some(&focus), Some(&cue), None, o).unwrap();
             p.attach_timbre(&timbre).unwrap();

@@ -55,11 +55,11 @@ With `wake` on an agent input, each wake word decides at once, for the request t
 
 ## Whispers
 
-A whisper has no voice in it, and to Focus it is noise. The SDK listens for one on the microphone beside Focus. Once one has lasted half a second, or longer when it is faint, the raw microphone passes: the output, Cue and Spot hear the whisper as it is. Focus comes back when the user speaks again for half a second, or after 10 s without a whisper. The diag `speech.whisper` tells both, with the time the whisper began.
+A whisper has no voice in it, and to Focus it is noise. With `whispers` on, the SDK listens for one on the microphone beside Focus. Once one has lasted half a second, or longer when it is faint, the raw microphone passes: the output, Cue and Spot hear the whisper as it is. Focus comes back when the user speaks again for half a second, or after 10 s without a whisper. The diag `speech.whisper` tells both, with the time the whisper began.
 
 The phrase starts where the whisper did: its `speechstart` carries that time, and its utterance has the first words, taken back from the microphone. The continuous audio is not changed after the fact: on a call, and in what `process()` returns, a whisper is heard from the moment it was told.
 
-It runs on every platform, in live inputs and in `process()`, with Cue, and needs no other file: the first of Cue's plans runs a second time, on the microphone. A print says nothing of a whisper, so the SDK cannot tell whose it is: with `onlyMyVoice`, whispers stay out, as before.
+It is off by default: a noise taken for a whisper lets the raw microphone through, noise included, and the first of Cue's plans runs a second time, on the microphone. It runs on every platform, in live inputs and in `process()`, with Cue, and needs no other file: `whispers: true` in a call's or an agent's options on the web, React Native, Flutter and iOS (`AgentOptions`), `whispers = true` on Android, `whispers=True` in Python's `Live`, `Chain` and `process`; for `process()` on the web, `focus: { whispers: true }`. A print says nothing of a whisper, so the SDK cannot tell whose it is: with `onlyMyVoice`, whispers stay out.
 
 To know when someone whispers, without Focus, see [whispers alone](/docs/models/cue/#whispers-alone).
 

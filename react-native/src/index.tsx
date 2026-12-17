@@ -278,6 +278,8 @@ export interface AgentOptions {
   trace?: boolean;
   // a `language` event per utterance among these, the wake words' and the commands' languages: Spot's bottom and its language head, no top
   langs?: Lang[];
+  // true: a whisper of half a second or more passes as the mic gives it (diag `speech.whisper`); Cue then runs a second time, on the mic
+  whispers?: boolean;
 }
 
 export interface AlignerOptions {

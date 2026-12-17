@@ -36,7 +36,7 @@ export interface RealtimeOptions {
   transcript?: TranscriptJSON
   verify?: boolean
   onlyMyVoice?: boolean
-  chain?: ChainOptions & { levels?: boolean; near?: boolean }
+  chain?: ChainOptions & { levels?: boolean; near?: boolean; whispers?: boolean }
   words?: WordJSON[]
   context?: Context
   // an agent's wake words: Spot on the raw mic, each word decides far for what follows

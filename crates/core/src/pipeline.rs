@@ -1530,7 +1530,7 @@ mod tests {
             b[at..].as_chunks::<2>().0.iter().map(|s| i16::from_le_bytes(*s) as f32 / 32768.0).collect::<Vec<f32>>()
         };
         let run = |pcm: &[f32], whisper: bool, only_my_voice: bool| {
-            let o = obj([("chain", obj([("whisper", whisper.into())])), ("onlyMyVoice", only_my_voice.into()), ("output", obj([("utterance", true.into())]))]);
+            let o = obj([("chain", obj([("whispers", whisper.into())])), ("onlyMyVoice", only_my_voice.into()), ("output", obj([("utterance", true.into())]))]);
             let mut p = Pipeline::new(Some(&focus), Some(&cue), None, PipelineOptions::from_value(&o).unwrap()).unwrap();
             let (mut out, mut told, mut phrases) = (Vec::new(), Vec::new(), Vec::new());
             for hop in [pcm, &[0.0; 32000]].concat().as_chunks::<HOP>().0 {

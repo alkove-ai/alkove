@@ -42,7 +42,7 @@ Nothing is cut: `audio` is continuous, `speechstart` / `speechend` tell where th
 
 - `near: true`: a voice 10 dB under the user's, a colleague across the room or a video on another device, opens no phrase. No voiceprint: it goes by loudness.
 - `input.listen(false)` mutes (the phrase under way comes as `speechcancel`), `input.hold()` / `input.release()` hold to talk.
-- A whisper of half a second or more passes: to Focus it is noise, so the raw microphone goes out until the user speaks aloud again (diag `speech.whisper`), on a call too. With `onlyMyVoice` it stays out, since nothing tells whose it is.
+- `whispers: true`: a whisper of half a second or more passes. To Focus it is noise, so the raw microphone goes out until the user speaks aloud again (diag `speech.whisper`), on a call too. With `onlyMyVoice` it stays out, since nothing tells whose it is.
 - `await input.ready` once the models run; a quiet microphone is brought up before Focus by itself.
 
 ## A wake word
@@ -81,7 +81,7 @@ whispers.on('whisperstart', ({ start }) => showWhisper(start))
 whispers.on('whisperend', ({ start, end }) => hideWhisper(start, end))
 ```
 
-Tells when someone whispers, with Cue alone: 1.3 MB and no Focus. [Details](https://alkove.ai/docs/models/cue/#whispers-alone). A call or an agent input needs none of it: whispers pass by themselves.
+Tells when someone whispers, with Cue alone: 1.3 MB and no Focus. [Details](https://alkove.ai/docs/models/cue/#whispers-alone). A call or an agent input lets them through with `whispers: true`.
 
 ## React
 

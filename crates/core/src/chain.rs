@@ -88,13 +88,25 @@ pub struct ChainOptions {
     pub near: Option<f64>,
     // Some(true): Focus without its separator; Some(false): never cut by itself; None: cut while the device is too slow, from the hop times its host gives (`spent`)
     pub low_power: Option<bool>,
-    // a whisper of 0.5 s or more passes as the mic gives it, Focus removing whispers; with Cue only
+    // a whisper of 0.5 s or more passes as the mic gives it, Focus removing whispers; with Cue only, which then runs a second time, on the mic
     pub whisper: bool,
 }
 
 impl Default for ChainOptions {
     fn default() -> Self {
-        ChainOptions { gate: false, normalize: true, strength: 1.0, print: None, sample: None, speech: SpeechParams::default(), sleep: true, levels: false, near: None, low_power: None, whisper: true }
+        ChainOptions {
+            gate: false,
+            normalize: true,
+            strength: 1.0,
+            print: None,
+            sample: None,
+            speech: SpeechParams::default(),
+            sleep: true,
+            levels: false,
+            near: None,
+            low_power: None,
+            whisper: false,
+        }
     }
 }
 
@@ -821,7 +833,7 @@ impl ChainEvent {
 }
 
 impl ChainOptions {
-    // { gate, normalize, strength, print, speech, sleep, levels, near: true | { gapDb }, lowPower }, as the web's options with their defaults
+    // { gate, normalize, strength, print, speech, sleep, levels, near: true | { gapDb }, lowPower, whispers }, as the web's options with their defaults
     pub fn from_value(v: &crate::Value) -> ChainOptions {
         use crate::near::NEAR_GAP_DB;
         use crate::Value;
@@ -855,7 +867,7 @@ impl ChainOptions {
                 _ => None,
             },
             low_power: v.get("lowPower").and_then(Value::bool),
-            whisper: flag("whisper", d.whisper),
+            whisper: flag("whispers", d.whisper),
         }
     }
 }

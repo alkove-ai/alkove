@@ -64,7 +64,7 @@ pub unsafe extern "C" fn alk_chain(
         near: None,
         // -1 unset, 0 never cut, 1 no separator
         low_power: (low_power >= 0).then_some(low_power == 1),
-        whisper: true,
+        whisper: false,
     };
     match Chain::new(&shared(focus), model(cue).as_ref(), opts) {
         Ok(chain) => Box::into_raw(Box::new(ChainHandle { chain, hop: vec![0.0; 256], events: Vec::with_capacity(16), records: Vec::with_capacity(64) })),

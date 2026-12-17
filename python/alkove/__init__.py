@@ -252,10 +252,10 @@ def _voice(models: Models, voiceprint: Any) -> Tuple[Optional["Voiceprint"], Any
     return Timbre(models).embed(voiceprint), voiceprint
 
 
-def _options(focus: bool, voiceprint: Optional["Voiceprint"], strength: float, cue: Optional[bool], speech: Optional[SpeechParams], normalize: bool, trace: bool, rate: float, words: Optional[Iterable], context: str, sample: Any = None, low_power: bool = False) -> dict:
+def _options(focus: bool, voiceprint: Optional["Voiceprint"], strength: float, cue: Optional[bool], speech: Optional[SpeechParams], normalize: bool, trace: bool, rate: float, words: Optional[Iterable], context: str, sample: Any = None, low_power: bool = False, whispers: bool = False) -> dict:
     ws = [Word.of(w).to_json() for w in words or ()]
     return {
-        "focus": {"print": voiceprint.embedding.tolist() if voiceprint is not None else None, "strength": strength, "sample": np.asarray(sample, dtype=np.float32).reshape(-1).tolist() if sample is not None else None, "lowPower": low_power} if focus or voiceprint is not None else None,
+        "focus": {"print": voiceprint.embedding.tolist() if voiceprint is not None else None, "strength": strength, "sample": np.asarray(sample, dtype=np.float32).reshape(-1).tolist() if sample is not None else None, "lowPower": low_power, "whispers": whispers} if focus or voiceprint is not None else None,
         "cue": cue,
         "speech": (speech or SpeechParams())._dict(),
         "normalize": normalize,
@@ -289,10 +289,11 @@ class Processor:
         words: Optional[Iterable] = None,
         context: str = "anywhere",
         low_power: bool = False,
+        whispers: bool = False,
         _sample: Any = None,
     ):
         voiceprint, sample = _voice(models, voiceprint)
-        opts = _options(focus, voiceprint, strength, cue, speech, normalize, trace, rate, words, context, sample if _sample is None else _sample, low_power)
+        opts = _options(focus, voiceprint, strength, cue, speech, normalize, trace, rate, words, context, sample if _sample is None else _sample, low_power, whispers)
         _check(models, opts)
         self._p = _alkove.Processor(models.get("focus"), models.get("cue"), models.spot(), opts, models.get("timbre"))
 
@@ -331,11 +332,12 @@ def process(
     words: Optional[Iterable] = None,
     context: str = "anywhere",
     low_power: bool = False,
+    whispers: bool = False,
     _sample: Any = None,  # the lab's benches: a sample apart from the print
 ) -> Part:
-    """A whole recording, as real time would go through it: the audio as long as the input at 16 kHz, the speech, the wakes, the diag. `voiceprint`, a `Voiceprint` or a few seconds of the user alone at 16 kHz (its print, and Focus's sample from the first word), runs Focus without `focus=True`. `cue`: None, speech found behind Focus when it runs; False, no speech, and with a `voiceprint` and no `normalize`, Cue neither needed nor run. `low_power`: Focus without its separator, as a device too slow for it runs."""
+    """A whole recording, as real time would go through it: the audio as long as the input at 16 kHz, the speech, the wakes, the diag. `voiceprint`, a `Voiceprint` or a few seconds of the user alone at 16 kHz (its print, and Focus's sample from the first word), runs Focus without `focus=True`. `cue`: None, speech found behind Focus when it runs; False, no speech, and with a `voiceprint` and no `normalize`, Cue neither needed nor run. `low_power`: Focus without its separator, as a device too slow for it runs. `whispers`: True, a whisper of half a second or more passes as the mic gives it, Focus removing whispers, and a diag `speech.whisper` tells it."""
     voiceprint, sample = _voice(models, voiceprint)
-    opts = _options(focus, voiceprint, strength, cue, speech, normalize, trace, RATE, words, context, sample if _sample is None else _sample, low_power)
+    opts = _options(focus, voiceprint, strength, cue, speech, normalize, trace, RATE, words, context, sample if _sample is None else _sample, low_power, whispers)
     _check(models, opts)
     x = _samples(pcm)
     if rate != RATE:
@@ -539,14 +541,15 @@ class Chain:
         interrupt: Union[bool, InterruptParams] = False,
         low_power: Optional[bool] = None,
         cue: bool = True,
+        whispers: bool = False,
     ):
         """`cue`: False, Focus alone, Cue neither needed nor run: no speech events, so no `gate`, `near`, `turn` or `interrupt`, no leveling with `normalize`, and no print learned from the stream (give a `voiceprint`). `low_power`: True, Focus without its separator (a step-by-step chain never adapts to the machine by itself; `Live` does). `voiceprint`: a `Voiceprint`, or a recording of the user at 16 kHz (its print and Focus's sample). Each speechend carries its level (`voiceDb`, Focus's output before the leveling; `noiseDb`, the mic's floor; `refDb`, the session's main voice, None until heard twice). `near`: a voice 10 dB under the session's main one is no speech, but a diag `speech.far`.
-        `turn` (True or `TurnParams`): `turn` every 0.1 s of a pause (`pause`, `probability` of the turn's end, `hesitation`, `at`), then `turnend` (`start`, `end`, `probability`, `hesitation`, `at`). `interrupt` (True or `InterruptParams`): `interruptstart`, `interrupt`, `interruptcancel` for speech that starts while `far_end_active`."""
+        `turn` (True or `TurnParams`): `turn` every 0.1 s of a pause (`pause`, `probability` of the turn's end, `hesitation`, `at`), then `turnend` (`start`, `end`, `probability`, `hesitation`, `at`). `interrupt` (True or `InterruptParams`): `interruptstart`, `interrupt`, `interruptcancel` for speech that starts while `far_end_active`. `whispers`: True, a whisper of half a second or more passes as the mic gives it, Focus removing whispers, and a diag `speech.whisper` tells it; Cue then runs a second time, on the mic."""
         _needs(models, "focus", *(["cue"] if cue else []))
         self._models = models
         voiceprint, sample = _voice(models, voiceprint)
         print_ = _samples(voiceprint.embedding) if voiceprint is not None else None
-        self._c = _alkove.Chain(models.get("focus"), models.get("cue") if cue else None, gate, normalize, strength, sleep=True, speech_params=(speech or SpeechParams())._tuple(), print=print_, levels=True, near=_near(near), turn=_opt(turn), interrupt=_opt(interrupt), timbre=models.get("timbre"), low_power=low_power)
+        self._c = _alkove.Chain(models.get("focus"), models.get("cue") if cue else None, gate, normalize, strength, sleep=True, speech_params=(speech or SpeechParams())._tuple(), print=print_, levels=True, near=_near(near), turn=_opt(turn), interrupt=_opt(interrupt), timbre=models.get("timbre"), low_power=low_power, whispers=whispers)
         if sample is not None:
             self._c.set_sample(_samples(sample))
 
@@ -656,15 +659,16 @@ class Live:
         interrupt: Union[bool, InterruptParams] = False,
         low_power: Optional[bool] = None,
         cue: bool = True,
+        whispers: bool = False,
     ):
-        """`voiceprint`, `near`, `turn`, `interrupt` and `cue` as for `Chain`; without a voiceprint and with Timbre loaded, the user's print is learned from the stream as the web SDK's inputs learn it, never while the far end speaks (`learn` events with its `progress`, then `voiceprint` with the `Voiceprint`). `low_power`: True, Focus without its separator; False, never cut; None, adapts to the machine in real time: more threads first, then without the separator, then the raw mic when Focus alone does not keep up, each tried again later (a diag `focus.mode` with `focus`, `separator`, `threads`); each speechend carries its level."""
+        """`voiceprint`, `near`, `turn`, `interrupt`, `cue` and `whispers` as for `Chain`; without a voiceprint and with Timbre loaded, the user's print is learned from the stream as the web SDK's inputs learn it, never while the far end speaks (`learn` events with its `progress`, then `voiceprint` with the `Voiceprint`). `low_power`: True, Focus without its separator; False, never cut; None, adapts to the machine in real time: more threads first, then without the separator, then the raw mic when Focus alone does not keep up, each tried again later (a diag `focus.mode` with `focus`, `separator`, `threads`); each speechend carries its level."""
         _needs(models, "focus", *(["cue"] if cue else []))
         self._models = models
         voiceprint, sample = _voice(models, voiceprint)
         print_ = _samples(voiceprint.embedding) if voiceprint is not None else None
         self.rate = rate
         """The stream's rate, in and out, in Hz."""
-        self._l = _alkove.Live(models.get("focus"), models.get("cue") if cue else None, float(rate), gate, normalize, strength, sleep=True, speech_params=(speech or SpeechParams())._tuple(), print=print_, levels=True, near=_near(near), turn=_opt(turn), interrupt=_opt(interrupt), timbre=models.get("timbre"), low_power=low_power, spot=models.spot())
+        self._l = _alkove.Live(models.get("focus"), models.get("cue") if cue else None, float(rate), gate, normalize, strength, sleep=True, speech_params=(speech or SpeechParams())._tuple(), print=print_, levels=True, near=_near(near), turn=_opt(turn), interrupt=_opt(interrupt), timbre=models.get("timbre"), low_power=low_power, spot=models.spot(), whispers=whispers)
         if sample is not None:
             self._l.set_sample(_samples(sample))
 

@@ -127,6 +127,7 @@ class AgentOptions {
     this.keepRecent = 0,
     this.trace = false,
     this.langs = const [],
+    this.whispers = false,
     this.audio = false,
     this.utterances = false,
   });
@@ -151,6 +152,9 @@ class AgentOptions {
   /// A [Language] per utterance among these, the wake words' and the commands' languages.
   final List<String> langs;
 
+  /// True: a whisper of half a second or more passes as the microphone gives it (diag `speech.whisper`); Cue then runs a second time, on the microphone.
+  final bool whispers;
+
   /// [Audio] events with the continuous audio, [Utterance] events with each phrase's: only when the app reads them.
   final bool audio, utterances;
 
@@ -162,6 +166,7 @@ class AgentOptions {
         'turn': {'threshold': turn.threshold, 'minPause': turn.minPause, 'maxPause': turn.maxPause},
         if (wake != null) 'wake': wake!._wire(),
         'onlyMyVoice': onlyMyVoice,
+        'whispers': whispers,
         'keepRecent': keepRecent,
         'trace': trace,
         'langs': _checked(langs),

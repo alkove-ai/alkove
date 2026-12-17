@@ -944,9 +944,12 @@ public struct AgentOptions: Sendable {
     public var lowPower: Bool?
     /// A `.language` per utterance among these, the wake words' and the commands' languages: Spot's bottom and its language head on Focus's output, no top.
     public var langs: [String]
+    /// True: a whisper of half a second or more passes as the microphone gives it, Focus removing whispers (diag `speech.whisper`); Cue then runs a second time, on the microphone.
+    public var whispers = false
 
-    public init(voiceprint: VoiceprintSource? = nil, onlyMyVoice: Bool = false, output: Output = Output(), keepRecent: Double = 0, trace: Bool = false, near: Bool = false, turn: TurnParams = TurnParams(), wake: WakeWords? = nil, lowPower: Bool? = nil, langs: [String] = []) {
+    public init(voiceprint: VoiceprintSource? = nil, onlyMyVoice: Bool = false, output: Output = Output(), keepRecent: Double = 0, trace: Bool = false, near: Bool = false, turn: TurnParams = TurnParams(), wake: WakeWords? = nil, lowPower: Bool? = nil, langs: [String] = [], whispers: Bool = false) {
         self.langs = langs
+        self.whispers = whispers
         self.lowPower = lowPower
         self.voiceprint = voiceprint
         self.onlyMyVoice = onlyMyVoice
@@ -1034,7 +1037,7 @@ public final class AgentInput: AlkoveInput, @unchecked Sendable {
 
     override func pipelineOptions() -> Value {
         .obj([
-            ("chain", chainOptions(gate: false, normalize: true, strength: 1, print: print, sample: sample, speech: nil, sleep: true, near: opts.near, lowPower: opts.lowPower)),
+            ("chain", chainOptions(gate: false, normalize: true, strength: 1, print: print, sample: sample, speech: nil, sleep: true, near: opts.near, lowPower: opts.lowPower, whispers: opts.whispers)),
             ("onlyMyVoice", .bool(opts.onlyMyVoice)),
             ("learn", .bool(learning)),
             ("keepRecent", .num(opts.keepRecent)),
