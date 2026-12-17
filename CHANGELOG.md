@@ -2,6 +2,12 @@
 
 The `alkove` npm package. Before 1.0, a minor version (0.2, 0.3) may break; a patch version never does. See [stability and versions](https://alkove.ai/docs/guides/stability/).
 
+## Unreleased
+
+- The diags `focus.mode` and `timing` carry a `message` when they warn, as the other warnings do: the console and the logs that print `message` say what was cut and why.
+- `SPEECH_DEFAULTS`, the speech parameters the inputs run with, is exported: `process()` can start from them.
+- Docs: `process()` with Focus and no print learns one from the recording's closest voice, so the other voices are removed; Cue alone keeps them all.
+
 ## 0.6.1 (2026-12-08)
 
 npm, PyPI, Android and Swift move to 0.6.1. A patch: nothing breaks, the models do not move, and the engine gives the same output to the bit as 0.6.0 on every target. The integrations, on `alkove>=0.6.0,<0.7`, take it without a release of their own; React Native and Flutter stay on the native SDKs 0.6.0 until their next version.

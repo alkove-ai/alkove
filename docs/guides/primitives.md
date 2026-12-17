@@ -60,7 +60,7 @@ Focus keeps one voice and removes noise, music and the other voices. It works on
 await Alkove.process(file, { focus: { voiceprint: print, strength: 0.8 } })
 ```
 
-- Without a print, `process()` learns one from the recording first, from the closest voice heard long enough, and runs the whole file with it. Focus without any print removes noise and music and keeps every voice.
+- Without a print, `process()` learns one from the recording first, from the closest voice heard long enough, and runs the whole file with it: on a recording of several people, the other voices are removed. To keep every voice, leave `focus` out: `audio` is then the input itself, and `cue: true` still gives its speech segments.
 - With a print, it keeps only that voice, even while another voice talks at the same time. A few seconds of that person alone at 16 kHz given as the `voiceprint` tell Focus their voice from the start; from a print alone, Focus takes its own sample from the recording, where Timbre hears the print's voice clearly. See [voiceprints](/docs/guides/voiceprints/).
 - `strength` mixes Focus with the input: 1 (the default) is Focus alone, 0 the input alone.
 
@@ -76,7 +76,7 @@ Cue gives the probability that someone speaks, every 30 ms (480 samples). A smal
 const r = await Alkove.process(file, { cue: { stopSecs: 0.9 } })
 ```
 
-The speech parameters ([`SpeechParams`](/docs/reference/interfaces/speechparams/)), the ones the inputs run with by default:
+The speech parameters ([`SpeechParams`](/docs/reference/interfaces/speechparams/)), the ones the inputs run with, exported as `SPEECH_DEFAULTS`:
 
 | Field | Default | |
 |---|---|---|
