@@ -1,4 +1,4 @@
-// dist/: index.js (no side effect), a chunk with the worker and worklet sources, alkove-engine.wasm, the .d.ts
+// dist/: index.js (no side effect), a chunk with the worker and worklet sources, alkove-engine.wasm, the same with text-to-speech for alkove/engine, the .d.ts
 import { createHash } from 'node:crypto'
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -14,8 +14,12 @@ const workspace = join(root, '../..')
 const sysroot = execFileSync('rustc', ['--print', 'sysroot'], { encoding: 'utf8' }).trim()
 // every browser with SIMD has bulk memory (without it, the engine's copies go through a loop); paths of panic locations remapped: no home directory in the package, the same bytes on every machine
 const flags = ['-C', 'target-feature=+simd128,+bulk-memory', `--remap-path-prefix=${sysroot}=/rust`, `--remap-path-prefix=${workspace}=/alkove`]
-execFileSync('cargo', ['build', '--release', '-p', 'alkove-wasm', '--target', 'wasm32-unknown-unknown'], { cwd: workspace, stdio: 'inherit', env: { ...process.env, CARGO_ENCODED_RUSTFLAGS: flags.join('\x1f') } })
-const wasm = join(workspace, 'target/wasm32-unknown-unknown/release/alkove_wasm.wasm')
+const engine = (dir, ...features) => {
+  execFileSync('cargo', ['build', '--release', '-p', 'alkove-wasm', '--target', 'wasm32-unknown-unknown', '--target-dir', dir, ...features], { cwd: workspace, stdio: 'inherit', env: { ...process.env, CARGO_ENCODED_RUSTFLAGS: flags.join('\x1f') } })
+  return join(workspace, dir, 'wasm32-unknown-unknown/release/alkove_wasm.wasm')
+}
+const wasm = engine('target')
+const ttsWasm = engine('target/tts', '--features', 'tts')
 
 const bytes = readFileSync(wasm)
 const generated = `// written by scripts/build.mjs from the engine's wasm it packs, and package.json
@@ -67,10 +71,11 @@ await build({
 })
 await build({ ...common, entryPoints: [join(root, 'src/cli.ts')], outfile: join(dist, 'cli.js'), platform: 'node', banner: { js: '#!/usr/bin/env node' } })
 copyFileSync(wasm, join(dist, 'alkove-engine.wasm'))
+copyFileSync(ttsWasm, join(dist, 'alkove-engine-tts.wasm'))
 // esbuild drops module directives: Next.js needs it first in the file to run the hooks on the client
 writeFileSync(join(dist, 'react.js'), `'use client';\n${readFileSync(join(dist, 'react.js'), 'utf8')}`)
 
 execFileSync('npx', ['tsc', '-p', 'tsconfig.build.json'], { cwd: root, stdio: 'inherit' })
 
 const kb = (p) => `${(readFileSync(p).length / 1024).toFixed(0)} KB`
-console.log(`index.js ${kb(join(dist, 'index.js'))}, react.js ${kb(join(dist, 'react.js'))}, worker ${kb(join(dist, 'alkove-worker.js'))}, worklet ${kb(join(dist, 'alkove-worklet.js'))}, wasm ${kb(join(dist, 'alkove-engine.wasm'))}`)
+console.log(`index.js ${kb(join(dist, 'index.js'))}, react.js ${kb(join(dist, 'react.js'))}, worker ${kb(join(dist, 'alkove-worker.js'))}, worklet ${kb(join(dist, 'alkove-worklet.js'))}, wasm ${kb(join(dist, 'alkove-engine.wasm'))}, with text-to-speech ${kb(join(dist, 'alkove-engine-tts.wasm'))}`)

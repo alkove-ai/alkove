@@ -3,5 +3,5 @@ export { Alk } from './engine/alk'
 export type { Model } from './engine/alk'
 export { NativeTts } from './core/native'
 
-// the wasm beside this file, which a bundler copies when it sees this form
-export const engineWasm = (): URL => new URL('./alkove-engine.wasm', import.meta.url)
+// the wasm beside this file, the SDK's with text-to-speech; a bundler copies it when it sees this form
+export const engineWasm = (): URL => new URL('./alkove-engine-tts.wasm', import.meta.url)

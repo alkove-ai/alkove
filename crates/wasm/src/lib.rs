@@ -4,6 +4,8 @@
 mod core;
 #[cfg(feature = "harness")]
 mod harness;
+#[cfg(feature = "tts")]
+mod tts;
 
 use std::cell::RefCell;
 use std::sync::Arc;

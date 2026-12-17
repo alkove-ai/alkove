@@ -18,3 +18,5 @@ alkove-core = { path = "../core" }
 [features]
 # exports for the tests that compare the core to the TypeScript it replaces, piece by piece
 harness = []
+# text-to-speech, in a wasm of its own (`alkove/engine`): the SDK's engine goes without
+tts = []
