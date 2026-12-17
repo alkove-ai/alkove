@@ -44,6 +44,7 @@ export interface InputEvents {
   command: CommandEvent
   language: LanguageEvent
   word: AlignedWord
+  reading: { index: number; text: string }
   heard: { speech: number; scores: { word: string; score: number }[] }
   trace: Record<string, unknown>[]
   audio: ArrayBuffer
@@ -567,6 +568,9 @@ export abstract class AlkoveInput extends Emitter<InputEvents> {
         break
       case 'word':
         this.emit('word', { index: e.index, text: e.text, start: e.start, end: e.end })
+        break
+      case 'reading':
+        this.emit('reading', { index: e.index, text: e.text })
         break
       case 'take': {
         const { type: _, ...take } = e

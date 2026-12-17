@@ -136,6 +136,8 @@ function drain(r: Realtime): void {
     switch (o[0]) {
       case 'event':
         emitTo(r, o[1])
+        // a page follows the voice on these
+        if (o[1].type === 'reading' || o[1].type === 'word') flush(r)
         break
       case 'window':
         r.bg?.postMessage({ type: 'window', pcm: o[1], farQuietMs: o[2], t: o[3] }, [o[1].buffer])

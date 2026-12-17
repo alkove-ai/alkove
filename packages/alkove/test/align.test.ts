@@ -84,6 +84,25 @@ describe('the voice aligned live', () => {
     for (const w of said) expect(w.told - w.end).toBeLessThan(2)
   })
 
+  it('the word being said, each one before it is told', () => {
+    const p = pipeline(TEXT)
+    const audio = concat(silence(1), speech, silence(2))
+    const reading: number[] = []
+    const ahead: boolean[] = []
+    for (let i = 0; i + 256 <= audio.length; i += 256) {
+      p.step(audio.subarray(i, i + 256), 0)
+      for (const o of p.outs()) {
+        if (o[0] !== 'event') continue
+        const e = o[1] as { type: string; index: number }
+        if (e.type === 'reading') reading.push(e.index)
+        if (e.type === 'word') ahead.push(reading.at(-1)! >= e.index)
+      }
+    }
+    expect(reading).toEqual([...new Set(reading)].sort((a, b) => a - b))
+    expect(reading.at(-1)).toBe(WORDS.length - 1)
+    expect(ahead.every(Boolean)).toBe(true)
+  })
+
   it('nothing on a voice that says something else', () => {
     expect(feed(pipeline('Les enfants jouent dans le jardin avec un ballon rouge et bleu.'), concat(silence(1), speech, silence(2))).length).toBeLessThan(3)
   })
