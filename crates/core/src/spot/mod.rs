@@ -735,6 +735,11 @@ impl Listener {
         std::mem::take(&mut self.said)
     }
 
+    // the transcript's word being said: its index and text
+    pub fn reading(&self) -> Option<(usize, &str)> {
+        self.aligner.as_ref()?.reading()
+    }
+
     // the language and command events of the utterances that ended since the last call, on Spot's clock
     pub fn events(&mut self) -> Vec<Value> {
         self.spot.take_utterances().iter().flat_map(|u| commands::utterance_events(u, &self.commands, 0.0)).collect()

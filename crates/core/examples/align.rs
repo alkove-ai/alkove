@@ -1,4 +1,4 @@
-//! cargo run --release --example align -- <models dir> <lang> <scenes.tsv> <gate: 0|1>: the aligner on recordings, for lab/tse/speech_align.py sdk. scenes.tsv: name, 16 kHz 16-bit WAV, text file. One JSON line per scene: live [[index, start, end, told at]], whole [[index, start, end]].
+//! cargo run --release --example align -- <models dir> <lang> <scenes.tsv> <gate: 0|1>: the aligner on recordings, for lab/tse/speech_align.py sdk. scenes.tsv: name, 16 kHz 16-bit WAV, text file. One JSON line per scene: reading [[index, told at]], live [[index, start, end, told at]], whole [[index, start, end]].
 
 use std::sync::Arc;
 use std::time::Instant;
@@ -41,14 +41,20 @@ fn main() {
         let wholed = t0.elapsed().as_secs_f64();
         let mut al = Aligner::new(text.clone(), 0);
         let mut live = Vec::new();
+        let (mut now, mut reading) = (None, Vec::new());
         let t0 = Instant::now();
         for (k, f) in frames.iter().enumerate() {
             al.step(f, |x| live.push(format!("[{},{:.3},{:.3},{:.3}]", x.index, x.start, x.end, (k + 1) as f64 * 0.03)));
+            if let Some((i, _)) = al.reading().filter(|r| Some(r.0) != now) {
+                now = Some(i);
+                reading.push(format!("[{i},{:.3}]", (k + 1) as f64 * 0.03));
+            }
         }
         let ms = t0.elapsed().as_secs_f64() * 1e3 / frames.len() as f64;
         println!(
-            "{{\"name\":\"{}\",\"live\":[{}],\"whole\":[{}],\"step_ms\":{ms:.4},\"lex_s\":{lexed:.3},\"spot_s\":{spotted:.2},\"whole_s\":{wholed:.3},\"seconds\":{:.1}}}",
+            "{{\"name\":\"{}\",\"reading\":[{}],\"live\":[{}],\"whole\":[{}],\"step_ms\":{ms:.4},\"lex_s\":{lexed:.3},\"spot_s\":{spotted:.2},\"whole_s\":{wholed:.3},\"seconds\":{:.1}}}",
             f[0],
+            reading.join(","),
             live.join(","),
             whole.join(","),
             frames.len() as f64 * 0.03

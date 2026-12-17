@@ -439,6 +439,8 @@ pub struct Pipeline {
     // the app's commands, one compiled list per language
     commands: Vec<Commands>,
     transcript: Option<Transcript>,
+    // the transcript's word last told as being said
+    reading: Option<usize>,
     enroll: Option<Enrolling>,
     tape: Option<Vec<f32>>,
     written: u64,
@@ -531,6 +533,7 @@ impl Pipeline {
             spot_model: spot.cloned(),
             commands: Vec::new(),
             transcript: None,
+            reading: None,
             enroll: None,
             written: 0,
             fed: 0,
@@ -663,6 +666,7 @@ impl Pipeline {
     pub fn set_transcript(&mut self, text: Option<Transcript>) -> Result<(), Error> {
         let langs: Vec<String> = text.iter().map(|t| t.lang.clone()).collect();
         self.transcript = text;
+        self.reading = None;
         if let Some((l, _, _)) = &mut self.spot {
             if l.runs(&langs) {
                 return l.set_transcript(self.transcript.clone());
@@ -982,6 +986,7 @@ impl Pipeline {
         let mut heard = Vec::new();
         listener.push(pcm, |h| heard.push(h));
         let (utterances, said) = (listener.take_utterances(), listener.take_said());
+        let reading = listener.reading().filter(|r| Some(r.0) != self.reading).map(|(i, w)| (i, w.to_string()));
         for h in heard {
             for w in h.wakes {
                 let mut f = match w.to_value() {
@@ -1004,6 +1009,10 @@ impl Pipeline {
             if let (None, Some(p), 0) = (&self.chain, h.speech, h.step % 10) {
                 self.outs.push(event(vec![("type", "heard".into()), ("speech", (p as f64).into()), ("scores", scores())]));
             }
+        }
+        if let Some((i, text)) = reading {
+            self.reading = Some(i);
+            self.outs.push(event(vec![("type", "reading".into()), ("index", (i as f64).into()), ("text", text.into())]));
         }
         for w in said {
             let at = |t: f64| Value::from(js::max(0.0, t - shift));

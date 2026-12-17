@@ -17,10 +17,17 @@ const JUMP: f32 = 12.0;
 // Spot hears a sound this long after it starts, and its last one this long after it ends (the median on five readers)
 const LATE_START: f64 = 0.20;
 const LATE_END: f64 = 0.13;
-// a word is told when the path pays little around it, 1.5 s each side: about 0.1 a frame on the transcript, 2.6 on anything else said; until then it waits for what follows
-const AROUND: usize = 50;
-const ENOUGH: u32 = 7;
-const HEARD: f32 = -0.9;
+// the proof the voice is on the text: what a sound heard there adds, what the path pays taken off. A true sound costs about 0.3, anything else said 2.6 a frame (lab/ALIGNEMENT.md)
+const GAIN: f32 = 1.5;
+// to take a word after a stop or a jump: four sounds in a row where the reader was, more the further it is
+const NEAR: f32 = 6.0;
+const MORE: f32 = 3.0;
+// reading on: at most this many frames since the last word, and this much proof lost; its first sound is then enough, if it pays for itself
+const GAP: i64 = 20;
+const DROP: f32 = 1.0;
+// this much proof lost, the voice has left the path; or the word was never said
+const LOST: f32 = 3.0;
+const SLACK: f32 = 6.0;
 // the frames a live path is read back over: 7.7 s
 const BACK: usize = 256;
 // a path this far under the best one is dropped from a file's alignment
@@ -227,8 +234,14 @@ pub struct Aligner {
     runs: Vec<Run>,
     // where the path jumps, its ends included
     passages: Vec<usize>,
-    // what the path paid up to each of its frames, over the frames with a sound in them, and how many they are
-    paid: Vec<(f32, u32)>,
+    // the proof up to each frame of the path
+    proof: Vec<f32>,
+    // the word after the last one told: where the reader goes on from
+    next: usize,
+    // the path's end is the reader's, not a chance likeness
+    sure: bool,
+    // the word being said, and its first frame
+    reading: Option<(usize, i64)>,
 }
 
 impl Aligner {
@@ -254,9 +267,19 @@ impl Aligner {
             path: Vec::with_capacity(BACK),
             runs: Vec::new(),
             passages: Vec::new(),
-            paid: Vec::with_capacity(BACK + 1),
+            proof: Vec::with_capacity(BACK + 1),
+            next: 0,
+            sure: false,
+            reading: None,
             text,
         }
+    }
+
+    // the word being said: the last one whose first sounds were heard
+    pub fn reading(&self) -> Option<(usize, &str)> {
+        let (unit, _) = self.reading?;
+        let index = self.text.units[unit].0;
+        Some((index, self.text.words[index].as_str()))
     }
 
     pub fn lang(&self) -> &str {
@@ -292,9 +315,10 @@ impl Aligner {
             *x -= top;
         }
         self.best[row] = head as u32;
-        self.at = sounds[if head % 2 == 1 { head / 2 } else { (head / 2).saturating_sub(1) }].unit as usize;
+        let unit = sounds[if head % 2 == 1 { head / 2 } else { (head / 2).saturating_sub(1) }].unit as usize;
         self.read_back(head);
         self.tell(&mut each);
+        self.at = if self.sure { unit } else { self.next.min(self.text.units.len() - 1) };
         self.t += 1;
     }
 
@@ -319,8 +343,9 @@ impl Aligner {
         self.runs.clear();
         self.passages.clear();
         self.passages.push(0);
-        self.paid.clear();
-        self.paid.push((0.0, 0));
+        self.proof.clear();
+        self.proof.push(0.0);
+        let mut was = usize::MAX;
         for k in 0..self.path.len() {
             let (f, s, jumped) = self.path[k];
             if jumped && k > 0 {
@@ -329,9 +354,15 @@ impl Aligner {
             let passage = self.passages.len() - 1;
             let i = s / 2;
             let em = &self.em[(f % BACK as i64) as usize];
-            let (paid, n) = self.paid[k];
-            let cost = if s % 2 == 1 { em[self.text.sounds[i].id as usize] } else { em[0] };
-            self.paid.push(if em[0] < SOUND { (paid + cost, n + 1) } else { (paid, n) });
+            let mut proof = self.proof[k];
+            if em[0] < SOUND {
+                proof += if s % 2 == 1 { em[self.text.sounds[i].id as usize] } else { em[0] };
+            }
+            if s % 2 == 1 && (i != was || jumped) {
+                proof += GAIN;
+                was = i;
+            }
+            self.proof.push(proof);
             let last = self.runs.last_mut().filter(|r| r.passage == passage);
             if s % 2 == 0 {
                 if let (Some(r), true) = (last, i > 0 && self.text.sounds[i - 1].ends) {
@@ -353,12 +384,19 @@ impl Aligner {
         self.passages.push(self.path.len());
     }
 
-    // whether the voice says this word: what the path pays around it, between its jumps
-    fn heard(&self, r: &Run) -> bool {
-        let from = self.passages[r.passage].max(r.at.0.saturating_sub(AROUND));
-        let to = self.passages[r.passage + 1].min(r.at.1 + 1 + AROUND);
-        let (cost, n) = (self.paid[to].0 - self.paid[from].0, self.paid[to].1 - self.paid[from].1);
-        n >= ENOUGH && cost >= HEARD * n as f32
+    // whether the proof gathered from this word on gets to `need` before the voice leaves the path
+    fn proven(&self, (first, last): (usize, usize), need: f32) -> bool {
+        let start = self.proof[first];
+        let to = self.passages.iter().copied().find(|&p| p > last).unwrap_or(self.path.len());
+        for k in last + 1..=to {
+            if self.proof[k] - start >= need {
+                return true;
+            }
+            if self.proof[k] - start < -SLACK {
+                return false;
+            }
+        }
+        false
     }
 
     fn tell(&mut self, each: &mut impl FnMut(Said)) {
@@ -366,13 +404,40 @@ impl Aligner {
         while self.told.front().is_some_and(|x| x.2 < oldest) {
             self.told.pop_front();
         }
-        for r in &self.runs {
-            // told already, on this path or on another one that went through the same word then
-            if !r.done || self.told.iter().any(|&(u, a, b)| u == r.unit && a <= r.last + 1 && r.first <= b + 1) || !self.heard(r) {
-                continue;
+        // the last word of this passage the voice did say: its last frame, and the proof there
+        let mut flow: Option<(i64, f32)> = None;
+        let here = self.passages[self.passages.len() - 2];
+        let mut heard = None;
+        for k in 0..self.runs.len() {
+            let r = self.runs[k];
+            if k > 0 && self.runs[k - 1].passage != r.passage {
+                flow = None;
             }
-            self.told.push_back((r.unit, r.first, r.last));
-            self.text.said(r.unit, self.from + r.first - LAG_STEPS, self.from + r.last - LAG_STEPS, each);
+            let start = self.proof[r.at.0];
+            // told already, on this path or on another one that went through the same word then
+            let known = self.told.iter().any(|&(u, a, b)| u == r.unit && a <= r.last + 1 && r.first <= b + 1);
+            if !known {
+                let follows = flow.is_some_and(|(f, p)| r.first - f <= GAP && p - start <= DROP);
+                // the text's last sounds may be fewer than it takes
+                let left = self.text.sounds.iter().rev().take_while(|x| x.unit as usize >= r.unit).take(9).count() as f32 * GAIN - 1.0;
+                let need = (NEAR + MORE * ln(1.0 + r.unit.abs_diff(self.next) as f64) as f32).min(left.max(GAIN));
+                if !self.proven(r.at, if follows { 0.0 } else { need }) {
+                    continue;
+                }
+                if r.done {
+                    self.told.push_back((r.unit, r.first, r.last));
+                    self.next = r.unit + 1;
+                    self.text.said(r.unit, self.from + r.first - LAG_STEPS, self.from + r.last - LAG_STEPS, each);
+                }
+            }
+            flow = Some((r.last, self.proof[r.at.1 + 1]));
+            heard = Some((r.at.0, r.unit, r.first));
+        }
+        let heard = heard.filter(|x| x.0 >= here);
+        self.sure = heard.is_some() && flow.is_some_and(|(_, p)| p - self.proof[self.path.len()] <= LOST);
+        // a path that changes its mind on the past moves nothing
+        if let Some((_, unit, first)) = heard.filter(|x| self.sure && self.reading.is_none_or(|(_, f)| x.2 > f)) {
+            self.reading = Some((unit, first));
         }
     }
 }
@@ -519,6 +584,33 @@ mod tests {
         for order in [&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9][..], &[0, 1, 2, 6, 7, 8, 9], &[0, 1, 2, 3, 1, 2, 3, 4]] {
             assert_eq!(live(t.clone(), &say(order)), order);
         }
+    }
+
+    #[test]
+    fn the_word_being_said_moves_on_its_own_sounds_only() {
+        let (t, said) = text();
+        let mut a = Aligner::new(t, 0);
+        let mut hear = |ids: &[u8]| {
+            let mut seen = Vec::new();
+            for f in voice(ids) {
+                a.step(&f, |_| ());
+                let now = a.reading().map(|r| r.0);
+                if seen.last() != Some(&now) {
+                    seen.push(now);
+                }
+            }
+            seen
+        };
+        assert_eq!(hear(&[]), []);
+        assert_eq!(hear(&said[..3].concat()), [None, Some(0), Some(1), Some(2)]);
+        // a silence, then half of the next word among other sounds
+        let other: Vec<u8> = (1..66).filter(|x| !said.concat().contains(x)).collect();
+        assert_eq!(hear(&[0; 40]), [Some(2)]);
+        assert_eq!(hear(&[&other[..6], &said[3][..2], &other[6..12]].concat()), [Some(2)]);
+        assert_eq!(hear(&said[3..7].concat()).last(), Some(&Some(6)));
+        // something else said right after a word, then back to the beginning
+        assert_eq!(hear(&other[..8]), [Some(6)]);
+        assert_eq!(hear(&said[..3].concat()).last(), Some(&Some(2)));
     }
 
     #[test]
