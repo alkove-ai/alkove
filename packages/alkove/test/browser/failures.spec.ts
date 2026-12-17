@@ -277,6 +277,46 @@ test.describe('failures', () => {
     expect(r.progress.at(-1)).toEqual({ loaded: bytes, total: bytes })
   })
 
+  // the workers closed with the last input, each of these waited forever for an answer
+  for (const what of ['preload', 'compile'] as const)
+    test(`the last input disposed while models load for something else (${what}): that still ends`, async ({ page, origin, browserName }) => {
+      const token = `d${what}${Date.now()}${browserName}`
+      await fetch(`${origin}/__flaky/${token}/on`)
+      await open(page, origin, { modelBaseUrl: `/held/${token}/` })
+      await page.evaluate(async () => {
+        const w = window as any
+        const ctx = new AudioContext({ sampleRate: 48000 })
+        w.input = await w.lib.sdk.createWakeListener({ stream: new w.lib.Player(ctx).stream, audioContext: ctx, words: [await w.lib.sdk.Spot.compile('Camille', { lang: 'fr' })] })
+        await w.input.ready
+      })
+      await fetch(`${origin}/__flaky/${token}/off`)
+      await page.evaluate(async (what) => {
+        const w = window as any
+        w.asked = what === 'preload' ? w.lib.sdk.Alkove.preload('agent') : w.lib.sdk.Spot.compile('Emma', { lang: 'de' })
+        w.asked.then(() => (w.ended = true))
+        await w.lib.sleep(300)
+        w.input.dispose()
+        await w.lib.sleep(300)
+      }, what)
+      await fetch(`${origin}/__flaky/${token}/on`)
+      await page.waitForFunction(() => (window as any).ended, null, { timeout: 15_000 })
+    })
+
+  test('an input disposed while its models load leaves no worker behind', async ({ page, origin, browserName }) => {
+    test.skip(browserName !== 'chromium', 'workers are counted through Chromium')
+    const token = `w${Date.now()}${browserName}`
+    await open(page, origin, { modelBaseUrl: `/held/${token}/` })
+    await page.evaluate(async () => {
+      const { lib } = window as any
+      const ctx = new AudioContext({ sampleRate: 48000 })
+      const input = await lib.sdk.createAgentInput({ stream: new lib.Player(ctx).stream, audioContext: ctx })
+      await lib.sleep(300)
+      input.dispose()
+    })
+    await fetch(`${origin}/__flaky/${token}/on`)
+    await expect.poll(() => page.workers().length).toBe(0)
+  })
+
   test('status "blocked" when the page has had no user gesture, "running" after resume() in a click (Safari)', async ({ page, origin, browserName }) => {
     test.skip(browserName !== 'webkit', 'Chromium and Firefox run here with autoplay allowed')
     const blocked = page.waitForEvent('console', { predicate: (m: ConsoleMessage) => /^ALKOVE_BLOCKED/.test(m.text()) })

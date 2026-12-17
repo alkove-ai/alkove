@@ -431,7 +431,10 @@ export abstract class AlkoveInput extends Emitter<InputEvents> {
         bgPort = this.toBackground(bg, this.reference())
         if (this.learning) await bg.call('learner', [this.id, printOf(this.opts.voiceprint)?.toJSON() ?? null])
       }
-      if (this.disposed) return
+      if (this.disposed) {
+        setTimeout(() => alive || void host.idle(), 0)
+        return
+      }
       this.rt = rt
       this.offs.push(rt.listen((m) => this.onRealtime(m)))
       const out = this.appPort()

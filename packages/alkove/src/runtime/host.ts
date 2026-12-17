@@ -91,6 +91,8 @@ export class Host {
   private links: Partial<Record<'realtime' | 'background', Promise<WorkerLink>>> = {}
   // learners and streams whose state lives in the background worker: it stays while they do
   private holds = 0
+  // models on their way to a worker: it stays, or who asked for them would wait forever
+  private loading = { realtime: 0, background: 0 }
 
   static get(): Host {
     lockConfig()
@@ -139,11 +141,21 @@ export class Host {
     for (const role of ['realtime', 'background'] as const) {
       const p = this.links[role]
       const link = p && (await p.catch(() => null))
-      if (link && this.links[role] === p && (role === 'realtime' || (!link.busy && !this.holds))) this.drop(role, link)
+      if (link && this.links[role] === p && !this.loading[role] && (role === 'realtime' || (!link.busy && !this.holds))) this.drop(role, link)
     }
   }
 
   async models(role: 'realtime' | 'background', names: ModelName[], onProgress?: (p: Progress) => void): Promise<WorkerLink> {
+    this.loading[role]++
+    try {
+      return await this.send(role, names, onProgress)
+    } finally {
+      // after the caller's own message has gone
+      setTimeout(() => this.loading[role]--, 0)
+    }
+  }
+
+  private async send(role: 'realtime' | 'background', names: ModelName[], onProgress?: (p: Progress) => void): Promise<WorkerLink> {
     const link = await this.link(role)
     const missing = [...new Set(names)].filter((n) => !this.sent[role].has(n))
     if (!missing.length) return link
