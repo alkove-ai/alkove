@@ -36,66 +36,84 @@ pub fn spoken(text: &str, lang: &str) -> String {
 
 /// `spoken` with the language's nouns, so that « 1 heure » is read « une heure »
 pub fn spoken_with(text: &str, lang: &str, nouns: Option<&Nouns>) -> String {
-    let (lang, region) = lang.split_once('-').unwrap_or((lang, ""));
-    if !["fr", "en", "es", "pt", "it", "ca", "ro", "de", "nl", "pl", "sv"].contains(&lang) {
-        return text.to_string();
+    let out: String = spoken_from(text, lang, nouns).into_iter().map(|(c, _, _)| c).collect();
+    if !known(lang) {
+        return out;
     }
-    let l = L { lang, region, nouns };
+    out.split(' ').filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
+fn known(lang: &str) -> bool {
+    ["fr", "en", "es", "pt", "it", "ca", "ro", "de", "nl", "pl", "sv"].contains(&lang.split_once('-').map_or(lang, |(l, _)| l))
+}
+
+/// The same characters, spaces not yet tidied, each with the range of `text`'s characters it says
+pub fn spoken_from(text: &str, lang: &str, nouns: Option<&Nouns>) -> Vec<(char, usize, usize)> {
     let c: Vec<char> = text.chars().collect();
+    if !known(lang) {
+        return c.iter().enumerate().map(|(i, &x)| (x, i, i + 1)).collect();
+    }
+    let (lang, region) = lang.split_once('-').unwrap_or((lang, ""));
+    let l = L { lang, region, nouns };
+    let mut said: Vec<(char, usize, usize)> = Vec::new();
     let mut out = String::new();
     let mut i = 0;
     while i < c.len() {
-        if out.ends_with('\u{1}') {
-            out.pop();
+        if said.last().is_some_and(|&(x, _, _)| x == '\u{1}') {
+            said.pop();
             if is_letter(c[i]) || c[i].is_ascii_digit() {
-                out.push(' ');
+                said.push((' ', i, i));
             }
         }
-        let start = i == 0 || !(is_letter(c[i - 1]) || c[i - 1].is_ascii_digit());
-        if start {
-            if let Some((n, words)) = abbreviation(&c[i..], l) {
-                say(&mut out, words);
-                i += n;
-                continue;
-            }
-            if let Some((n, words)) = roman(&c, i, &before(&c, i), l) {
-                say(&mut out, &words);
-                i = n;
-                continue;
-            }
-        }
-        if c[i] == '-' && digit(&c, i + 1) && (i == 0 || is_space(c[i - 1])) {
-            say(&mut out, word(l, "minus"));
-            i += 1;
-            continue;
-        }
-        if let Some(&sym) = c.get(i).filter(|s| matches!(s, '€' | '$' | '£')) {
-            if digit(&c, i + 1) {
-                if let Some((n, number)) = read_number(&c, i + 1, l) {
-                    say(&mut out, &money(&number, sym, l));
-                    i = n;
-                    continue;
-                }
-            }
-        }
-        if digit(&c, i) && (i == 0 || !(c[i - 1].is_ascii_digit() || is_letter(c[i - 1]))) {
-            if let Some((n, words)) = date(&c, i, l).or_else(|| dotted(&c, i, l)).or_else(|| time(&c, i, l)) {
-                say(&mut out, &words);
-                i = n;
-                continue;
-            }
-            if let Some((n, number)) = read_number(&c, i, l) {
-                let (n, words) = after_number(&c, n, &number, &before(&c, i), l);
-                say(&mut out, &words);
-                i = n;
-                continue;
-            }
-        }
-        out.push(c[i]);
-        i += 1;
+        out.clear();
+        let n = step(&c, i, l, &mut out);
+        said.extend(out.chars().map(|x| (x, i, n)));
+        i = n;
     }
-    let out = out.trim_end_matches('\u{1}');
-    out.split(' ').filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
+    while said.last().is_some_and(|&(x, _, _)| x == '\u{1}') {
+        said.pop();
+    }
+    said
+}
+
+// what is said at position i, into `out`; the position after it
+fn step(c: &[char], i: usize, l: L, out: &mut String) -> usize {
+    let start = i == 0 || !(is_letter(c[i - 1]) || c[i - 1].is_ascii_digit());
+    if start {
+        if let Some((n, words)) = abbreviation(&c[i..], l) {
+            say(out, words);
+            return i + n;
+        }
+        if let Some((n, words)) = roman(c, i, &before(c, i), l) {
+            say(out, &words);
+            return n;
+        }
+    }
+    if c[i] == '-' && digit(c, i + 1) && (i == 0 || is_space(c[i - 1])) {
+        say(out, word(l, "minus"));
+        return i + 1;
+    }
+    if let Some(&sym) = c.get(i).filter(|s| matches!(s, '€' | '$' | '£')) {
+        if digit(c, i + 1) {
+            if let Some((n, number)) = read_number(c, i + 1, l) {
+                say(out, &money(&number, sym, l));
+                return n;
+            }
+        }
+    }
+    if digit(c, i) && (i == 0 || !(c[i - 1].is_ascii_digit() || is_letter(c[i - 1]))) {
+        if let Some((n, words)) = date(c, i, l).or_else(|| dotted(c, i, l)).or_else(|| time(c, i, l)) {
+            say(out, &words);
+            return n;
+        }
+        if let Some((n, number)) = read_number(c, i, l) {
+            let (n, words) = after_number(c, n, &number, &before(c, i), l);
+            say(out, &words);
+            return n;
+        }
+    }
+    out.push(c[i]);
+    i + 1
 }
 
 // the word before position i, across spaces

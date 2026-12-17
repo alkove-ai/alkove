@@ -7,6 +7,7 @@ use std::sync::Arc;
 use alkove_core::learner::Learner;
 use alkove_core::lex::{self, Lex};
 use alkove_core::pipeline::{Coach, Coached, Pipeline, PipelineOptions};
+use alkove_core::spot::align::{FileAligner, Said, Transcript};
 use alkove_core::spot::{context_of, langs_of, Context, EnrollOptions, Enroller, Listener, Spot, SpotModels, Word, ENROLL};
 use alkove_core::timbre::{Center, Timbre, Voiceprint};
 use alkove_core::value::obj;
@@ -251,6 +252,36 @@ pub fn commands(l: &mut Lex, v: &Value) -> Result<Value, Error> {
     Ok(Value::Arr(list.iter().map(|c| c.to_value()).collect()))
 }
 
+// { text, lang } → the transcript as Spot reads it, for `file_aligner`, `listener` and the pipeline's `transcript`
+pub fn transcript(l: &mut Lex, v: &Value) -> Result<Value, Error> {
+    let s = |k: &str| v.get(k).and_then(Value::str).unwrap_or("");
+    Ok(fp::exact(|| Transcript::compile(s("text"), s("lang"), l))?.to_value())
+}
+
+fn said(ws: &[Said]) -> Value {
+    Value::Arr(ws.iter().map(Said::to_value).collect())
+}
+
+pub fn file_aligner(spot: Option<&SpotModels>, v: &Value) -> Result<FileAligner, Error> {
+    FileAligner::new(spot.ok_or(Error::Missing("spot"))?, Transcript::from_value(v)?)
+}
+
+pub fn file_aligner_push(a: &mut FileAligner, pcm: &[f32]) {
+    fp::exact(|| a.push(pcm));
+}
+
+// [{ index, text, start, end }], every word said, in the transcript's order
+pub fn file_aligner_end(a: FileAligner) -> Value {
+    said(&fp::exact(|| a.end()))
+}
+
+// a whole recording at 16 kHz
+pub fn align(spot: Option<&SpotModels>, pcm: &[f32], v: &Value) -> Result<Value, Error> {
+    let mut a = file_aligner(spot, v)?;
+    file_aligner_push(&mut a, pcm);
+    Ok(file_aligner_end(a))
+}
+
 fn compiled(v: &Value) -> Result<Vec<alkove_core::spot::commands::Commands>, Error> {
     v.get("commands").and_then(Value::arr).unwrap_or(&[]).iter().map(alkove_core::spot::commands::Commands::from_value).collect()
 }
@@ -269,19 +300,26 @@ fn words(v: &Value) -> Result<(Vec<Word>, Context), Error> {
     Ok((ws, context_of(v.get("context").and_then(Value::str).unwrap_or("anywhere"))))
 }
 
-// { words, context, commands? }: the commands' languages' tops run too
+// { words, context, commands?, transcript? }: the tops of the commands' languages and of the transcript's run too
 pub fn listener(spot: Option<&SpotModels>, v: &Value) -> Result<Listener, Error> {
     let (ws, context) = words(v)?;
     let cmds = compiled(v)?;
-    let langs: Vec<String> = cmds.iter().map(|c| c.lang.clone()).collect();
+    let text = v.get("transcript").filter(|t| matches!(t, Value::Obj(_))).map(Transcript::from_value).transpose()?;
+    let langs: Vec<String> = cmds.iter().map(|c| c.lang.clone()).chain(text.iter().map(|t| t.lang.clone())).collect();
     let mut l = Listener::with_langs(spot.ok_or(Error::Missing("spot"))?, ws, context, &langs)?;
     l.set_commands(cmds)?;
+    l.set_transcript(text)?;
     Ok(l)
 }
 
 // { commands }: models.missing when a language has no top in this listener
 pub fn listener_commands(l: &mut Listener, v: &Value) -> Result<(), Error> {
     l.set_commands(compiled(v)?)
+}
+
+// the transcript's words said since the last call: [{ index, text, start, end }]
+pub fn listener_said(l: &mut Listener) -> Value {
+    said(&l.take_said())
 }
 
 // the language and command events of the utterances that ended since the last call

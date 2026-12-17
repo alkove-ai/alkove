@@ -1,3 +1,4 @@
+pub mod align;
 pub mod commands;
 mod enroll;
 pub mod phones;
@@ -664,6 +665,8 @@ pub struct Listener {
     spot: Spot,
     pub spotter: Spotter,
     commands: Vec<commands::Commands>,
+    aligner: Option<align::Aligner>,
+    said: Vec<align::Said>,
 }
 
 impl Listener {
@@ -676,7 +679,7 @@ impl Listener {
     pub fn with_langs(models: &SpotModels, words: Vec<Word>, context: Context, langs: &[String]) -> Result<Listener, Error> {
         let mut need = langs_of(&words);
         need.extend(langs.iter().filter(|l| !need.contains(l)).cloned().collect::<Vec<_>>());
-        Ok(Listener { spot: Spot::new(&models.only(&need)?)?, spotter: Spotter::new(words, context), commands: Vec::new() })
+        Ok(Listener { spot: Spot::new(&models.only(&need)?)?, spotter: Spotter::new(words, context), commands: Vec::new(), aligner: None, said: Vec::new() })
     }
 
     // whether the language head runs on this Spot
@@ -718,6 +721,20 @@ impl Listener {
         Ok(())
     }
 
+    // the transcript the voice is aligned on from the next frame, or none; models.missing when this Spot runs no top for its language
+    pub fn set_transcript(&mut self, text: Option<align::Transcript>) -> Result<(), Error> {
+        if let Some(t) = text.as_ref().filter(|t| !self.runs(std::slice::from_ref(&t.lang))) {
+            return Err(Error::Alkove("models.missing", format!("This listener runs no Spot top for {}: start it again with the transcript's language.", t.lang)));
+        }
+        self.aligner = text.map(|t| align::Aligner::new(t, self.spot.steps));
+        Ok(())
+    }
+
+    // the transcript's words said since the last call, on Spot's clock
+    pub fn take_said(&mut self) -> Vec<align::Said> {
+        std::mem::take(&mut self.said)
+    }
+
     // the language and command events of the utterances that ended since the last call, on Spot's clock
     pub fn events(&mut self) -> Vec<Value> {
         self.spot.take_utterances().iter().flat_map(|u| commands::utterance_events(u, &self.commands, 0.0)).collect()
@@ -741,8 +758,13 @@ impl Listener {
     }
 
     pub fn push(&mut self, pcm: &[f32], mut each: impl FnMut(Heard)) {
-        let spotter = &mut self.spotter;
+        let (spotter, aligner, said) = (&mut self.spotter, &mut self.aligner, &mut self.said);
         self.spot.push(pcm, |step, frames, speech| {
+            if let Some(a) = aligner {
+                if let Some((_, logp)) = frames.iter().find(|(l, _)| *l == a.lang()) {
+                    a.step(logp, |w| said.push(w));
+                }
+            }
             let mut wakes = Vec::new();
             spotter.frame(frames, speech, |w| wakes.push(w));
             each(Heard { step, speech, scores: spotter.scores().map(|(_, s)| s).collect(), wakes });

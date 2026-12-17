@@ -8,6 +8,7 @@ use crate::learner::{rms, Learner, LEVEL, RESEND};
 use crate::math::log10;
 use crate::mine::{Mine, Told};
 use crate::resample::Resampler;
+use crate::spot::align::Transcript;
 use crate::spot::commands::{self, Commands};
 use crate::spot::{langs_of, Context, EnrollOptions, Enroller, Listener, Spot, SpotModels, Word, ENROLL};
 use crate::timbre::{dot, verify, Level, Timbre, Voiceprint, WINDOW};
@@ -60,6 +61,8 @@ pub struct PipelineOptions {
     // with a chain: the words are wake words, heard on the raw mic, and each decides far for what follows (Chain::wake)
     pub wake: bool,
     pub enroll: Option<(Word, usize)>,
+    // the transcript the voice is aligned on
+    pub transcript: Option<Transcript>,
     pub turn: Option<TurnParams>,
     pub interrupt: Option<InterruptParams>,
 }
@@ -99,6 +102,7 @@ impl PipelineOptions {
             context: crate::spot::context_of(v.get("context").and_then(Value::str).unwrap_or("anywhere")),
             wake: flag("wake"),
             enroll,
+            transcript: v.get("transcript").filter(|t| matches!(t, Value::Obj(_))).map(Transcript::from_value).transpose()?,
             turn: TurnParams::from_value(v.get("turn"))?,
             interrupt: InterruptParams::from_value(v.get("interrupt"))?,
         })
@@ -434,6 +438,7 @@ pub struct Pipeline {
     spot_model: Option<SpotModels>,
     // the app's commands, one compiled list per language
     commands: Vec<Commands>,
+    transcript: Option<Transcript>,
     enroll: Option<Enrolling>,
     tape: Option<Vec<f32>>,
     written: u64,
@@ -524,6 +529,7 @@ impl Pipeline {
             spot: None,
             spot_model: spot.cloned(),
             commands: Vec::new(),
+            transcript: None,
             enroll: None,
             written: 0,
             fed: 0,
@@ -555,6 +561,9 @@ impl Pipeline {
         }
         if !opts.words.is_empty() {
             p.set_words(opts.words, opts.context)?;
+        }
+        if opts.transcript.is_some() {
+            p.set_transcript(opts.transcript)?;
         }
         p.hear_langs()?;
         Ok(p)
@@ -621,9 +630,10 @@ impl Pipeline {
     fn start_listener(&mut self, words: Vec<Word>, names: Vec<String>, context: Context) -> Result<(), Error> {
         let m = self.spot_model.clone().ok_or(Error::Missing("spot"))?;
         let shift = if self.wake { -((self.hops * HOP as u64) as f64) / RATE } else { self.chain.as_ref().map_or(0.0, |c| c.focus_lag() as f64 / RATE) - self.fed as f64 / RATE };
-        let langs: Vec<String> = self.commands.iter().map(|c| c.lang.clone()).collect();
+        let langs: Vec<String> = self.commands.iter().map(|c| c.lang.clone()).chain(self.transcript.iter().map(|t| t.lang.clone())).collect();
         let mut l = Listener::with_langs(&m, words, context, &langs)?;
         l.set_keep(!self.commands.is_empty());
+        l.set_transcript(self.transcript.clone())?;
         self.spot = Some((l, names, shift));
         Ok(())
     }
@@ -648,6 +658,25 @@ impl Pipeline {
         self.start_listener(words, names, context)
     }
 
+    // the transcript the voice is aligned on from now, read from its beginning; none stops it
+    pub fn set_transcript(&mut self, text: Option<Transcript>) -> Result<(), Error> {
+        let langs: Vec<String> = text.iter().map(|t| t.lang.clone()).collect();
+        self.transcript = text;
+        if let Some((l, _, _)) = &mut self.spot {
+            if l.runs(&langs) {
+                return l.set_transcript(self.transcript.clone());
+            }
+        }
+        if self.transcript.is_none() {
+            return Ok(());
+        }
+        let (words, names, context) = match &self.spot {
+            Some((l, n, _)) => (l.words(), n.clone(), l.context()),
+            None => (Vec::new(), Vec::new(), Context::Anywhere),
+        };
+        self.start_listener(words, names, context)
+    }
+
     pub fn start_enroll(&mut self, spec: Option<(Word, usize)>) -> Result<(), Error> {
         self.enroll = None;
         let Some((w, takes)) = spec else { return Ok(()) };
@@ -663,7 +692,7 @@ impl Pipeline {
         Ok(())
     }
 
-    // { strength?, enabled?, print?, words?, context?, enroll?, listen?, hold?, learn? }, applied in that order; learn: true starts the learning windows
+    // { strength?, enabled?, print?, words?, context?, commands?, transcript?, enroll?, listen?, hold?, learn? }, applied in that order; learn: true starts the learning windows
     pub fn set(&mut self, v: &Value) -> Result<(), Error> {
         if let Some(s) = v.get("strength").and_then(Value::num) {
             if let Some(c) = self.chain_mut() {
@@ -704,6 +733,9 @@ impl Pipeline {
         if let Some(c) = v.get("commands") {
             let list = c.arr().unwrap_or(&[]).iter().map(Commands::from_value).collect::<Result<Vec<_>, _>>()?;
             self.set_commands(list)?;
+        }
+        if let Some(t) = v.get("transcript") {
+            self.set_transcript(matches!(t, Value::Obj(_)).then(|| Transcript::from_value(t)).transpose()?)?;
         }
         if let Some(e) = v.get("enroll") {
             let spec = match e {
@@ -945,7 +977,7 @@ impl Pipeline {
         let (names, shift) = (names.clone(), *shift);
         let mut heard = Vec::new();
         listener.push(pcm, |h| heard.push(h));
-        let utterances = listener.take_utterances();
+        let (utterances, said) = (listener.take_utterances(), listener.take_said());
         for h in heard {
             for w in h.wakes {
                 let mut f = match w.to_value() {
@@ -968,6 +1000,10 @@ impl Pipeline {
             if let (None, Some(p), 0) = (&self.chain, h.speech, h.step % 10) {
                 self.outs.push(event(vec![("type", "heard".into()), ("speech", (p as f64).into()), ("scores", scores())]));
             }
+        }
+        for w in said {
+            let at = |t: f64| Value::from(js::max(0.0, t - shift));
+            self.outs.push(event(vec![("type", "word".into()), ("index", (w.index as f64).into()), ("text", w.text.as_str().into()), ("start", at(w.start)), ("end", at(w.end))]));
         }
         for u in utterances {
             for e in commands::utterance_events(&u, &self.commands, shift) {

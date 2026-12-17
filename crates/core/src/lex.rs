@@ -495,6 +495,14 @@ fn between(ws: &[String], toks: &mut [Vec<u32>], lang: &str) {
     }
 }
 
+// a text's words as they are said, for its alignment: the pieces between spaces a word covers (« 10 € » is one word over two), its sounds, each with whether it may be left out
+#[derive(Debug, Clone, PartialEq)]
+pub struct Spoken {
+    pub first: usize,
+    pub last: usize,
+    pub sounds: Vec<(u32, bool)>,
+}
+
 // text -> sounds: each word's readings from its language's Lex, the sounds across words, repeats merged
 pub struct Lex {
     tongues: Vec<Tongue>,
@@ -538,6 +546,81 @@ impl Lex {
     // a phrase as people say it, for the commands: also, in French, the numbers' forms before the next word and the liaisons before an h that is not aspirated, each as one more reading of its word
     pub fn spoken_readings(&mut self, t: &str, lang: &str, max: usize) -> Result<Vec<Pronunciation>, Error> {
         self.read(t, lang, max, |v: &Pronunciation, i| i == 0 || v.p >= crate::spot::VARIANT, true)
+    }
+
+    // a whole text, each word's likeliest reading with the sounds across words: its pieces between spaces, and what is said of them
+    pub fn transcript(&mut self, t: &str, lang: &str) -> Result<(Vec<String>, Vec<Spoken>), Error> {
+        let (tongue, region) = self.pick(lang)?;
+        let t = text::nfc(t);
+        let (mut pieces, mut piece): (Vec<String>, Vec<usize>) = (Vec::new(), Vec::new());
+        let mut gap = true;
+        for c in t.chars() {
+            if text::is_space(c) {
+                gap = true;
+            } else {
+                if gap {
+                    pieces.push(String::new());
+                    gap = false;
+                }
+                pieces.last_mut().expect("pushed").push(c);
+            }
+            piece.push(pieces.len().saturating_sub(1));
+        }
+        let mut said = text::spoken_from(&t, lang, Some(&tongue.nouns));
+        for x in &mut said {
+            if x.0 == '\u{2019}' {
+                x.0 = '\'';
+            }
+        }
+        // l·l and ŀl read as one l, as `geminate`
+        let mut k = 0;
+        while k < said.len() {
+            let at = |j: usize| said.get(j).map(|x: &(char, usize, usize)| x.0);
+            if at(k) == Some('l') && at(k + 1) == Some('\u{b7}') && at(k + 2) == Some('l') {
+                said.drain(k + 1..k + 3);
+            } else if at(k) == Some('\u{140}') && at(k + 1) == Some('l') {
+                said.remove(k);
+            }
+            k += 1;
+        }
+        let chars: Vec<char> = said.iter().map(|x| x.0).collect();
+        let spans = text::word_spans(&chars);
+        let ws: Vec<String> = spans.iter().map(|&(a, b)| chars[a..b].iter().collect()).collect();
+        let mut toks = Vec::new();
+        for w in &ws {
+            toks.push(tongue.typed(w, region, BEAMS)?.into_iter().next().map_or(Vec::new(), |(ids, _)| ids));
+        }
+        let alone: Vec<usize> = toks.iter().map(Vec::len).collect();
+        between(&ws, &mut toks, &tongue.lang);
+        let fr = tongue.lang == "fr";
+        let schwa = crate::spot::phones::inventory().schwa;
+        let mut out: Vec<Spoken> = Vec::new();
+        for (i, ids) in toks.iter().enumerate() {
+            let mut sounds: Vec<(u32, bool)> = ids.iter().enumerate().map(|(j, &x)| (x, fr && (x == schwa || j >= alone[i]))).collect();
+            // before an h, the liaison is as likely as not
+            if let (true, Some(next), Some(&p)) = (fr, ws.get(i + 1), toks.get(i + 1).and_then(|n| n.first())) {
+                let next = text::lower(next);
+                if let (Some(l), true) = (fr_liaison(&text::lower(&ws[i])), !sounds.is_empty() && next.starts_with('h') && vowel(p) && !FR_H_ASPIRE.contains(&next.as_str())) {
+                    sounds.extend(to_ids(l, "fr").unwrap_or_default().into_iter().map(|x| (x, true)));
+                }
+            }
+            sounds.dedup_by_key(|x| x.0);
+            if sounds.is_empty() {
+                continue;
+            }
+            let (a, b) = spans[i];
+            let first = said[a..b].iter().map(|x| piece[x.1.min(piece.len() - 1)]).min().expect("a word has letters");
+            let last = said[a..b].iter().map(|x| piece[x.2.max(1) - 1]).max().expect("a word has letters");
+            match out.last_mut() {
+                Some(o) if first <= o.last => {
+                    o.last = o.last.max(last);
+                    let held = o.sounds.last().map(|x| x.0) == sounds.first().map(|x| x.0);
+                    o.sounds.extend(sounds.into_iter().skip(usize::from(held)));
+                }
+                _ => out.push(Spoken { first, last, sounds }),
+            }
+        }
+        Ok((pieces, out))
     }
 
     fn read(&mut self, t: &str, lang: &str, max: usize, keep: impl Fn(&Pronunciation, usize) -> bool, forms: bool) -> Result<Vec<Pronunciation>, Error> {

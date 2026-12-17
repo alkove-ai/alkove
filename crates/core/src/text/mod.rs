@@ -4,7 +4,7 @@
 mod tables;
 mod spoken;
 
-pub use spoken::{spoken, spoken_with, Nouns};
+pub use spoken::{spoken, spoken_from, spoken_with, Nouns};
 
 use std::sync::OnceLock;
 
@@ -231,6 +231,10 @@ pub fn abbreviations(text: &str) -> Vec<String> {
 // text.match(/\p{L}+(?:['-]\p{L}+)*'?/gu)
 pub fn words(text: &str) -> Vec<String> {
     let s: Vec<char> = text.chars().collect();
+    word_spans(&s).into_iter().map(|(a, b)| s[a..b].iter().collect()).collect()
+}
+
+pub fn word_spans(s: &[char]) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     let mut i = 0;
     while i < s.len() {
@@ -251,7 +255,7 @@ pub fn words(text: &str) -> Vec<String> {
         if i < s.len() && s[i] == '\'' {
             i += 1;
         }
-        out.push(s[start..i].iter().collect());
+        out.push((start, i));
     }
     out
 }
