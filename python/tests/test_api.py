@@ -283,7 +283,7 @@ def test_end_is_the_end(models):
 def test_live_at_16_khz_is_the_chain_hop_by_hop(models):
     pcm = stream(31, 6)
     vp = user_print(models)
-    live = alkove.Live(models, 16000, normalize=True, voiceprint=vp)
+    live = alkove.Live(models, 16000, normalize=True, voiceprint=vp, low_power=False)
     chain = alkove.Chain(models, normalize=True, voiceprint=vp)
     a = np.concatenate([live.push(pcm[i : i + 333])[0] for i in range(0, len(pcm), 333)])
     b = np.concatenate([chain.step(pcm[i : i + 256])[0] for i in range(0, len(pcm) - 255, 256)])
@@ -298,10 +298,10 @@ def test_live_at_48_khz_gives_out_what_comes_in(models):
 
 
 def test_cue_false_runs_focus_alone(models):
-    # a print given: none is learned without Cue
+    # a print given: none is learned without Cue; never cut, or a slow machine drops the separator in one of the two
     pcm = mix().astype(np.float32) / 32768
     alone, vp = load(["focus"]), user_print(models)
-    a, b = alkove.Live(models, 16000, voiceprint=vp), alkove.Live(alone, 16000, cue=False, voiceprint=vp)
+    a, b = alkove.Live(models, 16000, voiceprint=vp, low_power=False), alkove.Live(alone, 16000, cue=False, voiceprint=vp, low_power=False)
     pushed = [(a.push(pcm[i : i + 1600]), b.push(pcm[i : i + 1600])) for i in range(0, len(pcm), 1600)]
     assert np.array_equal(np.concatenate([x[0] for x, _ in pushed]), np.concatenate([y[0] for _, y in pushed]))
     assert any(e["type"] == "speechstart" for x, _ in pushed for e in x[1])

@@ -222,17 +222,17 @@ class CoreTest {
         val first = Chain(models, voiceprint = recording).use(outs)
         assertTrue(first.contentEquals(Chain(models).use { it.setVoiceprint(recording); outs(it) }))
         val live = { l: Live -> l.push(pcm).first }
-        assertTrue(Live(models, 16000, voiceprint = recording).use(live).contentEquals(Live(models, 16000).use { it.setVoiceprint(recording); live(it) }))
+        assertTrue(Live(models, 16000, voiceprint = recording, lowPower = false).use(live).contentEquals(Live(models, 16000, lowPower = false).use { it.setVoiceprint(recording); live(it) }))
     }
 
-    // a print given: none is learned without Cue
+    // a print given: none is learned without Cue; never cut, or a slow machine drops the separator in one of the two
     @Test
     fun cueFalseRunsFocusAlone() {
         val pcm = stream(21, 8)
         val print = Timbre(models).use { it.embed(Fixtures.wav("enroll.wav").copyOfRange(0, 4 * 16000)) }
         val alone = Fixtures.load("focus")
-        val (a, heard) = Live(models, 16000, voiceprint = print).use { it.push(pcm) }
-        val (b, none) = Live(alone, 16000, voiceprint = print, cue = false).use { it.push(pcm) }
+        val (a, heard) = Live(models, 16000, voiceprint = print, lowPower = false).use { it.push(pcm) }
+        val (b, none) = Live(alone, 16000, voiceprint = print, lowPower = false, cue = false).use { it.push(pcm) }
         assertTrue(a.contentEquals(b))
         assertTrue(heard.any { it is Event.SpeechStart })
         assertTrue(none.none { it is Event.SpeechStart || it is Event.SpeechEnd })

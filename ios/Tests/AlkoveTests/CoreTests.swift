@@ -170,13 +170,13 @@ final class SampleTests: XCTestCase {
         XCTAssertNotEqual(told.audio, try process(models: models, pcm: pcm, voiceprint: print).audio, "Focus reads the sample")
     }
 
-    // a print given: none is learned without Cue
+    // a print given: none is learned without Cue; never cut, or a slow machine drops the separator in one of the two
     func testCueFalseRunsFocusAlone() throws {
         let pcm = Fixtures.stream(21, 8)
         let models = try Fixtures.load("focus", "cue"), alone = try Fixtures.load("focus")
         let speech = { (events: [Event]) in events.contains { switch $0 { case .speechStart, .speechEnd: return true; default: return false } } }
-        let (a, heard) = try Live(models: models, rate: 16000, voiceprint: fixturePrint()).push(pcm)
-        let (b, none) = try Live(models: alone, rate: 16000, voiceprint: fixturePrint(), cue: false).push(pcm)
+        let (a, heard) = try Live(models: models, rate: 16000, voiceprint: fixturePrint(), lowPower: false).push(pcm)
+        let (b, none) = try Live(models: alone, rate: 16000, voiceprint: fixturePrint(), lowPower: false, cue: false).push(pcm)
         XCTAssertEqual(a, b, "to the bit")
         XCTAssertTrue(speech(heard))
         XCTAssertFalse(speech(none))
