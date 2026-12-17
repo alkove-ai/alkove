@@ -1,5 +1,5 @@
-//! cargo run --release --example whisper -- head|chain <models dir> <list.tsv>, for lab/tse/whisper_sdk.py. list.tsv: name, 16 kHz 16-bit WAV. One JSON line per recording.
-//! head: the whisper head's scores on the recording itself, 30 ms each. chain: an agent input's events on it, with whispers let through and without, the two outputs' and the mic's power every 30 ms in dB, and the phrases' times and power.
+//! cargo run --release --example whisper -- head|told|chain <models dir> <list.tsv>, for lab/tse/whisper_sdk.py. list.tsv: name, 16 kHz 16-bit WAV. One JSON line per recording.
+//! head: the whisper head's scores on the recording itself, 30 ms each. told: [start, at, over] in seconds of each whisper a live input tells on it, over null when it lasts to the end. chain: an agent input's events on it, with whispers let through and without, the two outputs' and the mic's power every 30 ms in dB, and the phrases' times and power.
 
 use std::sync::Arc;
 
@@ -47,6 +47,30 @@ fn main() {
                 })
                 .collect();
             println!("{{\"name\":\"{name}\",\"scores\":[{}]}}", scores.join(","));
+            continue;
+        }
+        if a[1] == "told" {
+            let o = PipelineOptions::from_value(&obj(&[("chain", obj(&[("lowPower", true.into())]))])).unwrap();
+            let mut p = Pipeline::new(Some(&focus), Some(&cue), None, o).unwrap();
+            let mut told: Vec<(f64, f64, Option<f64>)> = Vec::new();
+            for hop in pcm.as_chunks::<256>().0 {
+                p.step(hop, f64::INFINITY);
+                for o in p.drain() {
+                    if let Out::Event(e) = o {
+                        let time = |k: &str| e.get("data").and_then(|d| d.get(k)).and_then(Value::num);
+                        match (e.get("code").and_then(Value::str), time("start"), time("at")) {
+                            (Some("speech.whisper"), Some(start), Some(at)) => told.push((start, at, None)),
+                            (Some("speech.whisper"), None, over) => told.last_mut().unwrap().2 = over,
+                            _ => {}
+                        }
+                    }
+                }
+            }
+            println!(
+                "{{\"name\":\"{name}\",\"seconds\":{:.1},\"told\":[{}]}}",
+                pcm.len() as f64 / 16000.0,
+                told.iter().map(|(start, at, over)| format!("[{start:.3},{at:.3},{}]", over.map_or("null".into(), |t| format!("{t:.3}")))).collect::<Vec<_>>().join(",")
+            );
             continue;
         }
         let run = |whisper: bool| {
