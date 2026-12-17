@@ -17,6 +17,13 @@ data class AlignedWord(val index: Int, val text: String, val start: Double, val 
     }
 }
 
+/** The word of a given text being said; [index] counts the text's pieces between spaces. */
+data class Reading(val index: Int, val text: String) {
+    internal companion object {
+        fun of(v: Map<String, Any?>) = Reading((v["index"] as Number).toInt(), v.str("text"))
+    }
+}
+
 // the text as Spot reads it
 internal fun transcript(models: Models, text: String, lang: String): Map<String, Any?> {
     checkLangs(listOf(lang))
@@ -62,6 +69,10 @@ class Aligner(private val models: Models, text: String, private val lang: String
 
     fun push(pcm: ShortArray): List<AlignedWord> = push(samples(pcm))
 
+    /** The word being said, as soon as its first sounds are heard: the one to show. It stays there when the reader stops; null before the first one. */
+    val reading: Reading?
+        @Synchronized get() = (Values.decode(Native.listenerReading(handle.value)) as Map<*, *>?)?.let { Reading.of(it.obj()) }
+
     /** Another text in the same language, or the same from its beginning, from the next frame on. */
     @Synchronized
     fun setText(text: String) = Native.listenerTranscript(handle.value, Values.encode(transcript(models, text, lang)))
@@ -86,12 +97,17 @@ data class AlignOptions @JvmOverloads constructor(val text: String, val lang: St
     }
 }
 
-/** The microphone aligned on a text: each word on [words] once it was said; [events] gives the mode, the status and the diagnostics. */
+/** The microphone aligned on a text: the word being said on [reading], each one once it was said on [words]; [events] gives the mode, the status and the diagnostics. */
 class AlignInput private constructor(context: Context, private val opts: AlignOptions) : AlkoveInput(context, false, opts.device) {
     private val channel = Channel<AlignedWord>(1024, BufferOverflow.DROP_OLDEST)
 
     /** The words said, in seconds from the start. Collect them once; they wait for you, up to a thousand. */
     val words: Flow<AlignedWord> = channel.receiveAsFlow()
+
+    private val now = Channel<Reading>(Channel.CONFLATED)
+
+    /** The word being said, as soon as its first sounds are heard: the one to show. It stays there when the reader stops. Collect it once; the last one waits for you. */
+    val reading: Flow<Reading> = now.receiveAsFlow()
 
     private val asked = AtomicInteger()
 
@@ -114,6 +130,10 @@ class AlignInput private constructor(context: Context, private val opts: AlignOp
         channel.trySend(w)
     }
 
+    override fun reads(r: Reading) {
+        now.trySend(r)
+    }
+
     /** Another text, or the same from its beginning: the words said from now on are its own. */
     @JvmOverloads
     suspend fun setText(text: String, lang: String = this.lang) {
@@ -129,6 +149,7 @@ class AlignInput private constructor(context: Context, private val opts: AlignOp
     override fun close() {
         super.close()
         channel.close()
+        now.close()
     }
 
     companion object {

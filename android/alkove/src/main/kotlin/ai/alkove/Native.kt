@@ -75,6 +75,7 @@ internal object Native {
     @JvmStatic external fun listenerEvents(h: Long): ByteArray
     @JvmStatic external fun listenerTranscript(h: Long, transcript: ByteArray)
     @JvmStatic external fun listenerSaid(h: Long): ByteArray
+    @JvmStatic external fun listenerReading(h: Long): ByteArray
 
     @JvmStatic external fun enrollerNew(spot: Long, args: ByteArray): Long
     @JvmStatic external fun enrollerFree(h: Long)

@@ -463,6 +463,11 @@ pub unsafe extern "system" fn Java_ai_alkove_Native_listenerSaid(env: *mut JNIEn
 }
 
 #[no_mangle]
+pub unsafe extern "system" fn Java_ai_alkove_Native_listenerReading(env: *mut JNIEnv, _: jclass, h: jlong) -> jbyteArray {
+    Env::new(env).run(null(), |e| Ok(out(e, &native::listener_reading(&at::<ListenerH>(h).l))))
+}
+
+#[no_mangle]
 pub unsafe extern "system" fn Java_ai_alkove_Native_listenerEvents(env: *mut JNIEnv, _: jclass, h: jlong) -> jbyteArray {
     Env::new(env).run(null(), |e| Ok(out(e, &native::listener_events(&mut at::<ListenerH>(h).l))))
 }

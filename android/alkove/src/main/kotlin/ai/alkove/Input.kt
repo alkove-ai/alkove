@@ -598,6 +598,7 @@ abstract class AlkoveInput internal constructor(context: Context, private val ec
                 emit(Event.VoiceprintLearned(it))
             }
             "word" -> aligned(AlignedWord.of(e))
+            "reading" -> reads(Reading.of(e))
             "heard" -> emit(Event.HeardScores(e["speech"].num(), e["scores"].arr().map { s -> s.obj().let { it.str("word") to it["score"].num() } }))
             "enrolled" -> emit(
                 Event.Enrolled(
@@ -624,6 +625,8 @@ abstract class AlkoveInput internal constructor(context: Context, private val ec
 
     // an [AlignInput]'s words, told apart from [events]
     internal open fun aligned(w: AlignedWord) {}
+
+    internal open fun reads(r: Reading) {}
 
     // the platform calls back on every recording change, the first one included: only a change of state is an event
     private fun silenced(on: Boolean) {

@@ -328,6 +328,11 @@ pub fn listener_said(l: &mut Listener) -> Value {
     said(&l.take_said())
 }
 
+// the transcript's word being said: { index, text }, null before the first one
+pub fn listener_reading(l: &Listener) -> Value {
+    l.reading().map_or(Value::Null, |(i, text)| obj([("index", (i as f64).into()), ("text", text.into())]))
+}
+
 // the language and command events of the utterances that ended since the last call
 pub fn listener_events(l: &mut Listener) -> Value {
     Value::Arr(l.events())

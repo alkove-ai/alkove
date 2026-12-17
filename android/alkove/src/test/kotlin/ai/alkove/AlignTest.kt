@@ -2,6 +2,7 @@ package ai.alkove
 
 import ai.alkove.Fixtures.wav
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -35,6 +36,22 @@ class AlignTest {
             val again = hear()
             assertEquals(text.split(" "), again.map { it.text })
             assertTrue(again[0].start > 2 * audio.size / 16000.0)
+        }
+    }
+
+    @Test
+    fun theWordBeingSaidBeforeItIsTold() {
+        val audio = FloatArray(16000) + wav("speech.wav") + FloatArray(32000)
+        Aligner(models, text, "fr").use { a ->
+            assertNull(a.reading)
+            val seen = mutableListOf<Reading>()
+            for (i in audio.indices step 320) {
+                val told = a.push(audio.copyOfRange(i, minOf(i + 320, audio.size)))
+                a.reading?.let { if (it != seen.lastOrNull()) seen.add(it) }
+                assertTrue(told.all { it.index <= a.reading!!.index })
+            }
+            assertEquals(seen.map { it.index }.distinct().sorted(), seen.map { it.index })
+            assertEquals(Reading(8, "conseil."), seen.last())
         }
     }
 
