@@ -1,0 +1,90 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alkove text alignment</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 44rem; margin: 2rem auto; padding: 0 1rem; color: #111; background: #fff; }
+  button, select, textarea { font: inherit; padding: 0.4rem; }
+  textarea { width: 100%; box-sizing: border-box; }
+  #page { font-size: 1.6rem; line-height: 1.7; }
+  #page span { color: #999; transition: color 0.12s; }
+  #page .read { color: #111; }
+  #page .now { background: #ffd9c2; border-radius: 0.2em; }
+</style>
+<h1>A text followed as it is read</h1>
+<p><textarea id="text" rows="5">Il était une fois un roi qui aimait les cartes. Chaque soir, il en dépliait une sur la grande table, posait le doigt au hasard, et demandait à son vieux conseiller ce qu'on trouvait là-bas. Le conseiller, qui n'avait jamais quitté le palais, inventait des forêts bleues, des villes sans portes et des rivières qui remontaient vers la montagne.</textarea></p>
+<p>
+  <select id="lang"><option>fr</option><option>en</option><option>es</option><option>pt</option><option>it</option><option>ca</option><option>ro</option><option>de</option><option>nl</option><option>pl</option><option>sv</option></select>
+  <button id="start">Read it aloud</button>
+  <label>or a recording of it: <input id="file" type="file" accept="audio/*"></label>
+</p>
+<p id="state"></p>
+<audio id="player" controls hidden></audio>
+<p id="page"></p>
+<script type="module">
+  import { Alkove, createAligner } from '../packages/alkove/dist/index.js'
+
+  Alkove.configure({ modelBaseUrl: '../models/' })
+  const $ = (id) => document.getElementById(id)
+  const state = (s) => ($('state').textContent = s)
+  let aligner = null
+  let spans = []
+
+  function show(text) {
+    spans = text.split(/\s+/).map((w) => Object.assign(document.createElement('span'), { textContent: w + ' ' }))
+    $('page').replaceChildren(...spans)
+  }
+
+  // everything before the word is read; the word is where the reader is
+  function at(index) {
+    spans.forEach((s, i) => {
+      s.className = i < index ? 'read' : i === index ? 'read now' : ''
+    })
+    spans[index]?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }
+
+  $('start').onclick = async () => {
+    if (aligner) {
+      aligner.dispose()
+      aligner = null
+      $('start').textContent = 'Read it aloud'
+      return state('')
+    }
+    const text = $('text').value.trim()
+    show(text)
+    $('start').disabled = true
+    try {
+      aligner = await createAligner({ text, lang: $('lang').value })
+      aligner.on('word', ({ index }) => at(index))
+      aligner.on('mode', ({ mode, reason }) => state(mode === 'spot' ? 'Go on, read.' : `Not listening yet: ${reason}`))
+      $('start').textContent = 'Stop'
+      state(aligner.mode === 'spot' ? 'Go on, read.' : 'Loading the models…')
+    } catch (e) {
+      state(e.message)
+    }
+    $('start').disabled = false
+  }
+
+  $('file').onchange = async () => {
+    const file = $('file').files[0]
+    if (!file) return
+    const text = $('text').value.trim()
+    show(text)
+    state('Aligning…')
+    try {
+      const words = await Alkove.align(file, { text, lang: $('lang').value })
+      state(`${words.length} words aligned: play it`)
+      const player = $('player')
+      player.hidden = false
+      player.src = URL.createObjectURL(file)
+      const follow = () => {
+        const w = words.findLast((w) => w.start <= player.currentTime)
+        if (w) at(w.index)
+        if (!player.paused) requestAnimationFrame(follow)
+      }
+      player.onplay = follow
+    } catch (e) {
+      state(e.message)
+    }
+  }
+</script>
