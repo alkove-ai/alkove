@@ -10,6 +10,7 @@ use crate::level::{coef, Chunker, Delay, Gate, InputGain, Level};
 use crate::load::{Load, Mode};
 use crate::math::{log10, pow};
 use crate::near::Near;
+use crate::whisper::Whisper;
 use crate::{js, Error, CUE, FOCUS, RATE};
 
 const HOP: usize = FOCUS.chunk;
@@ -23,6 +24,7 @@ const WAKE_MIN: f64 = 1e-8;
 const FLOOR_RISE: f64 = 1.0006;
 const GATE_LOOKAHEAD: usize = 1600;
 const FADE_TAU: f64 = 0.01;
+const PASSED: usize = 4 * 16000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Why {
@@ -60,6 +62,8 @@ pub enum ChainEvent {
     Cancel { start: f64 },
     // diag `focus.mode`: what of Focus the device runs now; without Focus the mic passes as it is
     Mode { focus: bool, separator: bool, threads: usize },
+    // the voice whispers, since `start`, or no longer
+    Whisper { on: bool, start: f64, at: f64 },
 }
 
 // who makes the phrases: Cue, nobody, or the app between hold and release
@@ -85,11 +89,13 @@ pub struct ChainOptions {
     pub near: Option<f64>,
     // Some(true): Focus without its separator; Some(false): never cut by itself; None: cut while the device is too slow, from the hop times its host gives (`spent`)
     pub low_power: Option<bool>,
+    // a whisper of 1 s or more passes as the mic gives it, Focus removing whispers; with Cue only
+    pub whisper: bool,
 }
 
 impl Default for ChainOptions {
     fn default() -> Self {
-        ChainOptions { gate: false, normalize: true, strength: 1.0, print: None, sample: None, speech: SpeechParams::default(), sleep: true, levels: false, near: None, low_power: None }
+        ChainOptions { gate: false, normalize: true, strength: 1.0, print: None, sample: None, speech: SpeechParams::default(), sleep: true, levels: false, near: None, low_power: None, whisper: true }
     }
 }
 
@@ -143,6 +149,14 @@ pub struct Chain {
     farpass: Option<FarPass>,
     far_in: Vec<f32>,
     far_delay: Delay,
+    whisper: Option<Whisper>,
+    whisper_in: Chunker,
+    whisper_chunk: Vec<f32>,
+    // the leveling of the voice, back once the whisper is over
+    level_before: Option<Level>,
+    // the output of the last seconds had the mic passed, for a whisper told once it has lasted
+    passed: Vec<f32>,
+    passed_at: usize,
     // the mic and Focus's own output, aligned, for the last wake word; what that word decided for far, until the next
     kept: Kept,
     wake_far: Option<bool>,
@@ -222,6 +236,12 @@ impl Chain {
             farpass: None,
             far_in: vec![0.0; HOP],
             far_delay: Delay::new(lag + if opts.gate { GATE_LOOKAHEAD } else { 0 }),
+            whisper: cue.filter(|_| opts.whisper).map(Whisper::new).transpose()?,
+            whisper_in: Chunker::new(CUE.chunk),
+            whisper_chunk: vec![0.0; CUE.chunk],
+            level_before: None,
+            passed: vec![0.0; PASSED],
+            passed_at: 0,
             kept: Kept::default(),
             wake_far: None,
             wake_print: false,
@@ -308,9 +328,25 @@ impl Chain {
         self.wake_far == Some(true) || self.farpass.as_ref().is_some_and(FarPass::far)
     }
 
-    // far, or a device too slow for Focus: the mic passes
+    // speech that says what the voice is like: a whisper has no voice
+    pub fn voicing(&self) -> bool {
+        self.speaking() && !self.whispering()
+    }
+
+    pub fn whispering(&self) -> bool {
+        self.whisper.as_ref().is_some_and(Whisper::on)
+    }
+
+    // far, a whisper, or a device too slow for Focus: the mic passes
     fn raw_passes(&self) -> bool {
-        self.far() || !self.load.mode().focus
+        self.far() || self.whispering() || !self.load.mode().focus
+    }
+
+    // the `n` samples of the output before the last hop had the mic passed, at the output's level
+    pub fn passed_before(&self, n: usize) -> Vec<f32> {
+        let (late, g) = (HOP + if self.opts.gate { GATE_LOOKAHEAD } else { 0 }, pow(10.0, self.level.db() / 20.0));
+        let n = n.min(PASSED - late);
+        (0..n).map(|i| (self.passed[(self.passed_at + PASSED - late - n + i) % PASSED] as f64 * g) as f32).collect()
     }
 
     // a wake word heard over [start, end] s: far until the next one when Focus's own output lost CUT_DB of it; the gap in dB, None when not decided
@@ -580,6 +616,11 @@ impl Chain {
         // asleep, Focus's output is silence, not a removed voice
         let first = self.t as i64 - self.focus.lag() as i64;
         self.kept.push(first, &self.raw, if self.asleep { &self.raw } else { &self.focus_out });
+        // the mic cut as Cue's input is: its chunk is ready in the same hop
+        let mut at_mic = 0;
+        while let Some(c) = if self.whisper.is_some() { self.whisper_in.next(&self.raw, &mut at_mic) } else { None } {
+            self.whisper_chunk.copy_from_slice(c);
+        }
         let mut at_cue = 0;
         let far = self.raw_passes();
         while let Some(c) = if self.cue.is_some() { self.cue_in.next(if far { &self.raw } else { &self.focus_out }, &mut at_cue) } else { None } {
@@ -592,7 +633,7 @@ impl Chain {
         }
         // with a print the output is also quiet while another voice talks: asleep only when the mic too is at its noise floor
         let voiced = self.woken();
-        self.quiet = if peak < QUIET && !voiced { self.quiet.saturating_add(HOP) } else { 0 };
+        self.quiet = if peak < QUIET && !voiced && !self.whispering() { self.quiet.saturating_add(HOP) } else { 0 };
         if self.opts.sleep && !self.asleep && self.quiet >= SLEEP_AFTER {
             self.asleep = true;
             events.push(ChainEvent::Idle { asleep: true, at });
@@ -602,6 +643,12 @@ impl Chain {
         for i in 0..HOP {
             self.s += (target - self.s) * k;
             self.mix[i] = (self.s * self.focus_out[i] as f64 + (1.0 - self.s) * self.raw[i] as f64) as f32;
+        }
+        if self.whisper.is_some() {
+            for &x in &self.raw {
+                self.passed[self.passed_at] = x;
+                self.passed_at = (self.passed_at + 1) % PASSED;
+            }
         }
         self.bypass.copy_from_slice(&self.raw);
         if let Some(d) = &mut self.bypass_delay {
@@ -627,11 +674,12 @@ impl Chain {
                 self.on = 1.0;
             }
         }
+        let whispering = self.whispering();
         if let Some(fp) = &mut self.farpass {
             self.far_in.copy_from_slice(hop);
             self.far_delay.apply(&mut self.far_in);
-            // without Focus the mic passes as it is: nothing for Timbre to judge
-            fp.push(&self.far_in, &self.mix, self.print.as_deref(), self.load.mode().focus);
+            // without Focus, or on a whisper, the mic passes as it is: nothing for Timbre to judge
+            fp.push(&self.far_in, &self.mix, self.print.as_deref(), self.load.mode().focus && !whispering);
             // the stream's own sample: the mic where Timbre heard the print's voice best, read a little at every hop
             if let Some(pcm) = fp.sample() {
                 self.focus.read_sample(&pcm, self.band.narrow());
@@ -684,11 +732,31 @@ impl Chain {
                 }
             }
         }
+        let turned = if self.asleep { None } else { self.whisper.as_mut().and_then(|w| w.step(&self.whisper_chunk)) };
+        let whisper = self.whisper.as_ref().filter(|w| w.on()).map(|w| (w.speech(), w.since() as i64));
+        // Cue hears little of a whisper
+        if let Some((s, _)) = whisper {
+            p = js::max(p, s);
+        }
         if k >= lag {
             events.push(ChainEvent::Cue { speech: p, turn, hesitation, t: ((k - lag) as f64 * CUE.chunk as f64 - self.focus.lag() as f64) / RATE });
         }
-        let raw = self.tracker.push(p, k - lag);
         let shift = self.focus.lag() as f64 / RATE;
+        let since = whisper.map_or(0, |(_, since)| since);
+        let told = if turned == Some(true) { self.tracker.open((k - lag - since).max(0), k - lag) } else { None };
+        let raw = told.or_else(|| self.tracker.push(p, k - lag));
+        if let Some(on) = turned {
+            let t = |k: i64| js::max(0.0, k as f64 * CUE.chunk as f64 / RATE - shift);
+            events.push(ChainEvent::Whisper { on, start: t(k - lag - since), at: t(k - lag) });
+            if on {
+                self.level_before = Some(self.level.clone());
+            } else if let Some(l) = self.level_before.take() {
+                self.level = l;
+            }
+            if let Some(near) = &mut self.near {
+                near.turned(self.tracker.onset().filter(|_| !on), self.tracker.frame_time(k - lag).0);
+            }
+        }
         if let Some(near) = &mut self.near {
             let ring = self.powers.len() as i64;
             let mut s = 0.0;
@@ -702,7 +770,11 @@ impl Chain {
             let (t, dt) = self.tracker.frame_time(k - lag);
             let noise = 10.0 * log10(self.floor + 1e-12);
             let voiced = p >= self.tracker.params.confidence;
-            near.frame(self.tracker.active, self.tracker.confirmed, raw, voiced, power, t, dt, noise, shift, events);
+            if whisper.is_some() {
+                near.whisper(raw, voiced, power, noise, shift, events);
+            } else {
+                near.frame(self.tracker.active, self.tracker.confirmed, raw, voiced, power, t, dt, noise, shift, events);
+            }
             if self.listen == Listen::Hold && !near.far() {
                 near.hold_frame(voiced, power);
             }
@@ -745,6 +817,12 @@ impl ChainEvent {
                 ("data", obj([("focus", focus.into()), ("separator", separator.into()), ("threads", (threads as f64).into())])),
             ]),
             ChainEvent::Far { start, end } => obj([("type", "diag".into()), ("code", "speech.far".into()), ("level", "info".into()), ("data", obj([("start", start.into()), ("end", end.into())]))]),
+            ChainEvent::Whisper { on, start, at } => obj([
+                ("type", "diag".into()),
+                ("code", "speech.whisper".into()),
+                ("level", "info".into()),
+                ("data", if on { obj([("on", true.into()), ("start", start.into()), ("at", at.into())]) } else { obj([("on", false.into()), ("at", at.into())]) }),
+            ]),
             ChainEvent::Focus { .. } | ChainEvent::Cue { .. } | ChainEvent::Level { .. } => return None,
         })
     }
@@ -785,6 +863,7 @@ impl ChainOptions {
                 _ => None,
             },
             low_power: v.get("lowPower").and_then(Value::bool),
+            whisper: flag("whisper", d.whisper),
         }
     }
 }

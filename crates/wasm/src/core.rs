@@ -18,6 +18,7 @@ pub(crate) fn record(e: &ChainEvent) -> [f64; 4] {
         ChainEvent::Far { start, end } => [8.0, start, end, 0.0],
         ChainEvent::Cancel { start } => [9.0, start, 0.0, 0.0],
         ChainEvent::Mode { focus, separator, threads } => [10.0, b(focus), b(separator), threads as f64],
+        ChainEvent::Whisper { on, start, at } => [11.0, b(on), start, at],
     }
 }
 
@@ -63,6 +64,7 @@ pub unsafe extern "C" fn alk_chain(
         near: None,
         // -1 unset, 0 never cut, 1 no separator
         low_power: (low_power >= 0).then_some(low_power == 1),
+        whisper: true,
     };
     match Chain::new(&shared(focus), model(cue).as_ref(), opts) {
         Ok(chain) => Box::into_raw(Box::new(ChainHandle { chain, hop: vec![0.0; 256], events: Vec::with_capacity(16), records: Vec::with_capacity(64) })),

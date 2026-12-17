@@ -133,6 +133,8 @@ pub struct SpeechTracker {
     pub confirmed: bool,
     onset: f64,
     last_speech: f64,
+    // the end of the last phrase
+    ended: f64,
     speech_frames: usize,
     quiet_frames: usize,
     start_frames: usize,
@@ -143,7 +145,7 @@ impl SpeechTracker {
     pub fn new(params: SpeechParams, frame_secs: f64) -> SpeechTracker {
         let start_frames = js::max(1.0, (params.start_secs / frame_secs - 1e-9).ceil()) as usize;
         let stop_frames = js::max(1.0, js::round(params.stop_secs / frame_secs)) as usize;
-        SpeechTracker { params, frame_secs, active: false, confirmed: false, onset: 0.0, last_speech: 0.0, speech_frames: 0, quiet_frames: 0, start_frames, stop_frames }
+        SpeechTracker { params, frame_secs, active: false, confirmed: false, onset: 0.0, last_speech: 0.0, ended: 0.0, speech_frames: 0, quiet_frames: 0, start_frames, stop_frames }
     }
 
     // frame k's start and length on the frame clock, in seconds
@@ -182,11 +184,29 @@ impl SpeechTracker {
                 self.confirmed = false;
                 self.quiet_frames = 0;
                 if was {
+                    self.ended = self.last_speech;
                     return Some(SpeechEvent::End { start: self.onset, end: self.last_speech });
                 }
             }
         }
         None
+    }
+
+    // where the phrase under way starts
+    pub fn onset(&self) -> Option<f64> {
+        self.confirmed.then_some(self.onset)
+    }
+
+    // a phrase known by other means than its probabilities, from frame `from` to frame k; None when one is under way
+    pub fn open(&mut self, from: i64, k: i64) -> Option<SpeechEvent> {
+        self.quiet_frames = 0;
+        self.last_speech = (k + 1) as f64 * self.frame_secs;
+        if self.active && self.confirmed {
+            return None;
+        }
+        (self.active, self.confirmed) = (true, true);
+        self.onset = js::max(self.ended, from as f64 * self.frame_secs);
+        Some(SpeechEvent::Start { start: self.onset })
     }
 
     pub fn reset(&mut self) {

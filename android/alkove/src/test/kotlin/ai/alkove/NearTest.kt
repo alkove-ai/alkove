@@ -40,6 +40,13 @@ class NearTest {
     }
 
     @Test
+    fun aWhisperPassesAndIsTold() {
+        val events = run(Chain(models), concat(Fixtures.wav("whisper.wav"), silence(2.0)))
+        assertEquals(listOf(mapOf("on" to true, "start" to 0.374, "at" to 1.394)), events.filterIsInstance<Event.Diag>().filter { it.code == "speech.whisper" }.map { it.data })
+        assertEquals(listOf(0.374), events.filterIsInstance<Event.SpeechStart>().map { it.start })
+    }
+
+    @Test
     fun levelsAlwaysAndNearGiveTheWebsEvents() {
         val ends = run(Chain(models), audio).filterIsInstance<Event.SpeechEnd>()
         assertEquals(listOf(-18.5, -18.1, -38.9, -18.0), ends.map { it.level!!.voiceDb })

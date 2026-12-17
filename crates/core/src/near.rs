@@ -204,6 +204,32 @@ impl Near {
         self.hold = Acc::default();
     }
 
+    // a whisper is quiet, not far: its phrases are told as they are, and its level says nothing of the session's voice
+    pub(crate) fn whisper(&mut self, raw: Option<SpeechEvent>, voiced: bool, power: f64, noise_db: f64, shift: f64, events: &mut Vec<ChainEvent>) {
+        let at = |t: f64| js::max(0.0, t - shift);
+        if voiced {
+            self.near.add(power);
+        }
+        match raw {
+            Some(SpeechEvent::Start { start }) => events.push(ChainEvent::Speech(SpeechEvent::Start { start: at(start) })),
+            Some(SpeechEvent::End { start, end }) => {
+                let fixed = |x: f64| if x.is_nan() { x } else { js::to_fixed(x, 1) };
+                let acc = std::mem::take(&mut self.near);
+                events.push(ChainEvent::Level { voice_db: fixed(acc.db()), noise_db: fixed(noise_db), ref_db: fixed(self.reference()) });
+                events.push(ChainEvent::Speech(SpeechEvent::End { start: at(start), end: at(end) }));
+            }
+            None => {}
+        }
+    }
+
+    // between a voice and a whisper: the phrase under way goes on, from `open` on the frame clock
+    pub(crate) fn turned(&mut self, open: Option<f64>, t: f64) {
+        self.reset();
+        if let Some(start) = open {
+            (self.running, self.stretch, self.open, self.last_near) = (true, start, Some(start), t);
+        }
+    }
+
     fn reset(&mut self) {
         self.running = false;
         self.short_n = 0;

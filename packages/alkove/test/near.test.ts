@@ -111,6 +111,16 @@ describe('near on a call', () => {
   })
 })
 
+describe('a whisper', () => {
+  it('passes as the mic gives it once it has lasted 1 s, and its phrase starts where it did', () => {
+    const { events, utterances } = feed(engine.pipeline({ chain: {}, output: OUTPUT }), concat(wav('whisper.wav'), silence(2)))
+    // the same numbers in Python, on Android and on iOS
+    expect(events.filter((e) => e.code === 'speech.whisper')).toEqual([{ type: 'diag', code: 'speech.whisper', level: 'info', data: { on: true, start: 0.374, at: 1.394 } }])
+    expect(events.filter((e) => e.type === 'speechstart').map((e) => e.start)).toEqual([0.374])
+    expect(utterances.length).toBe(1)
+  })
+})
+
 describe('a quiet microphone', () => {
   it('is brought up before Focus: its phrases come as at a normal level, measured as the mic gave them', () => {
     const loud = concat(silence(1), speech, speech, speech, speech, silence(1))

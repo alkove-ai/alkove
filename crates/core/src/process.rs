@@ -157,6 +157,7 @@ impl Processor {
                 levels: false,
                 near: None,
                 low_power: Some(f.low_power),
+                whisper: true,
             };
             let cue = if alone(&opts) { None } else { Some(model(&models.cue, "cue")?) };
             let mut c = Chain::new(&model(&models.focus, "focus")?, cue.as_ref(), o)?;
@@ -375,7 +376,19 @@ const PRINT_WINDOWS: usize = 40;
 // a first pass of Focus alone, its print learned as an input learns it: the whole recording then goes through with that print from its first second
 pub fn recording_print(models: &Models, pcm: &[f32], opts: &ProcessOptions) -> Result<Option<Vec<f32>>, Error> {
     let (Some(focus), Some(cue), Some(timbre)) = (&models.focus, &models.cue, &models.timbre) else { return Ok(None) };
-    let o = ChainOptions { gate: false, normalize: opts.normalize, strength: 1.0, print: None, sample: None, speech: opts.speech, sleep: true, levels: false, near: None, low_power: Some(true) };
+    let o = ChainOptions {
+        gate: false,
+        normalize: opts.normalize,
+        strength: 1.0,
+        print: None,
+        sample: None,
+        speech: opts.speech,
+        sleep: true,
+        levels: false,
+        near: None,
+        low_power: Some(true),
+        whisper: false,
+    };
     let mut chain = Chain::new(focus, Some(cue), o)?;
     let mut auto = AutoPrint::new(timbre)?;
     let mut events = Vec::new();

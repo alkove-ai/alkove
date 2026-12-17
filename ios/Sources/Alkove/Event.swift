@@ -169,6 +169,7 @@ func chainEvents(_ r: UnsafeBufferPointer<Double>, _ count: Int) -> [Event] {
             var data: [(String, Value)] = [("focus", .bool(a == 1)), ("separator", .bool(b == 1)), ("threads", .num(c))]
             if !whole { data.append(("message", .str(a == 1 ? "Focus runs without its separator: the device is too slow for it, or lowPower is on." : "The device is too slow for Focus: raw microphone for a while."))) }
             out.append(.diag(Diag(code: "focus.mode", level: whole ? "info" : "warn", data: .obj(data))))
+        case 11: out.append(.diag(Diag(code: "speech.whisper", level: "info", data: .obj(a == 1 ? [("on", .bool(true)), ("start", .num(b)), ("at", .num(c))] : [("on", .bool(false)), ("at", .num(c))]))))
         default: break
         }
     }

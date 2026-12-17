@@ -139,6 +139,9 @@ export class Chain {
           break
         case 10:
           emit({ type: 'diag', code: 'focus.mode', level: a === 1 && b === 1 ? 'info' : 'warn', ...(!(a === 1 && b === 1) && { message: a === 1 ? 'Focus runs without its separator: the device is too slow for it, or lowPower is on.' : 'The device is too slow for Focus: raw microphone for a while.' }), data: { focus: a === 1, separator: b === 1, threads: c } })
+          break
+        case 11:
+          emit({ type: 'diag', code: 'speech.whisper', level: 'info', data: a === 1 ? { on: true, start: b, at: c } : { on: false, at: c } })
       }
     }
     return this.mix

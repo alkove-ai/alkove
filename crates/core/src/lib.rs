@@ -23,6 +23,7 @@ pub mod text;
 pub mod timbre;
 pub mod turn;
 pub mod value;
+mod whisper;
 
 use std::fmt;
 use std::sync::Arc;
@@ -40,6 +41,7 @@ pub use process::{process, recording_print, FocusOptions, Models, Part, ProcessO
 pub use resample::Resampler;
 pub use turn::{CueTurns, InterruptParams, TurnParams, Turns};
 pub use value::Value;
+pub use whisper::Whisper;
 
 include!(concat!(env!("OUT_DIR"), "/manifest.rs"));
 

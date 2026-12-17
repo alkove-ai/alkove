@@ -220,6 +220,8 @@ def _events(records: Iterable[tuple]) -> List[dict]:
             if not whole:
                 data["message"] = "Focus runs without its separator: the device is too slow for it, or low_power is on." if a == 1 else "The device is too slow for Focus: raw microphone for a while."
             out.append({"type": "diag", "code": "focus.mode", "level": "info" if whole else "warn", "data": data})
+        elif kind == 11:
+            out.append({"type": "diag", "code": "speech.whisper", "level": "info", "data": {"on": True, "start": b, "at": c} if a == 1 else {"on": False, "at": c}})
         elif kind < 5:
             e = _event(kind, a, b, c)
             if kind == 1 and level:

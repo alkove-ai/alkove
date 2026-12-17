@@ -104,6 +104,7 @@ fn record(e: &ChainEvent) -> (u8, f64, f64, f64) {
         ChainEvent::Far { start, end } => (8, start, end, 0.0),
         ChainEvent::Cancel { start } => (9, start, 0.0, 0.0),
         ChainEvent::Mode { focus, separator, threads } => (10, b(focus), b(separator), threads as f64),
+        ChainEvent::Whisper { on, start, at } => (11, b(on), start, at),
     }
 }
 
@@ -222,7 +223,7 @@ impl Chain {
         timbre: Option<&Model>,
         low_power: Option<bool>,
     ) -> PyResult<Self> {
-        let opts = ChainOptions { gate, normalize, strength, print: print.map(floats).transpose()?, sample: None, speech: speech(speech_params), sleep, levels, near, low_power };
+        let opts = ChainOptions { gate, normalize, strength, print: print.map(floats).transpose()?, sample: None, speech: speech(speech_params), sleep, levels, near, low_power, whisper: true };
         let turns = turns(turn, interrupt, &opts.speech, cue)?;
         let mut inner = alkove_core::Chain::new(&focus.inner, cue.map(|c| &c.inner), opts).map_err(error)?;
         if let Some(t) = timbre {
@@ -396,7 +397,7 @@ impl Live {
         low_power: Option<bool>,
         spot: Option<&SpotModels>,
     ) -> PyResult<Self> {
-        let opts = ChainOptions { gate, normalize, strength, print: print.map(floats).transpose()?, sample: None, speech: speech(speech_params), sleep, levels, near, low_power };
+        let opts = ChainOptions { gate, normalize, strength, print: print.map(floats).transpose()?, sample: None, speech: speech(speech_params), sleep, levels, near, low_power, whisper: true };
         let turns = turns(turn, interrupt, &opts.speech, cue)?;
         let mut inner = alkove_core::Live::new(&focus.inner, cue.map(|c| &c.inner), rate, opts).map_err(error)?;
         if let Some(t) = timbre {

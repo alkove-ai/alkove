@@ -223,6 +223,14 @@ def test_a_quiet_mic_gets_an_input_gain_and_a_normal_one_none(models):
         assert 0 <= live.input_gain_db <= 24
 
 
+def test_a_whisper_passes_and_is_told(models):
+    with wave.open(str(FIXTURES / "whisper.wav")) as w:
+        x = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2").astype(np.float32) / 32768
+    events = alkove.Live(models, 16000).push(np.concatenate([x, np.zeros(32000, np.float32)]))[1]
+    assert [e["data"] for e in events if e.get("code") == "speech.whisper"] == [{"on": True, "start": 0.374, "at": 1.394}]
+    assert [e["start"] for e in events if e["type"] == "speechstart"] == [0.374]
+
+
 def test_streams_in_threads_give_what_they_give_alone(models):
     pcm = [stream(s, 8) for s in (21, 22, 23, 24)]
     alone = [alkove.process(models, x, focus=True, cue=True).audio for x in pcm]

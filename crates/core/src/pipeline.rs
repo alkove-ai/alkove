@@ -269,7 +269,7 @@ impl AutoPrint {
 
     // after the hop whose Focus output is `chain.listened()` and whose mic was `mic`, `t` its sample
     pub(crate) fn hop(&mut self, chain: &mut Chain, mic: &[f32], far_quiet_ms: f64, t: f64) -> Result<(), Error> {
-        let Some(pcm) = self.tap.hop(chain.listened(), mic, chain.speaking()) else { return Ok(()) };
+        let Some(pcm) = self.tap.hop(chain.listened(), mic, chain.voicing()) else { return Ok(()) };
         for c in self.coach.window(&mut self.timbre, &pcm, far_quiet_ms, t)? {
             if let Coached::Print(p) = c {
                 chain.set_print(Some(&p))?;
@@ -323,7 +323,7 @@ impl PrintThread {
     // after the hop whose Focus output is `chain.listened()` and whose mic was `mic`, `t` its sample; false once Timbre's thread has stopped
     pub(crate) fn hop(&mut self, chain: &mut Chain, mic: &[f32], far_quiet_ms: f64, t: f64) -> bool {
         self.hops += 1;
-        if let Some(pcm) = self.tap.hop(chain.listened(), mic, chain.speaking()) {
+        if let Some(pcm) = self.tap.hop(chain.listened(), mic, chain.voicing()) {
             if self.windows.send((pcm, far_quiet_ms, t)).is_err() {
                 return false;
             }
@@ -505,7 +505,8 @@ impl Pipeline {
     pub fn new(focus: Option<&Arc<Model>>, cue: Option<&Arc<Model>>, spot: Option<&SpotModels>, opts: PipelineOptions) -> Result<Pipeline, Error> {
         let turns = opts.chain.as_ref().filter(|_| opts.turn.is_some() || opts.interrupt.is_some()).map(|c| Turns::new(opts.turn, opts.interrupt, &c.speech));
         let chain = match (opts.chain, focus, cue) {
-            (Some(o), Some(f), Some(c)) => Some(Chain::new(f, Some(c), o)?),
+            // whose whisper it is cannot be told: with onlyMyVoice it stays out
+            (Some(o), Some(f), Some(c)) => Some(Chain::new(f, Some(c), ChainOptions { whisper: o.whisper && !opts.only_my_voice, ..o })?),
             (Some(_), _, _) => return Err(Error::Missing("focus and cue")),
             _ => None,
         };
@@ -819,6 +820,9 @@ impl Pipeline {
                     }
                     ChainEvent::Level { .. } => self.level = level_of(e),
                     ref e => {
+                        if let ChainEvent::Whisper { on: true, start, .. } = *e {
+                            self.whispered(start);
+                        }
                         if let Some(mut v) = e.to_value() {
                             if let (Some(Value::Obj(l)), Value::Obj(f)) = (self.level.take(), &mut v) {
                                 match f.iter_mut().find(|(k, _)| k == "data") {
@@ -1150,7 +1154,7 @@ impl Pipeline {
     }
 
     fn tap_learn(&mut self, hop: &[f32]) {
-        let speaking = self.chain.as_ref().is_some_and(Chain::speaking);
+        let speaking = self.chain.as_ref().is_some_and(Chain::voicing);
         let t = ((self.hops + 1) * HOP as u64) as f64;
         let far_quiet_ms = self.far_quiet_ms;
         let l = self.learn.as_mut().expect("learning");
@@ -1171,6 +1175,25 @@ impl Pipeline {
         h.total += out.len() as u64;
         if let Some(u) = &mut self.utterance {
             u.parts.push(out.to_vec());
+        }
+    }
+
+    // the whisper Focus removed before it was told, put back from the mic: the phrase to come starts with it
+    fn whispered(&mut self, start: f64) {
+        let from = self.out_index(start);
+        let (Some(h), Some(c)) = (&mut self.history, &self.chain) else { return };
+        let n = (h.total as i64 - from).clamp(0, h.buf.len() as i64) as usize;
+        let mic = c.passed_before(n);
+        let len = h.buf.len();
+        for (i, &x) in mic.iter().enumerate() {
+            h.buf[(h.pos + len - mic.len() + i) % len] = x;
+        }
+        if let Some(u) = &mut self.utterance {
+            let mut all = u.parts.concat();
+            let k = mic.len().min(all.len());
+            let at = all.len() - k;
+            all[at..].copy_from_slice(&mic[mic.len() - k..]);
+            u.parts = vec![all];
         }
     }
 
@@ -1462,6 +1485,47 @@ mod tests {
         assert!(coach.window(&mut timbre, &enroll[..48000], f64::INFINITY, WAKE_WINDOW).unwrap().is_empty());
         assert!(coach.verify(&mut timbre, &speech[..24000]).unwrap().0);
         assert!(!coach.verify(&mut timbre, &other).unwrap().0);
+    }
+
+    #[test]
+    fn a_whisper_passes_from_its_start_and_a_voice_is_untouched() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/alkove");
+        let load = |n: &str| std::fs::read(root.join(".cache/models").join(n)).ok().map(|b| Arc::new(Model::load(&b).unwrap()));
+        let (Some(focus), Some(cue)) = (load("alkove-focus-1.alk"), load("alkove-cue-1.alk")) else { return };
+        let wav = |n: &str| {
+            let b = std::fs::read(root.join("test/fixtures").join(n)).unwrap();
+            let at = b.windows(4).position(|w| w == b"data").unwrap() + 8;
+            b[at..].as_chunks::<2>().0.iter().map(|s| i16::from_le_bytes(*s) as f32 / 32768.0).collect::<Vec<f32>>()
+        };
+        let run = |pcm: &[f32], whisper: bool, only_my_voice: bool| {
+            let o = obj([("chain", obj([("whisper", whisper.into())])), ("onlyMyVoice", only_my_voice.into()), ("output", obj([("utterance", true.into())]))]);
+            let mut p = Pipeline::new(Some(&focus), Some(&cue), None, PipelineOptions::from_value(&o).unwrap()).unwrap();
+            let (mut out, mut told, mut phrases) = (Vec::new(), Vec::new(), Vec::new());
+            for hop in [pcm, &[0.0; 32000]].concat().as_chunks::<HOP>().0 {
+                out.extend_from_slice(p.step(hop, f64::INFINITY));
+                for o in p.drain() {
+                    match o {
+                        Out::Event(e) if e.get("code").and_then(Value::str) == Some("speech.whisper") => told.push(e.get("data").unwrap().clone()),
+                        Out::Utterance { pcm, start, .. } => phrases.push((start, pcm.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect::<Vec<f32>>())),
+                        _ => {}
+                    }
+                }
+            }
+            (out, told, phrases)
+        };
+        let power = |x: &[f32]| x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32;
+        let whisper = wav("whisper.wav");
+        let (_, told, phrases) = run(&whisper, true, false);
+        let start = told[0].get("start").and_then(Value::num).unwrap();
+        let at = told[0].get("at").and_then(Value::num).unwrap();
+        assert!(start < 0.5 && (1.0..1.5).contains(&(at - start)), "told after 1 s of it: {start} {at}");
+        let first = &phrases[0].1[..16000];
+        assert!(phrases[0].0 < 0.5 && power(first) > power(&whisper[4800..20800]) * 0.2, "the phrase has the second before it was told");
+        assert!(run(&whisper, false, false).2.is_empty(), "without it, Focus removes the whisper");
+        assert!(run(&whisper, true, true).1.is_empty(), "onlyMyVoice: whose whisper it is cannot be told");
+        let voice = wav("speech.wav");
+        let ((a, told, _), (b, ..)) = (run(&voice, true, false), run(&voice, false, false));
+        assert!(told.is_empty() && a == b);
     }
 
     #[test]

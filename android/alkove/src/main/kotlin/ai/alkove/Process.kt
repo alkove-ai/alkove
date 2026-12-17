@@ -98,6 +98,7 @@ internal fun chainEvents(r: DoubleArray, count: Int): List<Event> {
                 val data = mapOf("focus" to (a == 1.0), "separator" to (b == 1.0), "threads" to c.toInt())
                 out.add(Event.Diag("focus.mode", if (whole) "info" else "warn", if (whole) data else data + ("message" to message)))
             }
+            11 -> out.add(Event.Diag("speech.whisper", "info", if (a == 1.0) mapOf("on" to true, "start" to b, "at" to c) else mapOf("on" to false, "at" to c)))
         }
     }
     return out

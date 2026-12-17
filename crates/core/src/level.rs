@@ -20,6 +20,7 @@ fn per_tick(k: f64, secs: f64) -> f64 {
 }
 
 // AGC on the sending side: follows speech only (Cue), fast on the first second of speech then slow, bounded gain, limiter
+#[derive(Clone)]
 pub struct Level {
     level: f64,
     heard: f64,
