@@ -97,7 +97,16 @@ export function nodeAlkove(): Promise<any> {
 export async function reference(name: string, opts: Record<string, unknown> = {}): Promise<any> {
   const { Alkove, Spot } = await nodeAlkove()
   const word = await Spot.compile('amendement', { lang: 'fr' })
-  return Alkove.process(new Uint8Array(readFileSync(join(pkg, 'test/fixtures', name))), { cue: true, spot: { words: [word] }, ...opts })
+  const wav = readFileSync(join(pkg, 'test/fixtures', name))
+  const all = { cue: true, spot: { words: [word] }, ...opts }
+  const ref = await Alkove.process(new Uint8Array(wav), all)
+  if (!all.cue) return ref
+  // the phrase's times from a second playing: Cue ends it up to 0.1 s later once it has heard something, as a live input has
+  const once = new Int16Array(wav.buffer.slice(wav.byteOffset + 44, wav.byteOffset + wav.length))
+  const pcm = Float32Array.from({ length: 2 * once.length }, (_, i) => once[i % once.length]! / 32768)
+  const s = (await Alkove.process({ pcm, rate: 16000 }, all)).speech.at(-1)!
+  const at = once.length / 16000
+  return { ...ref, speech: [{ start: s.start - at, end: s.end - at }] }
 }
 
 // ---- comparing audio

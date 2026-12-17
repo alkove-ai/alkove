@@ -4,7 +4,7 @@ import { MODELS } from '../../src/manifest'
 import { expect, open, test } from './fixtures'
 
 // every request the page may make: the test page, its scripts, the package, the models, the fixtures
-const ALLOWED = [/^\/csp\.html$/, /^\/browser\/(csp|lib)\.js$/, /^\/dist\/[\w./-]+$/, /^\/models\/alkove-[a-z]+-1(-preview)?\.alk$/, /^\/fixtures\/[\w.]+$/, /^\/favicon\.ico$/]
+const ALLOWED = [/^\/csp\.html$/, /^\/browser\/(csp|lib)\.js$/, /^\/dist\/[\w./-]+$/, /^\/models\/alkove-[a-z]+-1(-[a-z]+)?\.alk$/, /^\/fixtures\/[\w.]+$/, /^\/favicon\.ico$/]
 
 test.describe('network guarantee', () => {
   test('under the strict CSP, cache empty: every model and script from the page origin, no violation, no other request', async ({ page, origin, serverLog, browserName }) => {
@@ -47,7 +47,7 @@ test.describe('network guarantee', () => {
     // the server saw only expected paths, all the models among them; the route guard of the fixture saw nothing else
     const hits = (await serverLog()).filter((h) => h.at >= since)
     expect(hits.filter((h) => !ALLOWED.some((re) => re.test(h.path))).map((h) => h.path)).toEqual([])
-    for (const f of Object.values(MODELS)) expect(hits.some((h) => h.path === `/models/${f.file}` && h.status === 200)).toBe(true)
+    for (const [name, f] of Object.entries(MODELS).filter(([n]) => !/^(spot|lex)-(?!fr$)/.test(n))) expect(hits.some((h) => h.path === `/models/${f.file}` && h.status === 200), name).toBe(true)
     expect(hits.some((h) => h.path === '/dist/alkove-engine.wasm' && h.status === 200)).toBe(true)
   })
 

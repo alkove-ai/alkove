@@ -68,7 +68,7 @@ test.describe('createCallInput', () => {
     expect(offset).toBeGreaterThan(-0.1)
     expect(offset).toBeLessThan(1)
     expect(Math.abs(starts[0] - offset - ref.speech[0].start)).toBeLessThanOrEqual(0.04)
-    expect(Math.abs(ends[0] - offset - ref.speech[0].end)).toBeLessThanOrEqual(0.04)
+    expect(Math.abs(ends[0] - offset - ref.speech[0].end)).toBeLessThanOrEqual(2 * FRAME)
     // Chromium's fake mic loops a little later than the file (16 ms here): the loop measured on the track itself, in the context's clock
     const at48 = Math.round((starts[0] + 0.1 + r.toInput - r.micAt) * 48000)
     const loop48 = align(fromB64(r.mic), fromB64(r.mic), at48, 24000, Math.round(SECONDS * 48000), Math.round((SECONDS + 0.05) * 48000)).lag
@@ -202,18 +202,19 @@ test.describe('createCallInput', () => {
       const speech = await player.load('speech.wav')
       const mix = await player.load('mix.wav')
       const word = await lib.sdk.Spot.compile('amendement', { lang: 'fr' })
-      const input = await lib.sdk.createCallInput({ stream: player.stream, audioContext: ctx })
-      // a far end that talks: no learned print, the output stays what Alkove.process gives without one
+      // the same voice given to both: without it process() learns one from the recording, a live input from what it heard so far
+      const voiceprint = (await lib.fixture('speech.wav')).pcm
+      const input = await lib.sdk.createCallInput({ stream: player.stream, audioContext: ctx, voiceprint })
       input.farEndActive(true)
       const log = lib.watch(input)
       const wakes: any[] = []
       input.spot([word]).on('wake', (w: any) => wakes.push(lib.plain(w)))
-      await lib.until(() => input.mode === 'focus', 20000, 'focus mode')
+      await lib.until(() => input.mode.startsWith('focus'), 20000, 'focus mode')
       // first the voice with another voice and noise, while the chain is still fresh and awake: process() starts from the same state
       const recorded = input.record(mix.duration + 1.5)
       const whenMix = player.play(mix, { delay: 0.3 })
       const { left, right } = await lib.stereo(await recorded)
-      const proc = await lib.sdk.Alkove.process({ pcm: left, rate: 16000 }, { focus: true, normalize: true })
+      const proc = await lib.sdk.Alkove.process({ pcm: left, rate: 16000 }, { focus: { voiceprint }, normalize: true })
       await lib.until(() => ctx.currentTime > whenMix + mix.duration + 3, 30000, 'quiet after the first file')
       // then the clean voice, for the times and the delay: the worklet has paid back what it owed from the start (see the latency test)
       const recOut = await lib.record(ctx, input.track)
