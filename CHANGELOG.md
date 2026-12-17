@@ -2,7 +2,9 @@
 
 The `alkove` npm package. Before 1.0, a minor version (0.2, 0.3) may break; a patch version never does. See [stability and versions](https://alkove.ai/docs/guides/stability/).
 
-## 0.6.3 (unreleased)
+## 0.6.3 (2026-12-18)
+
+npm, PyPI, Android and Swift move to 0.6.3, with `@alkove/react-native` 0.3.4, `@alkove/react-native-livekit` 0.3.3 and Flutter's `alkove` 0.1.3 on the native SDKs 0.6.3. A patch with one default changed: a whisper passes Focus only with `whispers` on. The models do not move. The integrations, on `alkove>=0.6.0,<0.7`, take it without a release of their own; with it, a whisper no longer passes their Focus.
 
 - Whispers pass only when asked: `whispers: true` in a call's or an agent's options (`focus: { whispers: true }` for `process()`), `whispers=True` in Python's `Live`, `Chain` and `process`, `whispers = true` on Android, `whispers: true` on iOS, React Native and Flutter. 0.6.2 let them through by default: a noise taken for a whisper let the raw microphone through, noise included, and Cue ran a second time on every input with Focus. [How it works](https://alkove.ai/docs/models/focus/#whispers).
 - Whispers alone, on the web: `createWhisperListener()` tells when someone whispers, with Cue and nothing else (1.3 MB, no Focus nor Timbre). Its events are `whisperstart` `{ start, at }`, once a whisper has lasted half a second, and `whisperend` `{ start, end, at }`, from its first sound to its last. `useWhisperListener` in React; `'whisper'` for `Alkove.preload` and `Alkove.cached`; the input's `mode` is `cue`. [How it works](https://alkove.ai/docs/models/cue/#whispers-alone).

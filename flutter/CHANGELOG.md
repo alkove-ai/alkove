@@ -1,4 +1,4 @@
-## Unreleased
+## 0.1.3
 
 - On the native SDKs 0.6.3: someone already talking when the microphone opens is heard at once. Whispers pass only with `AgentOptions(whispers: true)`; 0.1.2 let them through by default.
 

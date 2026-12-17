@@ -55,5 +55,5 @@ kotlin {
 }
 
 dependencies {
-    implementation("ai.alkove:alkove:0.6.2")
+    implementation("ai.alkove:alkove:0.6.3")
 }
