@@ -531,6 +531,7 @@
     "given": "words of the text given within 1 s of their reference time, %",
     "wrong_place": "words given more than 2 words away from any word said within 1 s, % of the words given",
     "delay_after_end_s": "from a word's reference end to the moment it is given, seconds of audio: median, 90th percentile",
+    "reading_after_start_s": "from a word's reference start to the moment it is told as being read (`reading`), seconds of audio, over the words told within 3 s: median, 90th percentile",
     "start_within_100ms": "starts within 100 ms of the reference, % of the words given",
     "end_within_100ms": "the same for ends",
     "back_on_text_s": "from the break to the first word given at the right place, s: median, 90th percentile, worst",
@@ -567,14 +568,18 @@
      "lang": "en",
      "audio": "reading",
      "live": {
-      "given": 99.96,
+      "given": 99.91,
       "wrong_place": 0.0,
       "delay_after_end_s": [
        0.24,
-       0.285
+       0.3
       ],
-      "start_within_100ms": 99.25,
-      "end_within_100ms": 92.42
+      "reading_after_start_s": [
+       0.29,
+       0.435
+      ],
+      "start_within_100ms": 99.23,
+      "end_within_100ms": 92.44
      },
      "whole": {
       "given": 100.0,
@@ -586,14 +591,18 @@
      "lang": "en",
      "audio": "noise 10 dB",
      "live": {
-      "given": 98.42,
-      "wrong_place": 0.02,
+      "given": 98.33,
+      "wrong_place": 0.04,
       "delay_after_end_s": [
-       0.24,
-       0.36
+       0.245,
+       0.385
       ],
-      "start_within_100ms": 99.15,
-      "end_within_100ms": 91.08
+      "reading_after_start_s": [
+       0.295,
+       0.495
+      ],
+      "start_within_100ms": 99.17,
+      "end_within_100ms": 91.29
      },
      "whole": {
       "given": 100.0,
@@ -605,14 +614,18 @@
      "lang": "en",
      "audio": "noise 5 dB",
      "live": {
-      "given": 94.17,
-      "wrong_place": 0.14,
+      "given": 94.11,
+      "wrong_place": 0.16,
       "delay_after_end_s": [
        0.245,
-       0.435
+       0.452
       ],
-      "start_within_100ms": 98.93,
-      "end_within_100ms": 91.39
+      "reading_after_start_s": [
+       0.3,
+       0.55
+      ],
+      "start_within_100ms": 98.87,
+      "end_within_100ms": 91.58
      },
      "whole": {
       "given": 100.0,
@@ -624,14 +637,18 @@
      "lang": "en",
      "audio": "noise 0 dB",
      "live": {
-      "given": 82.02,
-      "wrong_place": 1.07,
+      "given": 81.92,
+      "wrong_place": 0.72,
       "delay_after_end_s": [
        0.25,
-       0.64
+       0.66
       ],
-      "start_within_100ms": 98.52,
-      "end_within_100ms": 90.11
+      "reading_after_start_s": [
+       0.31,
+       0.693
+      ],
+      "start_within_100ms": 98.57,
+      "end_within_100ms": 90.57
      },
      "whole": {
       "given": 97.82,
@@ -643,14 +660,18 @@
      "lang": "en",
      "audio": "music 5 dB",
      "live": {
-      "given": 88.41,
-      "wrong_place": 0.38,
+      "given": 88.11,
+      "wrong_place": 0.29,
       "delay_after_end_s": [
        0.26,
-       0.77
+       0.767
       ],
-      "start_within_100ms": 98.21,
-      "end_within_100ms": 89.76
+      "reading_after_start_s": [
+       0.325,
+       0.779
+      ],
+      "start_within_100ms": 98.4,
+      "end_within_100ms": 90.48
      },
      "whole": {
       "given": 97.27,
@@ -662,14 +683,18 @@
      "lang": "en",
      "audio": "room",
      "live": {
-      "given": 99.02,
-      "wrong_place": 0.02,
+      "given": 98.8,
+      "wrong_place": 0.0,
       "delay_after_end_s": [
        0.25,
-       0.42
+       0.445
       ],
-      "start_within_100ms": 99.03,
-      "end_within_100ms": 91.76
+      "reading_after_start_s": [
+       0.305,
+       0.525
+      ],
+      "start_within_100ms": 99.09,
+      "end_within_100ms": 92.05
      },
      "whole": {
       "given": 100.0,
@@ -682,9 +707,9 @@
      "audio": "skip of 5 words",
      "live": {
       "back_on_text_s": [
-       0.305,
-       1.091,
-       1.93
+       0.335,
+       1.803,
+       2.2
       ]
      }
     },
@@ -693,9 +718,9 @@
      "audio": "skip of 20 words",
      "live": {
       "back_on_text_s": [
-       0.258,
-       0.907,
-       1.63
+       0.483,
+       1.509,
+       2.09
       ]
      }
     },
@@ -704,8 +729,8 @@
      "audio": "skip of 100 words",
      "live": {
       "back_on_text_s": [
-       0.542,
-       0.924,
+       0.69,
+       1.112,
        2.08
       ]
      }
@@ -715,9 +740,9 @@
      "audio": "back 5 words",
      "live": {
       "back_on_text_s": [
-       0.36,
-       0.824,
-       1.34
+       0.707,
+       1.628,
+       2.11
       ]
      }
     },
@@ -726,9 +751,9 @@
      "audio": "back 20 words",
      "live": {
       "back_on_text_s": [
-       0.642,
-       1.278,
-       1.82
+       0.867,
+       1.637,
+       2.33
       ]
      }
     },
@@ -737,9 +762,9 @@
      "audio": "back 100 words",
      "live": {
       "back_on_text_s": [
-       0.66,
-       1.235,
-       1.94
+       0.85,
+       1.332,
+       2.0
       ]
      }
     },
@@ -748,9 +773,9 @@
      "audio": "6 s of another text inside",
      "live": {
       "back_on_text_s": [
-       1.025,
-       2.277,
-       4.99
+       0.898,
+       1.929,
+       5.11
       ]
      }
     },
@@ -758,21 +783,25 @@
      "lang": "en",
      "audio": "another text entirely",
      "live": {
-      "given_per_minute": 15.0
+      "given_per_minute": 2.1
      }
     },
     {
      "lang": "fr",
      "audio": "reading",
      "live": {
-      "given": 98.45,
-      "wrong_place": 0.84,
+      "given": 98.43,
+      "wrong_place": 0.87,
       "delay_after_end_s": [
-       0.25,
-       0.47
+       0.26,
+       0.56
       ],
-      "start_within_100ms": 81.62,
-      "end_within_100ms": 89.65
+      "reading_after_start_s": [
+       0.34,
+       0.89
+      ],
+      "start_within_100ms": 81.64,
+      "end_within_100ms": 89.74
      },
      "whole": {
       "given": 100.0,
@@ -784,14 +813,18 @@
      "lang": "fr",
      "audio": "noise 10 dB",
      "live": {
-      "given": 96.68,
-      "wrong_place": 0.84,
+      "given": 96.76,
+      "wrong_place": 0.79,
       "delay_after_end_s": [
        0.26,
-       0.63
+       0.69
       ],
-      "start_within_100ms": 81.52,
-      "end_within_100ms": 89.3
+      "reading_after_start_s": [
+       0.34,
+       1.05
+      ],
+      "start_within_100ms": 81.5,
+      "end_within_100ms": 89.41
      },
      "whole": {
       "given": 100.0,
@@ -803,14 +836,18 @@
      "lang": "fr",
      "audio": "noise 5 dB",
      "live": {
-      "given": 93.12,
-      "wrong_place": 0.9,
+      "given": 93.27,
+      "wrong_place": 0.85,
       "delay_after_end_s": [
-       0.26,
-       0.78
+       0.27,
+       0.859
       ],
-      "start_within_100ms": 81.18,
-      "end_within_100ms": 88.28
+      "reading_after_start_s": [
+       0.36,
+       1.16
+      ],
+      "start_within_100ms": 81.16,
+      "end_within_100ms": 88.64
      },
      "whole": {
       "given": 99.83,
@@ -822,14 +859,18 @@
      "lang": "fr",
      "audio": "noise 0 dB",
      "live": {
-      "given": 85.29,
-      "wrong_place": 1.09,
+      "given": 85.12,
+      "wrong_place": 1.07,
       "delay_after_end_s": [
-       0.27,
-       1.01
+       0.28,
+       1.08
       ],
-      "start_within_100ms": 81.39,
-      "end_within_100ms": 87.43
+      "reading_after_start_s": [
+       0.37,
+       1.22
+      ],
+      "start_within_100ms": 81.32,
+      "end_within_100ms": 88.08
      },
      "whole": {
       "given": 94.12,
@@ -841,14 +882,18 @@
      "lang": "fr",
      "audio": "music 5 dB",
      "live": {
-      "given": 83.5,
-      "wrong_place": 1.6,
+      "given": 83.08,
+      "wrong_place": 1.24,
       "delay_after_end_s": [
-       0.3,
-       1.591
+       0.31,
+       1.67
       ],
-      "start_within_100ms": 81.22,
-      "end_within_100ms": 87.13
+      "reading_after_start_s": [
+       0.4,
+       1.39
+      ],
+      "start_within_100ms": 81.04,
+      "end_within_100ms": 87.76
      },
      "whole": {
       "given": 92.45,
@@ -860,14 +905,18 @@
      "lang": "fr",
      "audio": "room",
      "live": {
-      "given": 96.61,
+      "given": 96.46,
       "wrong_place": 0.82,
       "delay_after_end_s": [
-       0.27,
-       0.745
+       0.28,
+       0.8
+      ],
+      "reading_after_start_s": [
+       0.37,
+       1.11
       ],
       "start_within_100ms": 80.7,
-      "end_within_100ms": 88.83
+      "end_within_100ms": 88.99
      },
      "whole": {
       "given": 100.0,
@@ -880,8 +929,8 @@
      "audio": "skip of 5 words",
      "live": {
       "back_on_text_s": [
-       0.76,
-       1.601,
+       0.96,
+       1.803,
        2.45
       ]
      }
@@ -891,9 +940,9 @@
      "audio": "skip of 20 words",
      "live": {
       "back_on_text_s": [
-       0.765,
-       1.097,
-       1.94
+       0.96,
+       1.661,
+       2.39
       ]
      }
     },
@@ -902,9 +951,9 @@
      "audio": "skip of 100 words",
      "live": {
       "back_on_text_s": [
-       0.665,
-       1.539,
-       1.82
+       0.985,
+       1.802,
+       2.01
       ]
      }
     },
@@ -913,8 +962,8 @@
      "audio": "back 5 words",
      "live": {
       "back_on_text_s": [
-       0.81,
-       1.452,
+       1.075,
+       1.923,
        3.2
       ]
      }
@@ -924,9 +973,9 @@
      "audio": "back 20 words",
      "live": {
       "back_on_text_s": [
-       0.625,
-       1.658,
-       4.22
+       0.78,
+       1.98,
+       3.26
       ]
      }
     },
@@ -935,9 +984,9 @@
      "audio": "back 100 words",
      "live": {
       "back_on_text_s": [
-       0.84,
-       1.791,
-       2.11
+       1.41,
+       2.113,
+       2.91
       ]
      }
     },
@@ -946,9 +995,9 @@
      "audio": "6 s of another text inside",
      "live": {
       "back_on_text_s": [
-       1.58,
-       2.235,
-       2.99
+       1.37,
+       2.377,
+       3.05
       ]
      }
     },
@@ -956,7 +1005,7 @@
      "lang": "fr",
      "audio": "another text entirely",
      "live": {
-      "given_per_minute": 6.7
+      "given_per_minute": 0.7
      }
     }
    ]
