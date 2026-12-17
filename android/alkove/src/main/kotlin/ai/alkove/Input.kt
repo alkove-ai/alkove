@@ -299,7 +299,7 @@ abstract class AlkoveInput internal constructor(context: Context, private val ec
         if (closed) return
         try {
             resolveVoice()
-            if (spotWords == null) spotWords = startWords()
+            if (spotWords == null) startWords()?.let { if (spotWords == null) spotWords = it }
             val hears = heardLangs().isNotEmpty() && (heardLangs() + spotLangs()).distinct().size > 1
             val m = Alkove.models(app, withSpot(models() + if (spotWords != null || spotCommands.isNotEmpty() || hears) listOf("spot") else emptyList()))
             spotSets.add(m)
@@ -597,6 +597,7 @@ abstract class AlkoveInput internal constructor(context: Context, private val ec
                 print = it
                 emit(Event.VoiceprintLearned(it))
             }
+            "word" -> aligned(AlignedWord.of(e))
             "heard" -> emit(Event.HeardScores(e["speech"].num(), e["scores"].arr().map { s -> s.obj().let { it.str("word") to it["score"].num() } }))
             "enrolled" -> emit(
                 Event.Enrolled(
@@ -620,6 +621,9 @@ abstract class AlkoveInput internal constructor(context: Context, private val ec
 
     @Volatile
     private var muted = false
+
+    // an [AlignInput]'s words, told apart from [events]
+    internal open fun aligned(w: AlignedWord) {}
 
     // the platform calls back on every recording change, the first one included: only a change of state is an event
     private fun silenced(on: Boolean) {
@@ -818,6 +822,12 @@ abstract class AlkoveInput internal constructor(context: Context, private val ec
         Native.pipelineSpot(pipe, spotModel)
         spotWords?.let { Native.pipelineSet(pipe, Values.encode(it)) }
         Native.pipelineSet(pipe, Values.encode(mapOf("commands" to spotCommands)))
+    }
+
+    // on a transcript from now on
+    internal fun alignOn(transcript: Map<String, Any?>) {
+        spotWords = mapOf("transcript" to transcript)
+        loadSpot(listOf(transcript.str("lang")))
     }
 
     internal fun listenFor(words: List<Word>, context: String) {

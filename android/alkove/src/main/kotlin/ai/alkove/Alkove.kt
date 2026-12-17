@@ -13,10 +13,13 @@ import kotlinx.coroutines.withContext
 enum class Usage {
     CALL,
     AGENT,
-    WAKE;
+    WAKE,
+    ALIGN;
 
     internal fun names(voiceprint: Boolean, typedWords: Boolean, langs: List<String> = emptyList(), wake: WakeWords? = null): List<String> {
         val lex = if (typedWords) langs.map { "lex-$it" } else emptyList()
+        // one text, one language at a time: no language head
+        if (this == ALIGN) return spotNames(langs) - "spot-lang" + langs.map { "lex-$it" }
         if (this == WAKE) return spotNames(langs) + (if (voiceprint) listOf("timbre") else emptyList()) + lex
         val w = wake.takeIf { this == AGENT }
         // the tops an agent's wake words are searched in, Lex for any typed one: as the input loads them

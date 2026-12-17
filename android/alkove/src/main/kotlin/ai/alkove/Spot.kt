@@ -115,8 +115,6 @@ class Lex(models: Models) : AutoCloseable {
     }
 }
 
-/** A typed word in one or more languages (needs `lex`), or phonemes between slashes like "/kamij/" (does not). */
-@JvmOverloads
 // the languages whose Spot tops search these words, as the core picks them: each variant's language, else its word's first
 internal fun searchLangs(words: List<Map<String, Any?>>): List<String> =
     words.flatMap { w -> (w["phonemes"] as? List<*>).orEmpty().mapNotNull { v -> ((v as? Map<*, *>)?.get("lang") as? String)?.ifEmpty { null } ?: ((w["lang"] as? List<*>)?.firstOrNull() as? String) } }.distinct()
@@ -124,6 +122,8 @@ internal fun searchLangs(words: List<Map<String, Any?>>): List<String> =
 // Cue's file (Spot reads its speech plan), Spot's bottom, these languages' tops and the language head for two languages or more; no top when no language is known (the core then says which is missing)
 internal fun spotNames(langs: List<String>): List<String> = listOf("cue", "spot") + langs.map { "spot-$it" } + (if (langs.distinct().size > 1) listOf("spot-lang") else emptyList())
 
+/** A typed word in one or more languages (needs `lex`), or phonemes between slashes like "/kamij/" (does not). */
+@JvmOverloads
 fun compile(text: String, lang: List<String> = emptyList(), lex: Lex? = null): Word {
     checkLangs(lang)
     val args = Values.encode(mapOf("text" to text, "lang" to lang))

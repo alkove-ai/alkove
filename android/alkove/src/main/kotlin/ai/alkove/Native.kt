@@ -60,6 +60,8 @@ internal object Native {
 
     @JvmStatic external fun spotLangs(h: Long, langs: ByteArray)
     @JvmStatic external fun commands(lex: Long, args: ByteArray): ByteArray
+    @JvmStatic external fun transcript(lex: Long, args: ByteArray): ByteArray
+    @JvmStatic external fun align(spot: Long, pcm: FloatArray, n: Int, transcript: ByteArray): ByteArray
     @JvmStatic external fun lexPhonemize(h: Long, args: ByteArray): ByteArray
     @JvmStatic external fun compile(lex: Long, args: ByteArray): ByteArray
     @JvmStatic external fun word(json: ByteArray): ByteArray
@@ -71,6 +73,8 @@ internal object Native {
     @JvmStatic external fun listenerPush(h: Long, pcm: FloatArray, n: Int): ByteArray
     @JvmStatic external fun listenerCommands(h: Long, args: ByteArray)
     @JvmStatic external fun listenerEvents(h: Long): ByteArray
+    @JvmStatic external fun listenerTranscript(h: Long, transcript: ByteArray)
+    @JvmStatic external fun listenerSaid(h: Long): ByteArray
 
     @JvmStatic external fun enrollerNew(spot: Long, args: ByteArray): Long
     @JvmStatic external fun enrollerFree(h: Long)

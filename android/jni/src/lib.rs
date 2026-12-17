@@ -391,6 +391,21 @@ pub unsafe extern "system" fn Java_ai_alkove_Native_commands(env: *mut JNIEnv, _
     Env::new(env).run(null(), |e| Ok(out(e, &native::commands(at::<Lex>(lex), &value(e, args)?)?)))
 }
 
+// { text, lang } → the transcript as Spot reads it
+#[no_mangle]
+pub unsafe extern "system" fn Java_ai_alkove_Native_transcript(env: *mut JNIEnv, _: jclass, lex: jlong, args: jbyteArray) -> jbyteArray {
+    Env::new(env).run(null(), |e| Ok(out(e, &native::transcript(at::<Lex>(lex), &value(e, args)?)?)))
+}
+
+// a whole recording at 16 kHz on its transcript
+#[no_mangle]
+pub unsafe extern "system" fn Java_ai_alkove_Native_align(env: *mut JNIEnv, _: jclass, spot: jlong, pcm: jfloatArray, n: jint, transcript: jbyteArray) -> jbyteArray {
+    Env::new(env).run(null(), |e| {
+        let x = e.floats(pcm, n.max(0) as usize)?;
+        Ok(out(e, &native::align(spot_of(spot), &x, &value(e, transcript)?)?))
+    })
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn Java_ai_alkove_Native_lexPhonemize(env: *mut JNIEnv, _: jclass, h: jlong, args: jbyteArray) -> jbyteArray {
     Env::new(env).run(null(), |e| Ok(out(e, &native::phonemize(at::<Lex>(h), &value(e, args)?)?)))
@@ -435,6 +450,16 @@ pub unsafe extern "system" fn Java_ai_alkove_Native_listenerWords(env: *mut JNIE
 #[no_mangle]
 pub unsafe extern "system" fn Java_ai_alkove_Native_listenerCommands(env: *mut JNIEnv, _: jclass, h: jlong, args: jbyteArray) {
     Env::new(env).run((), |e| native::listener_commands(&mut at::<ListenerH>(h).l, &value(e, args)?))
+}
+
+#[no_mangle]
+pub unsafe extern "system" fn Java_ai_alkove_Native_listenerTranscript(env: *mut JNIEnv, _: jclass, h: jlong, transcript: jbyteArray) {
+    Env::new(env).run((), |e| native::listener_transcript(&mut at::<ListenerH>(h).l, &value(e, transcript)?))
+}
+
+#[no_mangle]
+pub unsafe extern "system" fn Java_ai_alkove_Native_listenerSaid(env: *mut JNIEnv, _: jclass, h: jlong) -> jbyteArray {
+    Env::new(env).run(null(), |e| Ok(out(e, &native::listener_said(&mut at::<ListenerH>(h).l))))
 }
 
 #[no_mangle]
