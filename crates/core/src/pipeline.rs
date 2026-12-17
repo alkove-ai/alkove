@@ -1535,6 +1535,10 @@ mod tests {
         let voice = wav("speech.wav");
         let ((a, told, _), (b, ..)) = (run(&voice, true, false), run(&voice, false, false));
         assert!(told.is_empty() && a == b);
+        let both: Vec<f32> = voice[32000..48000].iter().zip(&whisper).map(|(v, w)| v + w).collect();
+        let (_, told, _) = run(&[&whisper[..32000], &both, &whisper, &whisper].concat(), true, false);
+        let time = |i: usize, k: &str| told[i].get(k).and_then(Value::num).unwrap();
+        assert!(told.len() == 3 && time(2, "start") >= time(1, "at"), "a whisper told again starts where the last was over, not before");
     }
 
     #[test]

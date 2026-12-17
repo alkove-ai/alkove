@@ -154,6 +154,8 @@ pub struct Chain {
     whisper_chunk: Vec<f32>,
     // the leveling of the voice, back once the whisper is over
     level_before: Option<Level>,
+    // the frame the last whisper was over on
+    whisper_over: i64,
     // the output of the last seconds had the mic passed, for a whisper told once it has lasted
     passed: Vec<f32>,
     passed_at: usize,
@@ -240,6 +242,7 @@ impl Chain {
             whisper_in: Chunker::new(CUE.chunk),
             whisper_chunk: vec![0.0; CUE.chunk],
             level_before: None,
+            whisper_over: 0,
             passed: vec![0.0; PASSED],
             passed_at: 0,
             kept: Kept::default(),
@@ -747,11 +750,14 @@ impl Chain {
         let raw = told.or_else(|| self.tracker.push(p, k - lag));
         if let Some(on) = turned {
             let t = |k: i64| js::max(0.0, k as f64 * CUE.chunk as f64 / RATE - shift);
-            events.push(ChainEvent::Whisper { on, start: t(k - lag - since), at: t(k - lag) });
+            events.push(ChainEvent::Whisper { on, start: t((k - lag - since).max(self.whisper_over)), at: t(k - lag) });
             if on {
                 self.level_before = Some(self.level.clone());
-            } else if let Some(l) = self.level_before.take() {
-                self.level = l;
+            } else {
+                self.whisper_over = k - lag;
+                if let Some(l) = self.level_before.take() {
+                    self.level = l;
+                }
             }
             if let Some(near) = &mut self.near {
                 near.turned(self.tracker.onset().filter(|_| !on), self.tracker.frame_time(k - lag).0);
