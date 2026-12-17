@@ -35,7 +35,15 @@
     const both = []
     for (const p of phrases) for (const w of whispers) if (Math.max(p.start, w.start) < Math.min(p.end, w.end)) both.push({ start: Math.max(p.start, w.start), end: Math.min(p.end, w.end), later: p.start > w.at })
     // a voice ends the whisper after half a second: until then it may be one
-    return both.filter((p) => !p.later || Math.min(p.end, heard) - p.start > 0.7)
+    const lit = both.filter((p) => !p.later || Math.min(p.end, heard) - p.start > 0.7).sort((a, b) => a.start - b.start)
+    // the end of a phrase can run a frame into the whisper, and a whisper be told again from before its end: one passage
+    const one = []
+    for (const p of lit) {
+      const last = one.at(-1)
+      if (last && p.start < last.end + 0.1) last.end = Math.max(last.end, p.end)
+      else one.push(p)
+    }
+    return one
   }
 
   function listen(r) {
