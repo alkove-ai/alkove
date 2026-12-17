@@ -4,9 +4,9 @@ The `alkove` npm package. Before 1.0, a minor version (0.2, 0.3) may break; a pa
 
 ## Unreleased
 
-- The diags `focus.mode` and `timing` carry a `message` when they warn, as the other warnings do: the console and the logs that print `message` say what was cut and why.
+- The diags `focus.mode` and `timing` carry a `message` when they warn, as the other warnings do: the console and the logs that print `message` say what was cut and why. On the web beside `code`; in Python (`focus.mode`), on Android and on iOS in the diag's `data`, so React Native and Flutter get it too.
 - `SPEECH_DEFAULTS`, the speech parameters the inputs run with, is exported: `process()` can start from them.
-- Docs: `process()` with Focus and no print learns one from the recording's closest voice, so the other voices are removed; Cue alone keeps them all.
+- Docs: `process()` with Focus and no print learns one from the recording's closest voice, so the other voices are removed; without `focus`, every voice stays.
 
 ## 0.6.1 (2026-12-08)
 

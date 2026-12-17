@@ -215,7 +215,11 @@ def _events(records: Iterable[tuple]) -> List[dict]:
         elif kind == 9:
             out.append({"type": "speechcancel", "start": a})
         elif kind == 10:
-            out.append({"type": "diag", "code": "focus.mode", "level": "info" if a == 1 and b == 1 else "warn", "data": {"focus": a == 1, "separator": b == 1, "threads": int(c)}})
+            whole = a == 1 and b == 1
+            data = {"focus": a == 1, "separator": b == 1, "threads": int(c)}
+            if not whole:
+                data["message"] = "Focus runs without its separator: the device is too slow for it, or low_power is on." if a == 1 else "The device is too slow for Focus: raw microphone for a while."
+            out.append({"type": "diag", "code": "focus.mode", "level": "info" if whole else "warn", "data": data})
         elif kind < 5:
             e = _event(kind, a, b, c)
             if kind == 1 and level:

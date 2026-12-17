@@ -92,7 +92,12 @@ internal fun chainEvents(r: DoubleArray, count: Int): List<Event> {
                 level = null
             }
             9 -> out.add(Event.SpeechCancel(a))
-            10 -> out.add(Event.Diag("focus.mode", if (a == 1.0 && b == 1.0) "info" else "warn", mapOf("focus" to (a == 1.0), "separator" to (b == 1.0), "threads" to c.toInt())))
+            10 -> {
+                val whole = a == 1.0 && b == 1.0
+                val message = if (a == 1.0) "Focus runs without its separator: the device is too slow for it, or lowPower is on." else "The device is too slow for Focus: raw microphone for a while."
+                val data = mapOf("focus" to (a == 1.0), "separator" to (b == 1.0), "threads" to c.toInt())
+                out.add(Event.Diag("focus.mode", if (whole) "info" else "warn", if (whole) data else data + ("message" to message)))
+            }
         }
     }
     return out

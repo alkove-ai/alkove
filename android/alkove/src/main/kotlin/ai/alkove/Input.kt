@@ -507,12 +507,16 @@ abstract class AlkoveInput internal constructor(context: Context, private val ec
         if (ms > 1000.0 * HOP / Alkove.RATE) t[3]++
         if (t[0] < TIMING_HOPS) return
         val chained = Native.pipelineGet(pipe, 4) == 1.0
+        val slow = t[3] > t[0] / 10
+        val meanMs = Math.round(100 * t[1] / t[0]) / 100.0
+        val maxMs = Math.round(10 * t[2]) / 10.0
+        val message = "The models are late on ${t[3].toInt()} of ${t[0].toInt()} steps of 16 ms (mean $meanMs ms, max $maxMs ms): the device is short of time."
         diag(
             "timing",
-            if (t[3] > t[0] / 10) "warn" else "info",
-            mapOf(
-                "meanMs" to Math.round(100 * t[1] / t[0]) / 100.0,
-                "maxMs" to Math.round(10 * t[2]) / 10.0,
+            if (slow) "warn" else "info",
+            (if (slow) mapOf("message" to message) else emptyMap()) + mapOf(
+                "meanMs" to meanMs,
+                "maxMs" to maxMs,
                 "slow" to t[3].toInt(),
                 "asleep" to (chained && Native.pipelineGet(pipe, 1) == 1.0),
                 "gainDb" to if (chained) Math.round(10 * Native.pipelineGet(pipe, 2)) / 10.0 else 0.0,

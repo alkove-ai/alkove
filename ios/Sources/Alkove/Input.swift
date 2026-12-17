@@ -537,9 +537,13 @@ public class AlkoveInput: @unchecked Sendable {
         func get(_ w: Int32) -> Double { (try? Native.call { alk_pipeline_get(p, w, $0) }) ?? 0 }
         let chained = get(4) == 1
         let t = timing
-        diag("timing", t[3] > t[0] / 10 ? "warn" : "info", [
-            ("meanMs", .num((100 * t[1] / t[0]).rounded() / 100)),
-            ("maxMs", .num((10 * t[2]).rounded() / 10)),
+        let slow = t[3] > t[0] / 10
+        let meanMs = (100 * t[1] / t[0]).rounded() / 100
+        let maxMs = (10 * t[2]).rounded() / 10
+        let message: [(String, Value)] = slow ? [("message", .str("The models are late on \(Int(t[3])) of \(Int(t[0])) steps of 16 ms (mean \(meanMs) ms, max \(maxMs) ms): the device is short of time."))] : []
+        diag("timing", slow ? "warn" : "info", message + [
+            ("meanMs", .num(meanMs)),
+            ("maxMs", .num(maxMs)),
             ("slow", .num(t[3])),
             ("asleep", .bool(chained && get(1) == 1)),
             ("gainDb", .num(chained ? (10 * get(2)).rounded() / 10 : 0)),

@@ -138,7 +138,7 @@ export class Chain {
           this.onCue?.(a, b)
           break
         case 10:
-          emit({ type: 'diag', code: 'focus.mode', level: a === 1 && b === 1 ? 'info' : 'warn', ...(!(a === 1 && b === 1) && { message: a === 1 ? 'The device is too slow for Focus with its separator: Focus runs without it for a while.' : 'The device is too slow for Focus: raw microphone for a while.' }), data: { focus: a === 1, separator: b === 1, threads: c } })
+          emit({ type: 'diag', code: 'focus.mode', level: a === 1 && b === 1 ? 'info' : 'warn', ...(!(a === 1 && b === 1) && { message: a === 1 ? 'Focus runs without its separator: the device is too slow for it, or lowPower is on.' : 'The device is too slow for Focus: raw microphone for a while.' }), data: { focus: a === 1, separator: b === 1, threads: c } })
       }
     }
     return this.mix

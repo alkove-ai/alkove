@@ -343,3 +343,10 @@ def test_rates_the_resampler_cannot_follow_raise(models):
             alkove.Live(models, bad)
         with pytest.raises(ValueError, match="audio.rate"):
             alkove.Processor(models, focus=True, rate=bad)
+
+
+def test_focus_mode_says_what_was_cut():
+    full, light, raw = (e["data"] for e in alkove._events([(10, 1, 1, 2), (10, 1, 0, 2), (10, 0, 0, 2)]))
+    assert "message" not in full
+    assert "without its separator" in light["message"]
+    assert "raw microphone" in raw["message"]
