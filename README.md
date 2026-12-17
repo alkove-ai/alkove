@@ -44,8 +44,9 @@
 
 - **The other voices stay out.** On meetings recorded on headset microphones (AMI), words from other people reaching the transcript drop from 17 per minute to 2.3. Denoisers let 19 or more through.
 - **Far voices stay out without a voiceprint.** With `near`, a colleague across the room or a video on another device opens no turn: it goes by loudness against the user's own voice, nothing biometric.
+- **A whisper gets through.** A whisper has no voice in it, and to Focus it is noise: once one has lasted half a second, the SDK lets the microphone pass until the user speaks aloud again. [How it works](https://alkove.ai/docs/models/focus/#whispers).
 - **Any word is a wake word.** Type it in one of 11 languages: no training, no recording session. 85 % recall at one false alarm per hour.
-- **A text followed as it is read.** Give a script: each word comes back with when it was said, a quarter of a second after it, on the microphone or in a file.
+- **A text followed as it is read.** Give a script: the word being read comes about 0.3 s after it starts, then each word with when it was said, on the microphone or in a file, in the same 11 languages. [The guide](https://alkove.ai/docs/guides/alignment/).
 - **Answers sooner.** At the same share of turns cut off, Cue ends a turn about 290 ms sooner than a silence timeout.
 - **Small enough for a phone.** Five models in 6.8 MB together with one language, Focus at 2.3 MB, an engine of 270 KB (brotli).
 - **Open.** Code and weights under Apache-2.0, the engine is Alkove's own, in Rust. Every number above comes with its datasets and protocol in [`bench/`](./bench).

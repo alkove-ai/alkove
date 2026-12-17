@@ -55,6 +55,8 @@ Options, the same as the web SDK's `Alkove.process`:
 | `rate=` | the rate of what `push` takes; the output is always 16 kHz |
 | `words=`, `context=` | the words Spot listens for, and where they count: `"anywhere"` (default), `"pause"`, `"both"` |
 
+A whisper has no voice in it, and to Focus it is noise: when Cue runs beside it, one that lasts half a second or more passes as the microphone gives it, until the user speaks aloud again (diag `speech.whisper`).
+
 ## A wake word
 
 ```python

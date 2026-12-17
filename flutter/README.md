@@ -29,6 +29,8 @@ input.reading.listen((r) => highlight(r.index)); // the word being said
 input.words.listen((w) => print('${w.text} ${w.start}')); // each word once it was said
 ```
 
+A whisper of half a second or more passes instead of being removed as noise, its phrase starting where it did; the diag `speech.whisper` tells it. With `onlyMyVoice` it stays out.
+
 On iOS, the app's `Info.plist` needs `NSMicrophoneUsageDescription`; on Android, the plugin brings the permission and asks for it the first time an input starts.
 
 The example app is in [`example`](./example). `flutter test` runs the Dart tests; `scripts/integration.sh android emulator-5554` or `scripts/integration.sh ios <simulator>` runs the example's integration test on a device, on its microphone.

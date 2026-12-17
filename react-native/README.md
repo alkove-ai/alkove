@@ -23,6 +23,8 @@ const { status, input } = useAgentInput({
 
 `on.audio` streams the continuous audio (32 ms chunks by default) and `on.utterance` the phrases' PCM, each only when the app gives it. `keepRecent: 20` keeps the last 20 seconds for `input.recent()`, a WAV; `input.record(10)` gives the next ten seconds, the same WAV, and `input.stats()` the speech heard and the noise removed so far; `trace: true` sends `on.trace` and `on.heard`.
 
+A whisper of half a second or more passes instead of being removed as noise, its phrase starting where it did; the diag `speech.whisper` tells it. With `onlyMyVoice` it stays out.
+
 `useWakeListener` takes `context` (`'pause'`, `'anywhere'` or `'both'`) and `voiceprint`, a print or a recording of the user: only that voice wakes it. Each wake carries the word's `audio`, a `Float32Array` at 16 kHz. An agent's `wake.lang` takes several languages.
 
 `useAligner({ text, lang, on: { reading, word } })` follows a text as the user reads it: the word being said as soon as its first sounds are heard, then each word's `index`, `start` and `end` once it was said; another `text` goes to the open input.

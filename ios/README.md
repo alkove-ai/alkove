@@ -1,6 +1,6 @@
 # Alkove for iOS and macOS
 
-On-device voice input for iOS and macOS: Focus keeps the user's voice, Cue finds speech, Spot hears any typed word, Timbre knows a voice. The same core as the web, Python and Android packages, natively, in Swift: for the same 16 kHz audio, the output is the same to the bit.
+On-device voice input for iOS and macOS: Focus keeps the user's voice, and a whisper gets past it; Cue finds speech; Spot hears any typed word, or follows a text as it is read (`AlignInput`); Timbre knows a voice. The same core as the web, Python and Android packages, natively, in Swift: for the same 16 kHz audio, the output is the same to the bit.
 
 ```swift
 .package(url: "https://github.com/alkove-ai/alkove.git", from: "0.6.2")
