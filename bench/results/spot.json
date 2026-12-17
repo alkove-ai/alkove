@@ -501,6 +501,465 @@
     },
     "lab": "lab tse/results/lang_fleurs.json, scripts tse/lang_live.rs, tse/lang_export.py, tse/scripts/lang_pod.sh, tse/lang_report.py"
    }
+  },
+  {
+   "id": "text-alignment",
+   "data": [
+    {
+     "name": "LibriSpeech test-clean",
+     "license": "CC-BY-4.0"
+    },
+    {
+     "name": "LibriSpeech word alignments (gilkeyio/librispeech-alignments)",
+     "license": "CC-BY-4.0"
+    },
+    {
+     "name": "Multilingual LibriSpeech, French test",
+     "license": "CC-BY-4.0"
+    },
+    {
+     "name": "DNS Challenge noise",
+     "license": "CC-BY-4.0"
+    },
+    {
+     "name": "MUSAN",
+     "license": "CC-BY-4.0"
+    }
+   ],
+   "protocol": "Ten readers per language, each up to 3 min in a row with the text read: 4684 words in English, 4198 in French. Text read by alkove-lex-1, sounds by alkove-spot-1 with its gate, words given by the SDK's aligner: live (a step every 30 ms) and over the whole recording. Reference times: in English the Montreal Forced Aligner's; in French Whisper large-v3-turbo's, segment by segment, 4012 words matched to the text, whose starts often fall in the silence before the word. Noise and music mixed at the SNR; room: a synthetic reverberation. Skips and returns: the reading cut and joined at word starts, 30 per row. Another text entirely: a reader on another reader's text.",
+   "metrics": {
+    "given": "words of the text given within 1 s of their reference time, %",
+    "wrong_place": "words given more than 2 words away from any word said within 1 s, % of the words given",
+    "delay_after_end_s": "from a word's reference end to the moment it is given, seconds of audio: median, 90th percentile",
+    "start_within_100ms": "starts within 100 ms of the reference, % of the words given",
+    "end_within_100ms": "the same for ends",
+    "back_on_text_s": "from the break to the first word given at the right place, s: median, 90th percentile, worst",
+    "given_per_minute": "words given per minute of speech that says none of the text"
+   },
+   "files": {
+    "alkove-cue-1.alk": {
+     "bytes": 1334468,
+     "sha256": "b5b7b3e239203eac95bb4510ae7a9c057e79959926dfb64665f46eccc1e4d3de"
+    },
+    "alkove-spot-1.alk": {
+     "bytes": 553664,
+     "sha256": "946110dd1bd3ff9092d551c1f8d828dbe3e1f0cc9c1e00f63cfe7400ef6e66cd"
+    },
+    "alkove-spot-1-en.alk": {
+     "bytes": 339107,
+     "sha256": "52bf84fbed6728cb2a604ad04fa00bc901c720774e6a9c7278bcf48e7e3225c7"
+    },
+    "alkove-spot-1-fr.alk": {
+     "bytes": 339107,
+     "sha256": "4a203e4cc5499ff0f1dfa8741058a6313067faa919ea61b9455ee7b2d8be91b4"
+    },
+    "alkove-lex-1-en.alk": {
+     "bytes": 1465760,
+     "sha256": "37029e330b7afc3984784a39e4577f6a0e0cb33037adb8070cbd283d06cbabe0"
+    },
+    "alkove-lex-1-fr.alk": {
+     "bytes": 1252088,
+     "sha256": "280f64fa48509f44893ec13a7000ebf321c54fd4d732f0bffd173777bc8847b5"
+    }
+   },
+   "results": [
+    {
+     "lang": "en",
+     "audio": "reading",
+     "live": {
+      "given": 99.96,
+      "wrong_place": 0.0,
+      "delay_after_end_s": [
+       0.24,
+       0.285
+      ],
+      "start_within_100ms": 99.25,
+      "end_within_100ms": 92.42
+     },
+     "whole": {
+      "given": 100.0,
+      "start_within_100ms": 99.23,
+      "end_within_100ms": 92.61
+     }
+    },
+    {
+     "lang": "en",
+     "audio": "noise 10 dB",
+     "live": {
+      "given": 98.42,
+      "wrong_place": 0.02,
+      "delay_after_end_s": [
+       0.24,
+       0.36
+      ],
+      "start_within_100ms": 99.15,
+      "end_within_100ms": 91.08
+     },
+     "whole": {
+      "given": 100.0,
+      "start_within_100ms": 99.15,
+      "end_within_100ms": 91.74
+     }
+    },
+    {
+     "lang": "en",
+     "audio": "noise 5 dB",
+     "live": {
+      "given": 94.17,
+      "wrong_place": 0.14,
+      "delay_after_end_s": [
+       0.245,
+       0.435
+      ],
+      "start_within_100ms": 98.93,
+      "end_within_100ms": 91.39
+     },
+     "whole": {
+      "given": 100.0,
+      "start_within_100ms": 97.91,
+      "end_within_100ms": 90.91
+     }
+    },
+    {
+     "lang": "en",
+     "audio": "noise 0 dB",
+     "live": {
+      "given": 82.02,
+      "wrong_place": 1.07,
+      "delay_after_end_s": [
+       0.25,
+       0.64
+      ],
+      "start_within_100ms": 98.52,
+      "end_within_100ms": 90.11
+     },
+     "whole": {
+      "given": 97.82,
+      "start_within_100ms": 95.29,
+      "end_within_100ms": 88.0
+     }
+    },
+    {
+     "lang": "en",
+     "audio": "music 5 dB",
+     "live": {
+      "given": 88.41,
+      "wrong_place": 0.38,
+      "delay_after_end_s": [
+       0.26,
+       0.77
+      ],
+      "start_within_100ms": 98.21,
+      "end_within_100ms": 89.76
+     },
+     "whole": {
+      "given": 97.27,
+      "start_within_100ms": 97.67,
+      "end_within_100ms": 90.01
+     }
+    },
+    {
+     "lang": "en",
+     "audio": "room",
+     "live": {
+      "given": 99.02,
+      "wrong_place": 0.02,
+      "delay_after_end_s": [
+       0.25,
+       0.42
+      ],
+      "start_within_100ms": 99.03,
+      "end_within_100ms": 91.76
+     },
+     "whole": {
+      "given": 100.0,
+      "start_within_100ms": 99.12,
+      "end_within_100ms": 92.53
+     }
+    },
+    {
+     "lang": "en",
+     "audio": "skip of 5 words",
+     "live": {
+      "back_on_text_s": [
+       0.305,
+       1.091,
+       1.93
+      ]
+     }
+    },
+    {
+     "lang": "en",
+     "audio": "skip of 20 words",
+     "live": {
+      "back_on_text_s": [
+       0.258,
+       0.907,
+       1.63
+      ]
+     }
+    },
+    {
+     "lang": "en",
+     "audio": "skip of 100 words",
+     "live": {
+      "back_on_text_s": [
+       0.542,
+       0.924,
+       2.08
+      ]
+     }
+    },
+    {
+     "lang": "en",
+     "audio": "back 5 words",
+     "live": {
+      "back_on_text_s": [
+       0.36,
+       0.824,
+       1.34
+      ]
+     }
+    },
+    {
+     "lang": "en",
+     "audio": "back 20 words",
+     "live": {
+      "back_on_text_s": [
+       0.642,
+       1.278,
+       1.82
+      ]
+     }
+    },
+    {
+     "lang": "en",
+     "audio": "back 100 words",
+     "live": {
+      "back_on_text_s": [
+       0.66,
+       1.235,
+       1.94
+      ]
+     }
+    },
+    {
+     "lang": "en",
+     "audio": "6 s of another text inside",
+     "live": {
+      "back_on_text_s": [
+       1.025,
+       2.277,
+       4.99
+      ]
+     }
+    },
+    {
+     "lang": "en",
+     "audio": "another text entirely",
+     "live": {
+      "given_per_minute": 15.0
+     }
+    },
+    {
+     "lang": "fr",
+     "audio": "reading",
+     "live": {
+      "given": 98.45,
+      "wrong_place": 0.84,
+      "delay_after_end_s": [
+       0.25,
+       0.47
+      ],
+      "start_within_100ms": 81.62,
+      "end_within_100ms": 89.65
+     },
+     "whole": {
+      "given": 100.0,
+      "start_within_100ms": 80.51,
+      "end_within_100ms": 90.1
+     }
+    },
+    {
+     "lang": "fr",
+     "audio": "noise 10 dB",
+     "live": {
+      "given": 96.68,
+      "wrong_place": 0.84,
+      "delay_after_end_s": [
+       0.26,
+       0.63
+      ],
+      "start_within_100ms": 81.52,
+      "end_within_100ms": 89.3
+     },
+     "whole": {
+      "given": 100.0,
+      "start_within_100ms": 80.13,
+      "end_within_100ms": 89.88
+     }
+    },
+    {
+     "lang": "fr",
+     "audio": "noise 5 dB",
+     "live": {
+      "given": 93.12,
+      "wrong_place": 0.9,
+      "delay_after_end_s": [
+       0.26,
+       0.78
+      ],
+      "start_within_100ms": 81.18,
+      "end_within_100ms": 88.28
+     },
+     "whole": {
+      "given": 99.83,
+      "start_within_100ms": 80.0,
+      "end_within_100ms": 88.94
+     }
+    },
+    {
+     "lang": "fr",
+     "audio": "noise 0 dB",
+     "live": {
+      "given": 85.29,
+      "wrong_place": 1.09,
+      "delay_after_end_s": [
+       0.27,
+       1.01
+      ],
+      "start_within_100ms": 81.39,
+      "end_within_100ms": 87.43
+     },
+     "whole": {
+      "given": 94.12,
+      "start_within_100ms": 76.75,
+      "end_within_100ms": 85.3
+     }
+    },
+    {
+     "lang": "fr",
+     "audio": "music 5 dB",
+     "live": {
+      "given": 83.5,
+      "wrong_place": 1.6,
+      "delay_after_end_s": [
+       0.3,
+       1.591
+      ],
+      "start_within_100ms": 81.22,
+      "end_within_100ms": 87.13
+     },
+     "whole": {
+      "given": 92.45,
+      "start_within_100ms": 78.05,
+      "end_within_100ms": 87.03
+     }
+    },
+    {
+     "lang": "fr",
+     "audio": "room",
+     "live": {
+      "given": 96.61,
+      "wrong_place": 0.82,
+      "delay_after_end_s": [
+       0.27,
+       0.745
+      ],
+      "start_within_100ms": 80.7,
+      "end_within_100ms": 88.83
+     },
+     "whole": {
+      "given": 100.0,
+      "start_within_100ms": 79.61,
+      "end_within_100ms": 89.73
+     }
+    },
+    {
+     "lang": "fr",
+     "audio": "skip of 5 words",
+     "live": {
+      "back_on_text_s": [
+       0.76,
+       1.601,
+       2.45
+      ]
+     }
+    },
+    {
+     "lang": "fr",
+     "audio": "skip of 20 words",
+     "live": {
+      "back_on_text_s": [
+       0.765,
+       1.097,
+       1.94
+      ]
+     }
+    },
+    {
+     "lang": "fr",
+     "audio": "skip of 100 words",
+     "live": {
+      "back_on_text_s": [
+       0.665,
+       1.539,
+       1.82
+      ]
+     }
+    },
+    {
+     "lang": "fr",
+     "audio": "back 5 words",
+     "live": {
+      "back_on_text_s": [
+       0.81,
+       1.452,
+       3.2
+      ]
+     }
+    },
+    {
+     "lang": "fr",
+     "audio": "back 20 words",
+     "live": {
+      "back_on_text_s": [
+       0.625,
+       1.658,
+       4.22
+      ]
+     }
+    },
+    {
+     "lang": "fr",
+     "audio": "back 100 words",
+     "live": {
+      "back_on_text_s": [
+       0.84,
+       1.791,
+       2.11
+      ]
+     }
+    },
+    {
+     "lang": "fr",
+     "audio": "6 s of another text inside",
+     "live": {
+      "back_on_text_s": [
+       1.58,
+       2.235,
+       2.99
+      ]
+     }
+    },
+    {
+     "lang": "fr",
+     "audio": "another text entirely",
+     "live": {
+      "given_per_minute": 6.7
+     }
+    }
+   ]
   }
  ]
 }
