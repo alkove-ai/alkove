@@ -693,6 +693,12 @@ impl Aligner {
         });
         to_py(py, &said(&words))
     }
+
+    // (index, text)
+    #[getter]
+    fn reading(&self) -> Option<(usize, String)> {
+        self.inner.reading().map(|(i, w)| (i, w.to_string()))
+    }
 }
 
 fn compiled(v: &Value) -> PyResult<Vec<alkove_core::spot::commands::Commands>> {

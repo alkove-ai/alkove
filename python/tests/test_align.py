@@ -37,6 +37,20 @@ def test_the_voice_aligned_live_then_another_text(models):
     assert [w.text for w in again] == TEXT.split() and again[0].start > 2 * len(audio) / 16000
 
 
+def test_the_word_being_said_before_it_is_told(models):
+    aligner = alkove.Aligner(models, TEXT, "fr")
+    audio = np.concatenate([np.zeros(16000, np.float32), wav("speech.wav"), np.zeros(32000, np.float32)])
+    assert aligner.reading is None
+    seen = []
+    for i in range(0, len(audio), 320):
+        told = aligner.push(audio[i : i + 320])
+        if aligner.reading and (not seen or aligner.reading != seen[-1]):
+            seen.append(aligner.reading)
+        assert all(w.index <= seen[-1].index for w in told)
+    assert [r.index for r in seen] == sorted({r.index for r in seen})
+    assert seen[-1] == alkove.Reading(8, "conseil.")
+
+
 def test_what_an_alignment_refuses(models):
     with pytest.raises(alkove.AlkoveError, match="xx"):
         alkove.align(models, np.zeros(16000, np.float32), TEXT, "xx")

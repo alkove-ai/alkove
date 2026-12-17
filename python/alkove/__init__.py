@@ -15,7 +15,7 @@ from . import models
 from .models import MANIFEST, Models, cache_dir, fetch
 
 __version__ = _alkove.VERSION
-__all__ = ["AlignedWord", "Aligner", "AlkoveError", "Chain", "Enroller", "Heard", "InterruptParams", "Lex", "Listener", "Live", "MANIFEST", "Models", "Part", "Processor", "RATE", "Resampler", "Speech", "SpeechParams", "SpeechTracker", "Timbre", "TurnParams", "Turns", "Voiceprint", "VoiceprintLearner", "Word", "align", "cache_dir", "commands", "compile", "fetch", "process", "resample", "to_int16"]
+__all__ = ["AlignedWord", "Aligner", "AlkoveError", "Chain", "Enroller", "Heard", "InterruptParams", "Lex", "Listener", "Live", "MANIFEST", "Models", "Part", "Processor", "RATE", "Reading", "Resampler", "Speech", "SpeechParams", "SpeechTracker", "Timbre", "TurnParams", "Turns", "Voiceprint", "VoiceprintLearner", "Word", "align", "cache_dir", "commands", "compile", "fetch", "process", "resample", "to_int16"]
 
 RATE = 16000
 """The models' rate, and the rate of every output, in Hz."""
@@ -446,6 +446,14 @@ class AlignedWord:
     end: float
 
 
+@dataclass(frozen=True)
+class Reading:
+    """The word of a given text being said; `index` counts the text's pieces between spaces."""
+
+    index: int
+    text: str
+
+
 def _transcript(models: Models, text: str, lang: str) -> dict:
     if lang not in Lex.langs:
         raise AlkoveError("lang.unsupported", f"No {lang}: {', '.join(Lex.langs)} only.")
@@ -478,6 +486,12 @@ class Aligner:
     def push(self, pcm: Any) -> List[AlignedWord]:
         """16 kHz audio, any length; the words it completes, in seconds of audio pushed."""
         return _aligned(self._a.push(_samples(pcm)))
+
+    @property
+    def reading(self) -> Optional[Reading]:
+        """The word being said, as soon as its first sounds are heard: the one to show. It stays there when the reader stops; None before the first one."""
+        r = self._a.reading
+        return Reading(*r) if r else None
 
     def set_text(self, text: str) -> None:
         """Another text in the same language, or the same from its beginning, from the next frame on."""
