@@ -8,7 +8,7 @@ export type Lang = 'fr' | 'en' | 'es' | 'pt' | 'it' | 'ca' | 'ro' | 'de' | 'nl' 
 export type Mode = 'raw' | 'focus' | 'focus+print' | 'spot' | 'spot+print';
 export type Status = 'starting' | 'running' | 'interrupted' | 'disposed';
 export type Context = 'pause' | 'anywhere' | 'both';
-export type Usage = 'call' | 'agent' | 'wake';
+export type Usage = 'call' | 'agent' | 'wake' | 'align';
 
 export interface Warning {
   code: string;
@@ -65,6 +65,7 @@ export interface InputEvents {
   mic: { state: 'muted' | 'unmuted' | 'lost' | 'reopened' | 'denied' };
   command: CommandEvent;
   language: LanguageEvent;
+  word: AlignedWord;
 }
 
 // an app's commands: { id, phrases }, phrases with {number} (1 to 99) and {list} slots, per language ({ fr: [...] }) when there are several
@@ -84,6 +85,14 @@ export interface CommandEvent {
   // how far it led the best phrase of another command, per frame: 0.25 at least
   gap: number;
   lang: Lang;
+  start: number;
+  end: number;
+}
+
+// a word of an aligner's text and when it was said, in seconds; `index` counts the text's pieces between spaces
+export interface AlignedWord {
+  index: number;
+  text: string;
   start: number;
   end: number;
 }
@@ -141,7 +150,7 @@ let config: Config = {};
 export interface UsageOptions {
   voiceprint?: boolean;
   typedWords?: boolean;
-  // a wake listener's: the languages of its words, Spot's top for each; an agent's: its `langs`, Spot's bottom and language head for two or more; Lex for each with typedWords
+  // a wake listener's: the languages of its words, Spot's top for each; an aligner's: its text's, with Lex; an agent's: its `langs`, Spot's bottom and language head for two or more; Lex for each with typedWords
   langs?: Lang[];
   // an agent's wake words, as useAgentInput takes them: their tops, the head with two languages, Lex for a typed word
   wake?: { words: readonly (Word | Record<string, unknown> | string)[]; lang?: Lang | Lang[] };
@@ -170,7 +179,7 @@ const langsOf = (lang: Lang | readonly Lang[] | undefined): Lang[] => (lang === 
 const wakeOf = (o: UsageOptions): string => (o.wake ? JSON.stringify({ words: o.wake.words.map(wordJSON), lang: langsOf(o.wake.lang) }) : '');
 
 function usageOf(usage: Usage): Usage {
-  if (usage !== 'call' && usage !== 'agent' && usage !== 'wake') throw new TypeError(`usage: 'call', 'agent' or 'wake', not ${String(usage)}`);
+  if (!['call', 'agent', 'wake', 'align'].includes(usage)) throw new TypeError(`usage: 'call', 'agent', 'wake' or 'align', not ${String(usage)}`);
   return usage;
 }
 
@@ -270,6 +279,12 @@ export interface AgentOptions {
   langs?: Lang[];
 }
 
+export interface AlignerOptions {
+  // the text the user reads, its words told by `on.word` once said; another one, or another lang, goes to the running aligner
+  text: string;
+  lang: Lang;
+}
+
 // what a running input takes from the app, as the web input's methods
 export interface InputHandle {
   listen(on: boolean): void;
@@ -320,9 +335,10 @@ function decode(type: string, json: string): unknown {
 }
 
 const LIVE = ['voiceprint'] as const;
-type Live = { voiceprint?: VoiceprintJSON | number[] | null };
+const ALIGN = ['text', 'lang'] as const;
+type Live = { voiceprint?: VoiceprintJSON | number[] | null; text?: string; lang?: Lang };
 
-function useInput(kind: 'wake' | 'agent', options: object & HookOptions, live: readonly (keyof Live)[]): InputState {
+function useInput(kind: 'wake' | 'agent' | 'align', options: object & HookOptions, live: readonly (keyof Live)[]): InputState {
   const { enabled = true, on, ...opts } = options;
   // the continuous audio and the phrases' PCM only cross to JS for an app that listens to them
   const rest = (kind === 'agent' ? { ...opts, audio: !!on?.audio, utterances: !!on?.utterance } : opts) as Record<string, unknown> & Live;
@@ -374,7 +390,7 @@ function useInput(kind: 'wake' | 'agent', options: object & HookOptions, live: r
           : wake
             ? { ...o, wake: { words: wake.words.map(wordJSON), lang: langsOf(wake.lang), context: wake.context ?? 'pause' } }
             : o;
-      applied.current = { voiceprint: o.voiceprint ?? null };
+      applied.current = { voiceprint: o.voiceprint ?? null, text: o.text, lang: o.lang };
       const r = JSON.parse(await Native.start(id, kind, JSON.stringify(payload)));
       if (cancelled) return;
       current.current = id;
@@ -420,6 +436,7 @@ function useInput(kind: 'wake' | 'agent', options: object & HookOptions, live: r
   }, [enabled, version, kind]);
 
   const voiceprint = live.includes('voiceprint') ? rest.voiceprint : undefined;
+  const { text, lang } = live.includes('text') ? rest : {};
   useEffect(() => {
     const id = current.current;
     if (!id) return;
@@ -427,7 +444,11 @@ function useInput(kind: 'wake' | 'agent', options: object & HookOptions, live: r
       applied.current.voiceprint = voiceprint ?? null;
       Native.call(id, 'setVoiceprint', JSON.stringify(applied.current.voiceprint));
     }
-  }, [input, voiceprint, live]);
+    if (live.includes('text') && (text !== applied.current.text || lang !== applied.current.lang)) {
+      Object.assign(applied.current, { text, lang });
+      Native.call(id, 'setText', JSON.stringify({ text, lang }));
+    }
+  }, [input, voiceprint, text, lang, live]);
 
   return { status, mode, error, input };
 }
@@ -438,4 +459,8 @@ export function useWakeListener(options: WakeOptions & HookOptions): InputState 
 
 export function useAgentInput(options: AgentOptions & HookOptions = {}): InputState {
   return useInput('agent', options, LIVE);
+}
+
+export function useAligner(options: AlignerOptions & HookOptions): InputState {
+  return useInput('align', options, ALIGN);
 }

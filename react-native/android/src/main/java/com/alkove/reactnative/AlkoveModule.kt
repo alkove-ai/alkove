@@ -2,6 +2,8 @@ package com.alkove.reactnative
 
 import ai.alkove.AgentInput
 import ai.alkove.AgentOptions
+import ai.alkove.AlignInput
+import ai.alkove.AlignOptions
 import ai.alkove.Alkove
 import ai.alkove.AlkoveException
 import ai.alkove.AlkoveInput
@@ -31,6 +33,7 @@ import java.nio.ByteOrder
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -118,10 +121,12 @@ class AlkoveModule(context: ReactApplicationContext) : NativeAlkoveSpec(context)
         val input = when (kind) {
           "wake" -> WakeListener.start(reactApplicationContext, WakeOptions(strings(o.getJSONArray("words")), o.optString("context", "pause"), voice(o), o.optBoolean("trace"), langs = o.optJSONArray("langs")?.let(::strings).orEmpty()))
           "agent" -> AgentInput.start(reactApplicationContext, agentOptions(o), if (o.optBoolean("audio")) { chunk -> emit(id, "audio", JSONObject.quote(base64(chunk))) } else null)
+          "align" -> AlignInput.start(reactApplicationContext, AlignOptions(o.optString("text"), o.optString("lang")))
           else -> throw IllegalArgumentException("no input $kind")
         }
         if (kind == "agent" && o.optBoolean("utterances", true)) utterances.add(id.toInt())
         val job = scope.launch { input.events.collect { sendSafely(id, it) } }
+        (input as? AlignInput)?.let { a -> scope.launch { a.words.collect { w -> runCatching { emit(id, "word", JSONObject().put("index", w.index).put("text", w.text).n("start", w.start).n("end", w.end).toString()) } } } }
         // invalidate() ran meanwhile (a reload): nobody owns this input any more
         val old = synchronized(lock) { if (closed) null else inputs.put(id.toInt(), input to job) }
         if (synchronized(lock) { closed }) {
@@ -148,7 +153,17 @@ class AlkoveModule(context: ReactApplicationContext) : NativeAlkoveSpec(context)
         "release" -> input.release()
         "farEndActive" -> input.farEndActive(v as Boolean)
         "setVoiceprint" -> if (v is JSONArray) input.setVoiceprint(floats(v)) else input.setVoiceprint(if (v is JSONObject) Voiceprint.fromJson(v.toString()) else null)
+        "setText" -> read(id, input as AlignInput, v as JSONObject)
         "setCommands" -> @Suppress("UNCHECKED_CAST") input.setCommands(kotlinOf(v) as List<Map<String, Any?>>?)
+      }
+    }
+  }
+
+  // up to its first wait on the caller's thread: the last text asked is the one read
+  private fun read(id: Double, input: AlignInput, o: JSONObject) {
+    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+      runCatching { input.setText(o.optString("text"), o.optString("lang")) }.onFailure { e ->
+        runCatching { emit(id, "diag", JSONObject().put("code", "worker.error").put("level", "warn").put("on", "setText").put("message", e.message ?: e.toString()).toString()) }
       }
     }
   }

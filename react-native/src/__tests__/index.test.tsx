@@ -34,7 +34,7 @@ jest.mock('../NativeAlkove', () => ({
 
 jest.mock('react-native', () => ({ Platform: { OS: 'ios' }, PermissionsAndroid: {} }));
 
-const { Alkove, Spot, Word, useAgentInput, useWakeListener } = require('../index');
+const { Alkove, Spot, Word, useAgentInput, useAligner, useWakeListener } = require('../index');
 
 const flush = () => act(async () => {
   for (let i = 0; i < 10; i++) await Promise.resolve();
@@ -376,4 +376,23 @@ test('commands compile per language and a running input takes them', async () =>
   expect(mockCalls.filter((c) => c.includes('setCommands'))).toEqual([expect.stringMatching(/^call \d+ setCommands \[\{"alkove":"commands","lang":"fr"/), expect.stringMatching(/^call \d+ setCommands \[\]$/)]);
   act(() => m.r.unmount());
   await flush();
+});
+
+test('useAligner opens on its text, gives the words said, and sends another text to the running input', async () => {
+  let text = 'Once upon a time';
+  const said: string[] = [];
+  const { out, r, rerender } = mount(() => useAligner({ text, lang: 'en', on: { word: (w: any) => said.push(`${w.index} ${w.text}`) } }));
+  await flush();
+  const id = Number(/^start (\d+) align (.*)$/.exec(mockCalls[0]!)![1]);
+  expect(JSON.parse(mockCalls[0]!.slice(`start ${id} align `.length))).toEqual({ text, lang: 'en' });
+  act(() => mockEmit({ id, type: 'word', json: '{"index":0,"text":"Once","start":0.4,"end":0.7}' }));
+  expect(said).toEqual(['0 Once']);
+  text = 'There was a king';
+  rerender();
+  await flush();
+  expect(mockCalls.slice(1)).toEqual([`call ${id} setText ${JSON.stringify({ text, lang: 'en' })}`]);
+  expect(out.current.error).toBe(null);
+  act(() => r.unmount());
+  await flush();
+  expect(mockCalls.at(-1)).toBe(`close ${id}`);
 });
