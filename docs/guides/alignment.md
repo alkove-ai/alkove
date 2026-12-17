@@ -41,7 +41,7 @@ Numbers, times, units and common abbreviations are read as people say them ("42"
 
 - A stop leaves everything in place: a silence or a noise is no word.
 - Something else said, to someone or on the phone, is not followed. Breaking off in the middle of a sentence may still light the next word when it starts with the same sound.
-- Reading on after a stop, skipping or repeating a passage, starting again from the top: several sounds of the text in a row are asked for, more of them the further the place is, so that a word that only sounds the same moves nothing. The new place is usually found in about a second.
+- Reading on after a stop, skipping or repeating a passage, starting again from the top, opening the microphone once the reading has begun: several sounds of the text in a row are asked for, more of them the further the place is, so that a word that only sounds the same moves nothing. The new place is usually found in about a second.
 - A missed word is left out: `index` may jump. Light up everything before the last word given if the page should not show holes.
 
 `aligner.setText(text)` gives the next page, or the same one from its beginning, and `setText(text, { lang })` one in another language. An aligner has the status, the modes and the diagnostics of the other inputs, and closes with `dispose()`. In React, `useAligner({ text, lang, on: { reading, word } })` takes another `text` without opening the microphone again.

@@ -103,6 +103,13 @@ describe('the voice aligned live', () => {
     expect(ahead.every(Boolean)).toBe(true)
   })
 
+  it('a voice already reading when the sound starts', () => {
+    for (const cut of [2, 2.2, 2.4]) {
+      const said = feed(pipeline(TEXT), concat(speech.subarray(cut * 16000), silence(2)))
+      expect(said[0]?.told, `from ${cut} s`).toBeLessThan(1.15)
+    }
+  })
+
   it('nothing on a voice that says something else', () => {
     expect(feed(pipeline('Les enfants jouent dans le jardin avec un ballon rouge et bleu.'), concat(silence(1), speech, silence(2))).length).toBeLessThan(3)
   })

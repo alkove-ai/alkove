@@ -30,6 +30,7 @@ fn main() {
         } else {
             let mut spot = Spot::new(&models).unwrap();
             spot.set_gate(a[4] == "1");
+            spot.warm();
             spot.push(&[pcm, vec![0.0; 480 * 5]].concat(), |_, f, _| frames.push(f[0].1.to_vec()));
             std::fs::write(&kept, frames.iter().flatten().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>()).unwrap();
         }

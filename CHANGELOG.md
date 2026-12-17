@@ -2,6 +2,11 @@
 
 The `alkove` npm package. Before 1.0, a minor version (0.2, 0.3) may break; a patch version never does. See [stability and versions](https://alkove.ai/docs/guides/stability/).
 
+## 0.6.3 (unreleased)
+
+- Text alignment finds its place when the reading has already begun as the sound starts: the speech detector took seconds to hear a voice already talking, up to 13 s before the first word lit in English; it is now about a second. Live and on a recording, on every platform.
+- Web: `Alkove.preload`, `Spot.compile` and the other calls that load models end when the last input closes meanwhile; they waited forever. An input closed while its models load leaves no worker behind.
+
 ## 0.6.2 (2026-12-17)
 
 npm, PyPI, Android and Swift move to 0.6.2, with `@alkove/react-native` 0.3.3, `@alkove/react-native-livekit` 0.3.2 and Flutter's `alkove` 0.1.2 on the native SDKs 0.6.2. A patch: nothing breaks, the models do not move, and without a whisper the audio is the same to the bit as 0.6.1. The integrations, on `alkove>=0.6.0,<0.7`, take it without a release of their own.

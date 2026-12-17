@@ -522,7 +522,8 @@ pub struct FileAligner {
 
 impl FileAligner {
     pub fn new(models: &SpotModels, text: Transcript) -> Result<FileAligner, Error> {
-        let spot = Spot::new(&models.only(std::slice::from_ref(&text.lang))?.without_lang())?;
+        let mut spot = Spot::new(&models.only(std::slice::from_ref(&text.lang))?.without_lang())?;
+        spot.warm();
         Ok(FileAligner { spot, whole: Whole::new(text), samples: 0 })
     }
 
