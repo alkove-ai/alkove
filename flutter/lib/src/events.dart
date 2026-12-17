@@ -217,6 +217,19 @@ final class Language extends AlkoveEvent {
   final double p, start, end;
 }
 
+/// A word of an [AlignInput]'s text and when it was said, in seconds; [index] counts the text's pieces between spaces.
+final class AlignedWord {
+  const AlignedWord(this.index, this.text, this.start, this.end);
+  final int index;
+  final String text;
+  final double start, end;
+
+  static AlignedWord decode(String json) {
+    final m = jsonDecode(json) as Map;
+    return AlignedWord((m['index'] as num).toInt(), m['text'] as String, _num(m['start']), _num(m['end']));
+  }
+}
+
 double _num(Object? v) => v is num ? v.toDouble() : double.nan;
 
 double? _numOrNull(Object? v) => v is num ? v.toDouble() : null;

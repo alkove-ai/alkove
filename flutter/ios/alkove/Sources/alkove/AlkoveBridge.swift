@@ -10,6 +10,7 @@ import Alkove
   private let lock = NSLock()
   private var inputs = [Int: (input: AlkoveInput, task: Task<Void, Never>)]()
   private var utterances = Set<Int>()
+  private var reading = [Int: Task<Void, Never>]()
   private var closed = false
 
   @objc public init(send: @escaping (Double, String, String) -> Void) {
@@ -81,6 +82,11 @@ import Alkove
         let task = Task<Void, Never> { [weak self] in
           for await e in input.events { self?.forward(id, e) }
         }
+        if let a = input as? AlignInput {
+          Task { [weak self] in
+            for await w in a.words { self?.emit(id, "word", ["index": w.index, "text": w.text, "start": w.start, "end": w.end]) }
+          }
+        }
         // closeAll() ran meanwhile (a reload): nobody owns this input any more
         let (old, gone) = self.lock.withLock { () -> ((input: AlkoveInput, task: Task<Void, Never>)?, Bool) in
           if self.closed { return (nil, true) }
@@ -113,6 +119,8 @@ import Alkove
         audio = { [weak self] chunk in self?.emit(id, "audio", chunk.base64EncodedString()) }
       }
       return try await AgentInput.start(try Self.agentOptions(o), onAudio: audio)
+    case "align":
+      return try await AlignInput.start(AlignOptions(text: o["text"] as? String ?? "", lang: o["lang"] as? String ?? ""))
     default:
       throw AlkoveError(code: "engine.failed", message: "no input \(kind)")
     }
@@ -127,8 +135,20 @@ import Alkove
     case "release": input.release()
     case "farEndActive": input.farEndActive(v as? Bool ?? false)
     case "setVoiceprint": if let r = Self.recording(v) { input.setVoiceprint(r) } else { input.setVoiceprint(Self.voiceprint(v)) }
+    case "setText": if let a = input as? AlignInput, let o = v as? [String: Any] { read(id, a, o["text"] as? String ?? "", o["lang"] as? String) }
     case "setCommands": input.setCommands((v as? [Any])?.map(Self.value))
     default: break
+    }
+  }
+
+  // one text after the other: the last one asked is the one read
+  private func read(_ id: Double, _ input: AlignInput, _ text: String, _ lang: String?) {
+    lock.withLock {
+      let before = reading[Int(id)]
+      reading[Int(id)] = Task { [weak self] in
+        await before?.value
+        do { try await input.setText(text, lang: lang) } catch { self?.emit(id, "diag", ["code": "worker.error", "level": "warn", "on": "setText", "message": "\(error)"]) }
+      }
     }
   }
 
@@ -159,6 +179,7 @@ import Alkove
   @objc public func close(_ id: Double) {
     let entry = lock.withLock { () -> (input: AlkoveInput, task: Task<Void, Never>)? in
       utterances.remove(Int(id))
+      reading[Int(id)] = nil
       return inputs.removeValue(forKey: Int(id))
     }
     entry?.task.cancel()
@@ -170,6 +191,7 @@ import Alkove
       defer {
         inputs = [:]
         utterances = []
+        reading = [:]
         closed = true
       }
       return inputs
@@ -293,6 +315,7 @@ import Alkove
     case "call": .call
     case "agent": .agent
     case "wake": .wake
+    case "align": .align
     default: throw AlkoveError(code: "engine.failed", message: "no usage \(s)")
     }
   }

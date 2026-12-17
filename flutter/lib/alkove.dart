@@ -15,7 +15,7 @@ const _methods = MethodChannel('ai.alkove/alkove');
 const _events = EventChannel('ai.alkove/events');
 
 /// What [Alkove.preload] and [Alkove.cached] get the models of.
-enum Usage { call, agent, wake }
+enum Usage { call, agent, wake, align }
 
 /// An SDK error, with the same codes on every platform (`models.fetch`, `mic.denied`, `word.outdated`...).
 class AlkoveError implements Exception {
@@ -286,6 +286,42 @@ class WakeListener extends AlkoveInput {
 
   static Future<WakeListener> start(WakeOptions options) => AlkoveInput._open('wake', options._wire(), WakeListener._);
 }
+
+/// The microphone aligned on a text the user reads: each word on [words] once it was said. It follows a reader who skips, repeats or starts again, and says nothing on other speech.
+class AlignInput extends AlkoveInput {
+  AlignInput._(super.id, super.out) : super._();
+
+  final _words = StreamController<AlignedWord>();
+  String _lang = '';
+
+  /// The words said, in seconds from the start: a single-subscription stream, held until listened to.
+  Stream<AlignedWord> get words => _words.stream;
+
+  static Future<AlignInput> start(String text, {required String lang}) async {
+    final input = await AlkoveInput._open('align', {'text': _spoken(text), 'lang': _checked([lang]).first}, AlignInput._);
+    return input.._lang = lang;
+  }
+
+  @override
+  void _take(_Raw raw) {
+    if (raw.type != 'word') return super._take(raw);
+    if (!_words.isClosed) _words.add(AlignedWord.decode(raw.json));
+  }
+
+  /// Another text, or the same from its beginning: the words said from now on are its own.
+  Future<void> setText(String text, {String? lang}) {
+    if (lang != null) _lang = _checked([lang]).first;
+    return _call('setText', {'text': _spoken(text), 'lang': _lang});
+  }
+
+  @override
+  Future<void> close() async {
+    await super.close();
+    unawaited(_words.close());
+  }
+}
+
+String _spoken(String text) => RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(text) ? text : throw ArgumentError.value(text, 'text', 'no word to align');
 
 typedef _Raw = ({int id, String type, String json});
 

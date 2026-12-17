@@ -143,4 +143,24 @@ void main() {
     expect(c.single['lang'], 'fr');
     expect(jsonDecode(args('commands')['spec'] as String), {'commands': [{'id': 'hi', 'phrases': ['salut']}]});
   });
+
+  test('an aligner opens on its text, gives its words apart from the events, and takes another text', () async {
+    final input = await AlignInput.start('Once upon a time', lang: 'en');
+    final id = args('start')['id'] as int;
+    expect(args('start')['kind'], 'align');
+    expect(jsonDecode(args('start')['options'] as String), {'text': 'Once upon a time', 'lang': 'en'});
+    final said = <AlignedWord>[], seen = <AlkoveEvent>[];
+    input.words.listen(said.add);
+    input.events.listen(seen.add);
+    emit(id, 'word', {'index': 0, 'text': 'Once', 'start': 0.4, 'end': 0.7});
+    emit(id, 'mode', {'mode': 'spot'});
+    await Future<void>.delayed(Duration.zero);
+    expect(said.map((w) => (w.index, w.text, w.start, w.end)), [(0, 'Once', 0.4, 0.7)]);
+    expect(seen, [isA<ModeChange>()]);
+    await input.setText('Il était une fois', lang: 'fr');
+    expect(args('call'), {'id': id, 'method': 'setText', 'arg': jsonEncode({'text': 'Il était une fois', 'lang': 'fr'})});
+    expect(() => input.setText(' … '), throwsArgumentError);
+    await expectLater(AlignInput.start('Once', lang: 'xx'), throwsArgumentError);
+    await input.close();
+  });
 }
