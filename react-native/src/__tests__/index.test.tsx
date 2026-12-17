@@ -381,12 +381,13 @@ test('commands compile per language and a running input takes them', async () =>
 test('useAligner opens on its text, gives the words said, and sends another text to the running input', async () => {
   let text = 'Once upon a time';
   const said: string[] = [];
-  const { out, r, rerender } = mount(() => useAligner({ text, lang: 'en', on: { word: (w: any) => said.push(`${w.index} ${w.text}`) } }));
+  const { out, r, rerender } = mount(() => useAligner({ text, lang: 'en', on: { reading: (w: any) => said.push(`reading ${w.index} ${w.text}`), word: (w: any) => said.push(`${w.index} ${w.text}`) } }));
   await flush();
   const id = Number(/^start (\d+) align (.*)$/.exec(mockCalls[0]!)![1]);
   expect(JSON.parse(mockCalls[0]!.slice(`start ${id} align `.length))).toEqual({ text, lang: 'en' });
+  act(() => mockEmit({ id, type: 'reading', json: '{"index":0,"text":"Once"}' }));
   act(() => mockEmit({ id, type: 'word', json: '{"index":0,"text":"Once","start":0.4,"end":0.7}' }));
-  expect(said).toEqual(['0 Once']);
+  expect(said).toEqual(['reading 0 Once', '0 Once']);
   text = 'There was a king';
   rerender();
   await flush();

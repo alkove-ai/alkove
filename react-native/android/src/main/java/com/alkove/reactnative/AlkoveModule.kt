@@ -126,7 +126,10 @@ class AlkoveModule(context: ReactApplicationContext) : NativeAlkoveSpec(context)
         }
         if (kind == "agent" && o.optBoolean("utterances", true)) utterances.add(id.toInt())
         val job = scope.launch { input.events.collect { sendSafely(id, it) } }
-        (input as? AlignInput)?.let { a -> scope.launch { a.words.collect { w -> runCatching { emit(id, "word", JSONObject().put("index", w.index).put("text", w.text).n("start", w.start).n("end", w.end).toString()) } } } }
+        (input as? AlignInput)?.let { a ->
+          scope.launch { a.reading.collect { w -> runCatching { emit(id, "reading", JSONObject().put("index", w.index).put("text", w.text).toString()) } } }
+          scope.launch { a.words.collect { w -> runCatching { emit(id, "word", JSONObject().put("index", w.index).put("text", w.text).n("start", w.start).n("end", w.end).toString()) } } }
+        }
         // invalidate() ran meanwhile (a reload): nobody owns this input any more
         val old = synchronized(lock) { if (closed) null else inputs.put(id.toInt(), input to job) }
         if (synchronized(lock) { closed }) {

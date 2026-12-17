@@ -66,6 +66,7 @@ export interface InputEvents {
   command: CommandEvent;
   language: LanguageEvent;
   word: AlignedWord;
+  reading: { index: number; text: string };
 }
 
 // an app's commands: { id, phrases }, phrases with {number} (1 to 99) and {list} slots, per language ({ fr: [...] }) when there are several
@@ -280,7 +281,7 @@ export interface AgentOptions {
 }
 
 export interface AlignerOptions {
-  // the text the user reads, its words told by `on.word` once said; another one, or another lang, goes to the running aligner
+  // the text the user reads, the word being said told by `on.reading`, each one by `on.word` once said; another one, or another lang, goes to the running aligner
   text: string;
   lang: Lang;
 }
