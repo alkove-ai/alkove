@@ -13,6 +13,7 @@ pub use enroll::{EnrollOptions, EnrollResult, Enroller, Take, ENROLL};
 use phones::{to_ids, to_ipa};
 use search::{Pause, Search, NEG};
 
+use crate::cue::{warm_mic, Hiss};
 use crate::level::Chunker;
 use crate::lex::{check_text, Lex, Pronunciation};
 use crate::value::{obj, Value};
@@ -47,7 +48,6 @@ const GATE_LEVEL: f32 = 0.7;
 const GATE_HANG: i64 = 17;
 // the bottom's last frames, replayed through the tops turned back on: their state is then exact again
 const GATE_REPLAY: usize = 24;
-const WARM: usize = 33;
 // the steps an utterance keeps for the commands and the language: 12 s
 const KEEP_STEPS: usize = 400;
 // an utterance ends this many frames after the speech head last heard someone: a pause inside a command stays in it
@@ -394,7 +394,7 @@ impl Spot {
             Some(m) if models.loaded.len() > 1 => Some(LangHead { among: models.loaded.clone(), ..LangHead::new(m)? }),
             _ => None,
         };
-        Ok(Spot {
+        let mut spot = Spot {
             front,
             bottom,
             tops,
@@ -413,24 +413,21 @@ impl Spot {
             last_raw: 0.0,
             lang,
             ended: Vec::new(),
-        })
+        };
+        spot.warm();
+        Ok(spot)
     }
 
-    // a second of silence before the first sound: from nothing, the speech head takes seconds to hear a voice already talking
-    pub fn warm(&mut self) {
-        if self.steps > 0 {
-            return;
-        }
-        for _ in 0..WARM {
-            self.front.input_mut("audio").expect("checked").fill(0.0);
-            self.front.run();
-            self.bottom.input_mut("frame").expect("checked").copy_from_slice(self.front.output("frame").expect("checked"));
-            self.bottom.run();
-            for (_, top) in &mut self.tops {
-                top.input_mut("h").expect("checked").copy_from_slice(self.bottom.output("h").expect("checked"));
+    fn warm(&mut self) {
+        let (bottom, tops) = (&mut self.bottom, &mut self.tops);
+        warm_mic(&mut self.front, &mut Hiss::new(), |front| {
+            bottom.input_mut("frame").expect("checked").copy_from_slice(front.output("frame").expect("checked"));
+            bottom.run();
+            for (_, top) in tops.iter_mut() {
+                top.input_mut("h").expect("checked").copy_from_slice(bottom.output("h").expect("checked"));
                 top.run();
             }
-        }
+        });
     }
 
     // keep each utterance's frames for the commands, and tell when it ends; on by itself while the language head runs
@@ -743,9 +740,6 @@ impl Listener {
     pub fn set_transcript(&mut self, text: Option<align::Transcript>) -> Result<(), Error> {
         if let Some(t) = text.as_ref().filter(|t| !self.runs(std::slice::from_ref(&t.lang))) {
             return Err(Error::Alkove("models.missing", format!("This listener runs no Spot top for {}: start it again with the transcript's language.", t.lang)));
-        }
-        if text.is_some() {
-            self.spot.warm();
         }
         self.aligner = text.map(|t| align::Aligner::new(t, self.spot.steps));
         Ok(())

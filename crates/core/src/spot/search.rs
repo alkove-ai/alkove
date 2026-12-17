@@ -154,12 +154,16 @@ impl Pause {
         self.n += 1;
     }
 
+    // before the first frame, nobody spoke: a word said as the mic opens comes after a pause
     pub fn after(&self, start: i64) -> bool {
+        if start <= self.guard {
+            return true;
+        }
         let k = self.runs.len() as i64;
         let mut r = 0;
         for g in 0..=self.guard {
             let i = start - 1 - g;
-            if i >= 0 && i < self.n && i >= self.n - k {
+            if i < self.n && i >= self.n - k {
                 r = r.max(self.runs[(i % k) as usize]);
             }
         }

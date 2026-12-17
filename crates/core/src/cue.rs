@@ -6,6 +6,36 @@ use crate::band::Band;
 use crate::level::Chunker;
 use crate::{js, plan, stream_io, Error, CUE, RATE};
 
+// 1 s, in steps
+const WARM: usize = 33;
+
+// the faint hiss of a quiet mic, -65 dBFS, the same samples on every machine
+pub(crate) struct Hiss(u32);
+
+impl Hiss {
+    pub(crate) fn new() -> Hiss {
+        Hiss(1)
+    }
+
+    pub(crate) fn add(&mut self, pcm: &mut [f32]) {
+        for x in pcm {
+            self.0 = self.0.wrapping_mul(1664525).wrapping_add(1013904223);
+            *x += ((self.0 >> 8) as f32 / 8388608.0 - 1.0) * 1e-3;
+        }
+    }
+}
+
+// a second of a quiet mic: from nothing, the speech head takes seconds to hear a voice already talking; from zeros, it takes the mic's hiss for one
+pub(crate) fn warm_mic(net: &mut Session, hiss: &mut Hiss, mut each: impl FnMut(&Session)) {
+    for _ in 0..WARM {
+        let input = net.input_mut("audio").expect("checked");
+        input.fill(0.0);
+        hiss.add(input);
+        net.run();
+        each(net);
+    }
+}
+
 // speech probability every 30 ms; frame k covers samples [480k, 480k + 480) of what Cue was given
 pub struct Cue {
     net: Session,
@@ -39,7 +69,21 @@ impl Cue {
             Ok(Some(s))
         };
         let (turn, vad) = (on_frame("turn", &["turn", "hesitation"])?, on_frame("vad", &["speech"])?);
-        Ok(Cue { net, chunker: Chunker::new(CUE.chunk), steps: 0, band: Band::new(), turn, vad, far_end: 0.0 })
+        let mut cue = Cue { net, chunker: Chunker::new(CUE.chunk), steps: 0, band: Band::new(), turn, vad, far_end: 0.0 };
+        cue.warm();
+        Ok(cue)
+    }
+
+    // behind Focus a quiet mic is silence: a hiss here makes music a voice three times as often as zeros do
+    fn warm(&mut self) {
+        self.net.input_mut("audio").expect("checked").fill(0.0);
+        for _ in 0..WARM {
+            self.net.run();
+            if let Some(v) = &mut self.vad {
+                v.input_mut("frame").expect("checked").copy_from_slice(self.net.output("frame").expect("checked"));
+                v.run();
+            }
+        }
     }
 
     // None for the first `lag_steps` steps
@@ -99,6 +143,7 @@ impl Cue {
         self.chunker.reset();
         self.steps = 0;
         self.band.reset();
+        self.warm();
     }
 }
 
