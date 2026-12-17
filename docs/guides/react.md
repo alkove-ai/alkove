@@ -98,7 +98,7 @@ import { useAligner } from 'alkove/react'
 
 function Prompter({ text }: { text: string }) {
   const [at, setAt] = useState(-1)
-  useAligner({ text, lang: 'en', on: { word: ({ index }) => setAt(index) } })
+  useAligner({ text, lang: 'en', on: { reading: ({ index }) => setAt(index) } })
   return <p>{text.split(/\s+/).map((w, i) => <span key={i} className={i <= at ? 'read' : ''}>{w} </span>)}</p>
 }
 ```

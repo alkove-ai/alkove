@@ -4,10 +4,10 @@ The `alkove` npm package. Before 1.0, a minor version (0.2, 0.3) may break; a pa
 
 ## Unreleased
 
-- Text alignment, on every platform: the app gives a text, and each word comes back with when it was said, live or over a whole recording, in the 11 languages. No new model: Lex reads the text, Spot hears it. [The guide](https://alkove.ai/docs/guides/alignment/) has the details and the figures.
-  - Web and Node: `createAligner({ text, lang })` and its `word` event `{ index, text, start, end }`, `aligner.setText(text, { lang })`, `Alkove.align(file, { text, lang })`; `useAligner` in React; `'align'` for `Alkove.preload` and `Alkove.cached`, `langs` being the text's.
-  - Python: `alkove.align(models, pcm, text, lang)` and `alkove.Aligner(models, text, lang)`, whose `push` gives the words said.
-  - Android and iOS: `AlignInput` on the microphone, its words on a `words` stream of their own, `Aligner` on audio the app pushes, `align` on a recording, `Usage.ALIGN` and `Usage.align`.
+- Text alignment, on every platform: the app gives a text; the word being read comes as soon as its first sounds are heard, then each word with when it was said, live or over a whole recording, in the 11 languages. No new model: Lex reads the text, Spot hears it. [The guide](https://alkove.ai/docs/guides/alignment/) has the details and the figures.
+  - Web and Node: `createAligner({ text, lang })` and its events `reading` `{ index, text }`, the word being said, and `word` `{ index, text, start, end }`, `aligner.setText(text, { lang })`, `Alkove.align(file, { text, lang })`; `useAligner` in React; `'align'` for `Alkove.preload` and `Alkove.cached`, `langs` being the text's.
+  - Python: `alkove.align(models, pcm, text, lang)` and `alkove.Aligner(models, text, lang)`, whose `push` gives the words said and `reading` the one being said.
+  - Android and iOS: `AlignInput` on the microphone, with a `reading` and a `words` stream of their own, `Aligner` on audio the app pushes, `align` on a recording, `Usage.ALIGN` and `Usage.align`.
   - React Native `useAligner`, Flutter `AlignInput`, in their next versions, on the native SDKs 0.6.2.
 - Whispers: Focus removed them as noise. The SDK now notices one after 1 s of it and lets the raw microphone pass until the user speaks aloud again; the phrase and its utterance start where the whisper did. On every platform, with nothing to set and no new file; the diag `speech.whisper` tells it. With `onlyMyVoice` whispers stay out, since nothing tells whose they are. Without a whisper, the output is the same to the bit. [How it works](https://alkove.ai/docs/models/focus/#whispers).
 - Android, from Java: `SpotKt.compile(text)` and `SpotKt.compile(text, langs)` exist again; in 0.6.0 and 0.6.1 only the form with every argument did.

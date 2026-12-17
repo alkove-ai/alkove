@@ -25,7 +25,8 @@ input.events.listen((e) => switch (e) {
 
 ```dart
 final input = await AlignInput.start('Once upon a time, there was a king.', lang: 'en');
-input.words.listen((w) => highlight(w.index)); // each word of the text once it was said
+input.reading.listen((r) => highlight(r.index)); // the word being said
+input.words.listen((w) => print('${w.text} ${w.start}')); // each word once it was said
 ```
 
 On iOS, the app's `Info.plist` needs `NSMicrophoneUsageDescription`; on Android, the plugin brings the permission and asks for it the first time an input starts.

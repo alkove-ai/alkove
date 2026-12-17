@@ -1,6 +1,6 @@
 ## Unreleased
 
-- `AlignInput`: a text the user reads, each word on `words` once it was said, with its start and end; `Usage.align` for `Alkove.preload` and `Alkove.cached`.
+- `AlignInput`: a text the user reads, the word being said on `reading`, each word on `words` once it was said, with its start and end; `Usage.align` for `Alkove.preload` and `Alkove.cached`.
 - On the native SDKs 0.6.2, which let a user's whispers through (diag `speech.whisper`).
 
 ## 0.1.1

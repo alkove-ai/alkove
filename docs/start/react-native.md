@@ -117,10 +117,10 @@ Store a compiled word with `JSON.stringify(word)` and give it back with `Word.fr
 
 ```tsx
 const [at, setAt] = useState(-1)
-useAligner({ text, lang: 'en', on: { word: ({ index }) => setAt(index) } })
+useAligner({ text, lang: 'en', on: { reading: ({ index }) => setAt(index) } })
 ```
 
-Each word of `text` comes once it was said, with its `start` and `end`; another `text` goes to the open aligner. See [text alignment](/docs/guides/alignment/).
+`on.reading` gives the word being said as soon as its first sounds are heard: the one to show. `on.word` gives each word once it was said, with its `start` and `end`; another `text` goes to the open aligner. See [text alignment](/docs/guides/alignment/).
 
 ## In a LiveKit room
 

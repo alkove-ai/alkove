@@ -89,7 +89,7 @@ The same frames decode [voice commands](/docs/guides/commands/): the phrases an 
 
 ## A text aligned
 
-The same log-probabilities follow a whole text read by Lex: each word's start and end, [live or in a file](/docs/guides/alignment/). On ten readers per language, three minutes each, the live aligner gives 99.96 % of the words in English and 98.5 % in French, a quarter of a second after their end ([`bench/results/spot.json`](https://github.com/alkove-ai/alkove/blob/main/bench/results/spot.json), `text-alignment`).
+The same log-probabilities follow a whole text read by Lex: the word being said and each word's start and end, [live or in a file](/docs/guides/alignment/). On ten readers per language, three minutes each, the live aligner tells a word about 0.3 s after it starts, and gives 99.9 % of the words in English and 98.4 % in French ([`bench/results/spot.json`](https://github.com/alkove-ai/alkove/blob/main/bench/results/spot.json), `text-alignment`).
 
 ## Performance
 

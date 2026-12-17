@@ -25,7 +25,7 @@ const { status, input } = useAgentInput({
 
 `useWakeListener` takes `context` (`'pause'`, `'anywhere'` or `'both'`) and `voiceprint`, a print or a recording of the user: only that voice wakes it. Each wake carries the word's `audio`, a `Float32Array` at 16 kHz. An agent's `wake.lang` takes several languages.
 
-`useAligner({ text, lang, on: { word } })` follows a text as the user reads it: each word's `index`, `start` and `end` once it was said; another `text` goes to the open input.
+`useAligner({ text, lang, on: { reading, word } })` follows a text as the user reads it: the word being said as soon as its first sounds are heard, then each word's `index`, `start` and `end` once it was said; another `text` goes to the open input.
 
 Android apps add the repository the SDK comes from:
 

@@ -83,6 +83,7 @@ aligner = alkove.Aligner(models, text, "en")        # or as the audio comes, 16 
 for frame in mic:
     for w in aligner.push(frame):                   # each word once it was said
         ...
+    aligner.reading                                 # the word being said: Reading(index, text)
 ```
 
 [The guide](https://alkove.ai/docs/guides/alignment/) has the details.

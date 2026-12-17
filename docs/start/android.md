@@ -146,10 +146,10 @@ val s = Processor(models, voiceprint = userAlone)   // or a few seconds of it al
 
 ```kotlin
 val input = AlignInput.start(context, AlignOptions("Once upon a time, there was a king.", "en"))
-scope.launch { input.words.collect { highlight(it.index) } }
+scope.launch { input.reading.collect { highlight(it.index) } }
 ```
 
-Each word of the text comes once it was said, with its `start` and `end`; `input.setText(next)` gives another text. `align(models, pcm, text, "en")` does it on a recording. See [text alignment](/docs/guides/alignment/).
+`reading` gives the word being said as soon as its first sounds are heard: the one to show. `words` gives each word once it was said, with its `start` and `end`; `input.setText(next)` gives another text. `align(models, pcm, text, "en")` does it on a recording. See [text alignment](/docs/guides/alignment/).
 
 ## In a LiveKit room
 

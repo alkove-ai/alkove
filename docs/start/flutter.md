@@ -103,10 +103,10 @@ Each utterance that says a command gives a `Command` with its `id`, `phrase` and
 
 ```dart
 final input = await AlignInput.start('Once upon a time, there was a king.', lang: 'en');
-input.words.listen((w) => highlight(w.index));
+input.reading.listen((r) => highlight(r.index));
 ```
 
-Each word of the text comes once it was said, with its `start` and `end`; `input.setText(next)` gives another text. See [text alignment](/docs/guides/alignment/).
+`reading` gives the word being said as soon as its first sounds are heard: the one to show. `words` gives each word once it was said, with its `start` and `end`; `input.setText(next)` gives another text. See [text alignment](/docs/guides/alignment/).
 
 ## The models
 
