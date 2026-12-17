@@ -138,7 +138,7 @@ Every field is a `usize` unless marked. The kinds of field that recur:
 These rules make the result the same to the bit on every target. An engine that only needs close values may ignore them; one that wants this engine's bits may not.
 
 - `f32` throughout, rounding to nearest even. A product is rounded, then added: **no fused multiply-add**.
-- **Sums of products** (`LINEAR`, `CONV`, `GRU`, `MATMUL`, the mel filters) start at `+0.0` and add one product after another in the order of `k`.
+- **Sums of products** (`LINEAR`, `CONV`, `GRU`, `MATMUL`, `ATTENTION`, the mel filters) start at `+0.0` and add one product after another in the order of `k`.
 - **Lane sums.** The other sums use four lanes: element `i` of the body goes to lane `i mod 4`, the body being the largest multiple of 4. The lanes are then combined as `(l0 + l1) + (l2 + l3)`, and the tail added one by one. This covers:
   - the means and variances of `LAYER_NORM`;
   - `REDUCE` sum, mean and L2;
@@ -412,6 +412,31 @@ For row `r`, the values are `x.off + r × x.s0 + i × x.s1` for `i < n`. The res
 `out`'s `s_n` must be `1` when `n > 1`. `scratch` holds `ceil(n / 8) × 8 × k` floats.
 
 **Computing,** for every batch index: `out[i][j] = Σ_kk a[i][kk] × b[kk][j]`, a sum of products.
+
+### 16, `ATTENTION`: scaled dot-product attention, a block of rows at a time
+
+**Fields:** `batch0`, `batch1`, `m` (Dim, queries), `k`, `n` (Dim, keys), `d`, `block`, then:
+
+| Group | Words |
+|---|---|
+| `q` | `off`, `s_b0`, `s_b1`, `s_m`, `s_k` |
+| `kt` | `off`, `s_b0`, `s_b1`, `s_k`, `s_n` |
+| `v` | `off`, `s_b0`, `s_b1`, `s_n`, `s_d` |
+| scale | `op` (`0` none, `1` multiply, `2` divide), `c` (`f32`) |
+| bias | `has` (`u32`), then when set an operand over `[batch0][batch1][m][n]`, as `BINARY` reads one |
+| `out` | `off`, `s_b0`, `s_b1`, `s_m`, `s_d` |
+
+Then `scratch`. `out`'s `s_d` must be `1` when `d > 1`, and `block` at least `1`. `scratch` holds `ceil(n / 8) × 8 × k + ceil(d / 8) × 8 × n + min(block, m) × n` floats.
+
+**Computing,** for every batch index, the rows of `q` by blocks of `block`, each row as these instructions would compute it:
+
+1. `MATMUL`: `s[j] = Σ_kk q[kk] × kt[kk][j]`.
+2. `BINARY`, if a scale is given: `s[j] = s[j] × c`, or `s[j] / c`.
+3. `BINARY`, if a bias is given: `s[j] = s[j] + bias[j]`.
+4. `SOFTMAX` of `s`, without `log`.
+5. `MATMUL`: `out[e] = Σ_j s[j] × v[j][e]`.
+
+Only one block's scores exist at a time: the memory grows with `n`, not with `m × n`.
 
 ## What a reader must refuse
 

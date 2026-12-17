@@ -2,7 +2,7 @@ use core::slice::{from_raw_parts as view, from_raw_parts_mut as view_mut};
 
 use crate::gemm::{self, Row, Source, NO_ROW};
 use crate::math;
-use crate::ops::{Act, Bin, Conv, Dim, Epilogue, Fbank, Fft, Gather, Gru, Mat, Matmul, Op, Operand, Red, Src, Un, View4};
+use crate::ops::{Act, Attention, Bin, Conv, Dim, Epilogue, Fbank, Fft, Gather, Gru, Mat, Matmul, Op, Operand, Red, Src, Un, View4};
 use crate::simd::{madd, F32x4};
 
 // Sums run over fixed lanes (index mod 4), then (l0 + l1) + (l2 + l3), then the tail: what F32x4 will compute.
@@ -748,16 +748,8 @@ unsafe fn matmul(a: *mut f32, mm: &Matmul, t: usize) {
     for b0 in 0..mm.batch[0] {
         for b1 in 0..mm.batch[1] {
             let (xa, yb, ob) = (x[0] + b0 * x[1] + b1 * x[2], y[0] + b0 * y[1] + b1 * y[2], o[0] + b0 * o[1] + b1 * o[2]);
-            for q in 0..panels {
-                for kk in 0..k {
-                    for l in 0..gemm::PANEL {
-                        let j = q * gemm::PANEL + l;
-                        packed[(q * k + kk) * gemm::PANEL + l] = if j < n { *a.add(yb + kk * y[3] + j * y[4]) } else { 0.0 };
-                    }
-                }
-            }
-            let rows = gemm::Rows { rows: |i: usize| Row { p: a.add(xa + i * x[3]), s: x[4] as isize }, k };
-            gemm::run8(&rows, m, packed, k, n, gemm::Contig(|i| a.add(ob + i * o[3])));
+            pack8(a, yb, y[3], y[4], k, n, packed);
+            gemm::run8(&Strided { p: a.add(xa), rs: x[3], s: x[4] as isize, k }, m, packed, k, n, RowsAt { p: a.add(ob), rs: o[3] });
         }
     }
 }
@@ -885,31 +877,145 @@ unsafe fn reduce(a: *mut f32, op: Red, rows: usize, n: usize, x: &View4, out: &V
 
 unsafe fn softmax(a: *mut f32, x: Mat, out: Mat, m: usize, n: usize, log: bool) {
     for i in 0..m {
-        let xr = view(a.add(x.off + i * x.rs), n);
-        let o = view_mut(a.add(out.off + i * out.rs), n);
-        let mut mx = f32::NEG_INFINITY;
-        for &v in xr {
-            if v > mx {
-                mx = v;
+        softmax_row(a.add(x.off + i * x.rs), a.add(out.off + i * out.rs), n, log);
+    }
+}
+
+// raw pointers: `attention` runs it in place (x = o), which only `log` cannot do
+unsafe fn softmax_row(x: *const f32, o: *mut f32, n: usize, log: bool) {
+    debug_assert!(!log || !core::ptr::eq(x, o));
+    let mut mx = f32::NEG_INFINITY;
+    for j in 0..n {
+        let v = *x.add(j);
+        if v > mx {
+            mx = v;
+        }
+    }
+    let mut j = 0;
+    while j + 4 <= n {
+        math::x4::exp(F32x4::load(x.add(j)).sub(F32x4::splat(mx))).store(o.add(j));
+        j += 4;
+    }
+    while j < n {
+        *o.add(j) = math::exp(*x.add(j) - mx);
+        j += 1;
+    }
+    let s = sum4(view(o, n));
+    if log {
+        let l = math::ln(s);
+        for j in 0..n {
+            *o.add(j) = (*x.add(j) - mx) - l;
+        }
+    } else {
+        for j in 0..n {
+            *o.add(j) /= s;
+        }
+    }
+}
+
+// rows at p + i * rs, element kk at + kk * s: one type for MATMUL and ATTENTION, so one copy of the matrix kernel
+struct Strided {
+    p: *const f32,
+    rs: usize,
+    s: isize,
+    k: usize,
+}
+
+impl Source for Strided {
+    fn segs(&self) -> usize {
+        1
+    }
+
+    #[inline(always)]
+    unsafe fn seg(&self, _: usize, i0: usize, rows: &mut [Row]) -> (usize, usize) {
+        for (r, row) in rows.iter_mut().enumerate() {
+            *row = Row { p: self.p.add((i0 + r) * self.rs), s: self.s };
+        }
+        (0, self.k)
+    }
+}
+
+struct RowsAt {
+    p: *mut f32,
+    rs: usize,
+}
+
+impl gemm::Out for RowsAt {
+    #[inline(always)]
+    unsafe fn put(&self, i: usize, j: usize, v: f32) {
+        *self.p.add(i * self.rs + j) = v
+    }
+    #[inline(always)]
+    fn row(&self, i: usize) -> Option<*mut f32> {
+        Some(unsafe { self.p.add(i * self.rs) })
+    }
+}
+
+// b [k][n] at `b` with strides (sk, sn) into `run8`'s panels
+unsafe fn pack8(a: *const f32, b: usize, sk: usize, sn: usize, k: usize, n: usize, packed: &mut [f32]) {
+    for q in 0..n.div_ceil(gemm::PANEL) {
+        for kk in 0..k {
+            for l in 0..gemm::PANEL {
+                let j = q * gemm::PANEL + l;
+                packed[(q * k + kk) * gemm::PANEL + l] = if j < n { *a.add(b + kk * sk + j * sn) } else { 0.0 };
             }
         }
-        let mut j = 0;
-        while j + 4 <= n {
-            math::x4::exp(F32x4::load(xr.as_ptr().add(j)).sub(F32x4::splat(mx))).store(o.as_mut_ptr().add(j));
-            j += 4;
+    }
+}
+
+// one row of scores, scaled then biased in place, on four lanes as BINARY takes them
+unsafe fn scale_bias(row: *mut f32, n: usize, scale: Option<(Bin, f32)>, bias: Option<(*const f32, isize)>) {
+    let lanes = bias.is_none_or(|(_, s)| s == 0 || s == 1);
+    let mut j = 0;
+    while lanes && j + 4 <= n {
+        let mut u = F32x4::load(row.add(j));
+        if let Some((op, c)) = scale {
+            u = if op == Bin::Div { u.div(F32x4::splat(c)) } else { u.mul(F32x4::splat(c)) };
         }
-        for (ov, &v) in o[j..].iter_mut().zip(&xr[j..]) {
-            *ov = math::exp(v - mx);
+        if let Some((p, s)) = bias {
+            u = u.add(if s == 1 { F32x4::load(p.add(j)) } else { F32x4::splat(*p) });
         }
-        let s = sum4(o);
-        if log {
-            let l = math::ln(s);
-            for (ov, &v) in o.iter_mut().zip(xr) {
-                *ov = (v - mx) - l;
-            }
-        } else {
-            for ov in o.iter_mut() {
-                *ov /= s;
+        u.store(row.add(j));
+        j += 4;
+    }
+    while j < n {
+        let mut x = *row.add(j);
+        if let Some((op, c)) = scale {
+            x = bin(op, x, c);
+        }
+        if let Some((p, s)) = bias {
+            x += *p.offset(j as isize * s);
+        }
+        *row.add(j) = x;
+        j += 1;
+    }
+}
+
+// the scores of `block` rows at a time: each step as MATMUL, BINARY and SOFTMAX would take it, so the same bits
+unsafe fn attention(a: *mut f32, at: &Attention, t: usize, w: &[Vec<f32>]) {
+    let (m, n, k, d) = (at.m.at(t), at.n.at(t), at.k, at.d);
+    let (pk, pv) = (n.div_ceil(gemm::PANEL) * gemm::PANEL * k, d.div_ceil(gemm::PANEL) * gemm::PANEL * n);
+    let keys = view_mut(a.add(at.scratch), pk);
+    let values = view_mut(a.add(at.scratch + pk), pv);
+    let scores = a.add(at.scratch + pk + pv);
+    let (q, kt, v, o) = (&at.q, &at.kt, &at.v, &at.out);
+    for b0 in 0..at.batch[0] {
+        for b1 in 0..at.batch[1] {
+            let (qb, ob) = (q[0] + b0 * q[1] + b1 * q[2], o[0] + b0 * o[1] + b1 * o[2]);
+            pack8(a, kt[0] + b0 * kt[1] + b1 * kt[2], kt[3], kt[4], k, n, keys);
+            pack8(a, v[0] + b0 * v[1] + b1 * v[2], v[3], v[4], n, d, values);
+            let mut r0 = 0;
+            while r0 < m {
+                let rows = at.block.min(m - r0);
+                gemm::run8(&Strided { p: a.add(qb + r0 * q[3]), rs: q[3], s: q[4] as isize, k }, rows, keys, k, n, RowsAt { p: scores, rs: n });
+                for i in 0..rows {
+                    let row = scores.add(i * n);
+                    let bias = at.bias.as_ref().map(|b| (base(a, b, w).offset(b.v.off + b0 as isize * b.v.s[0] + b1 as isize * b.v.s[1] + (r0 + i) as isize * b.v.s[2]), b.v.s[3]));
+                    scale_bias(row, n, at.scale, bias);
+                    softmax_row(row, row, n, false);
+                }
+                gemm::run8(&Strided { p: scores, rs: n, s: 1, k: n }, rows, values, n, d, RowsAt { p: a.add(ob + r0 * o[3]), rs: o[3] });
+                r0 += rows;
             }
         }
     }
@@ -946,5 +1052,6 @@ pub unsafe fn exec(a: *mut f32, op: &Op, w: &[Vec<f32>], t: usize) {
         Op::Where { dims: d, c, a: x, b: y, out } => each(dims(d, t), |i| *a.offset(at(out, i)) = if load(a, c, i, w) != 0.0 { load(a, x, i, w) } else { load(a, y, i, w) }),
         Op::Gather(g) => gather(a, g, w),
         Op::Matmul(m) => matmul(a, m, t),
+        Op::Attention(at) => attention(a, at, t, w),
     }
 }

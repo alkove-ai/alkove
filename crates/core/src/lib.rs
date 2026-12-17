@@ -21,6 +21,7 @@ mod resample;
 pub mod spot;
 pub mod text;
 pub mod timbre;
+pub mod tts;
 pub mod turn;
 pub mod value;
 mod whisper;

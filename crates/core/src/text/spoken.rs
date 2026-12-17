@@ -4,12 +4,21 @@ use std::collections::HashMap;
 
 use super::{is_letter, is_space, lower};
 
-/// Nouns whose gender is not the language's default, for numbers to agree with them: one « f word » or « n word » a line.
-pub struct Nouns(HashMap<String, char>);
+/// Nouns whose gender is not the language's default, for numbers to agree with them: one « f word » or « n word » a line; « f -ette » a suffix, « m musée » an exception to one.
+pub struct Nouns(HashMap<String, char>, Vec<(String, char)>);
 
 impl Nouns {
     pub fn parse(text: &str) -> Nouns {
-        Nouns(text.lines().filter_map(|l| l.split_once(' ')).filter_map(|(g, w)| g.chars().next().map(|g| (w.to_string(), g))).collect())
+        let all = text.lines().filter_map(|l| l.split_once(' ')).filter_map(|(g, w)| g.chars().next().map(|g| (w.to_string(), g)));
+        let (mut ends, words): (Vec<_>, Vec<_>) = all.partition(|(w, _)| w.starts_with('-') && w.len() > 1);
+        ends = ends.into_iter().map(|(w, g)| (w[1..].to_string(), g)).collect();
+        ends.sort_by_key(|(w, _)| std::cmp::Reverse(w.chars().count()));
+        Nouns(words.into_iter().collect(), ends)
+    }
+
+    // the word's own entry, else its longest suffix, a letter longer at least
+    fn get(&self, w: &str) -> Option<char> {
+        self.0.get(w).copied().or_else(|| self.1.iter().find(|(s, _)| w.ends_with(s.as_str()) && w.chars().count() > s.chars().count() + 1).map(|(_, g)| *g))
     }
 }
 
@@ -58,6 +67,8 @@ pub fn spoken_from(text: &str, lang: &str, nouns: Option<&Nouns>) -> Vec<(char, 
     let mut said: Vec<(char, usize, usize)> = Vec::new();
     let mut out = String::new();
     let mut i = 0;
+    // a number may start here though a letter is before it: « A380 », « PS5 »
+    let mut glued = usize::MAX;
     while i < c.len() {
         if said.last().is_some_and(|&(x, _, _)| x == '\u{1}') {
             said.pop();
@@ -66,7 +77,7 @@ pub fn spoken_from(text: &str, lang: &str, nouns: Option<&Nouns>) -> Vec<(char, 
             }
         }
         out.clear();
-        let n = step(&c, i, l, &mut out);
+        let n = step(&c, i, l, &mut glued, &mut out);
         said.extend(out.chars().map(|x| (x, i, n)));
         i = n;
     }
@@ -77,7 +88,7 @@ pub fn spoken_from(text: &str, lang: &str, nouns: Option<&Nouns>) -> Vec<(char, 
 }
 
 // what is said at position i, into `out`; the position after it
-fn step(c: &[char], i: usize, l: L, out: &mut String) -> usize {
+fn step(c: &[char], i: usize, l: L, glued: &mut usize, out: &mut String) -> usize {
     let start = i == 0 || !(is_letter(c[i - 1]) || c[i - 1].is_ascii_digit());
     if start {
         if let Some((n, words)) = abbreviation(&c[i..], l) {
@@ -88,8 +99,27 @@ fn step(c: &[char], i: usize, l: L, out: &mut String) -> usize {
             say(out, &words);
             return n;
         }
+        if l.lang == "fr" {
+            if let Some((n, words)) = address(c, i, l) {
+                say(out, &words);
+                return n;
+            }
+        }
+        let caps = (i..).take_while(|&j| c.get(j).is_some_and(|&x| x.is_ascii_uppercase())).count();
+        if (1..=4).contains(&caps) && digit(c, i + caps) {
+            out.extend(&c[i..i + caps]);
+            out.push(' ');
+            *glued = i + caps;
+            return *glued;
+        }
     }
-    if c[i] == '-' && digit(c, i + 1) && (i == 0 || is_space(c[i - 1])) {
+    if l.lang == "fr" {
+        if let Some((n, words)) = fr_symbol(c, i) {
+            say(out, &words);
+            return n;
+        }
+    }
+    if matches!(c[i], '-' | '\u{2212}') && digit(c, i + 1) && (i == 0 || is_space(c[i - 1])) {
         say(out, word(l, "minus"));
         return i + 1;
     }
@@ -101,7 +131,7 @@ fn step(c: &[char], i: usize, l: L, out: &mut String) -> usize {
             }
         }
     }
-    if digit(c, i) && (i == 0 || !(c[i - 1].is_ascii_digit() || is_letter(c[i - 1]))) {
+    if digit(c, i) && (i == 0 || i == *glued || !(c[i - 1].is_ascii_digit() || is_letter(c[i - 1]))) {
         if let Some((n, words)) = date(c, i, l).or_else(|| dotted(c, i, l)).or_else(|| time(c, i, l)) {
             say(out, &words);
             return n;
@@ -380,6 +410,18 @@ fn after_number(c: &[char], i: usize, n: &Number, prev: &str, l: L) -> (usize, S
             return (i, year(n.int, l));
         }
     }
+    if l.lang == "fr" && n.frac.is_none() {
+        if let Some(found) = fr_slash(c, i, n, prev, l) {
+            return found;
+        }
+        // 10-15 ans, 3-2: a range or a score, the first number agreeing with the noun after the second
+        if c.get(i) == Some(&'-') && digit(c, i + 1) {
+            if let Some((k, m)) = read_number(c, i + 1, l).filter(|(k, _)| !(c.get(*k) == Some(&'-') && digit(c, k + 1))) {
+                let (e, second) = after_number(c, k, &m, "", l);
+                return (e, format!("{} à {second}", card(n.int, l, gender_at(c, k, l), true)));
+            }
+        }
+    }
     let gap = usize::from(matches!(c.get(i), Some(' ' | '\u{a0}' | '\u{202f}')));
     let j = i + gap;
     if c.get(j) == Some(&'%') {
@@ -388,19 +430,226 @@ fn after_number(c: &[char], i: usize, n: &Number, prev: &str, l: L) -> (usize, S
     if let Some(&sym) = c.get(j).filter(|s| matches!(s, '€' | '$' | '£')) {
         return (j + 1, money(n, sym, l));
     }
-    for &(key, _) in UNITS {
-        let k: Vec<char> = key.chars().collect();
-        if c.len() >= j + k.len() && c[j..j + k.len()] == k[..] && ends(c, j + k.len()) {
-            return (j + k.len(), counted(n, unit(key, l), l));
-        }
+    if l.lang == "fr" && n.frac.is_none() && c.get(j..j + 3) == Some(&['m', 'i', 'n']) && digit(c, j + 3) && digit(c, j + 4) && ends(c, j + 5) {
+        let s: u64 = c[j + 3..j + 5].iter().collect::<String>().parse().unwrap_or(0);
+        return (j + 5, format!("{} {}", counted(n, unit("min", l), l), card(s, l, G::M, false)));
+    }
+    if let Some((e, u)) = unit_at(c, j, l) {
+        return (e, counted(n, u, l));
     }
     let next = lower(&after(c, i));
-    if let Some(g) = l.nouns.and_then(|t| t.0.get(&next)).filter(|_| n.frac.is_none() && !next.is_empty()) {
-        return (i, plain(n, l, if *g == 'f' { G::F } else { G::N }, true));
+    if let Some(g) = l.nouns.and_then(|t| t.get(&next)).filter(|_| n.frac.is_none() && !next.is_empty()) {
+        return (i, plain(n, l, gender(g), true));
+    }
+    if l.lang == "fr" && n.frac.is_none() {
+        // « 1 à 2 gousses », « 1 ou 2 tranches »: the noun after the second number
+        let k = [" à ", " ou ", " a "].iter().map(|s| s.chars().collect::<Vec<char>>()).find(|s| c.len() > i + s.len() && c[i..i + s.len()] == s[..] && digit(c, i + s.len())).map(|s| i + s.len());
+        if let Some((e, _)) = k.and_then(|k| read_number(c, k, l)) {
+            return (i, plain(n, l, gender_at(c, e, l), true));
+        }
+        // « les années 80 », « l'an 800 », « page 200 »: vingt and cent do not take an s
+        if ["années", "an", "page", "pages", "numéro", "chambre", "article"].contains(&lower(prev).as_str()) {
+            let w = plain(n, l, G::M, false);
+            return (i, if w.ends_with("vingts") || w.ends_with("cents") { w[..w.len() - 1].to_string() } else { w });
+        }
     }
     // Spanish and Catalan shorten one before a noun: veintiún años, un any
     let noun = matches!(l.lang, "es" | "ca") && c.get(i) == Some(&' ') && c.get(i + 1).is_some_and(|&x| is_letter(x));
     (i, plain(n, l, G::M, noun))
+}
+
+// a unit at j: the generic ones, their other spellings (« 1L », « 180° C »), and French's own (cl, m², Go)
+fn unit_at(c: &[char], j: usize, l: L) -> Option<(usize, Unit)> {
+    let at = |key: &str| {
+        let k: Vec<char> = key.chars().collect();
+        (c.len() >= j + k.len() && c[j..j + k.len()] == k[..]).then_some(j + k.len())
+    };
+    if l.lang == "fr" {
+        for &(key, one, many, g) in FR_UNITS {
+            if let Some(e) = at(key).filter(|&e| ends(c, e)) {
+                return Some((e, (one, many, many, g)));
+            }
+        }
+    }
+    for (key, canon) in [("° C", "°C"), ("°c", "°C"), ("°C", "°C"), ("L", "l")] {
+        // « 200°Cdurant »: a word glued to the degrees
+        if let Some(e) = at(key).filter(|&e| ends(c, e) || (canon == "°C" && c.get(e).is_some_and(|x| x.is_lowercase()))) {
+            return Some((e, unit(canon, l)));
+        }
+    }
+    UNITS.iter().find_map(|&(key, _)| at(key).filter(|&e| ends(c, e)).map(|e| (e, unit(key, l))))
+}
+
+// the gender of what follows a number at k: a unit or a noun of the table
+fn gender_at(c: &[char], k: usize, l: L) -> G {
+    let j = k + usize::from(matches!(c.get(k), Some(' ' | '\u{a0}' | '\u{202f}')));
+    if let Some((_, u)) = unit_at(c, j, l) {
+        return u.3;
+    }
+    l.nouns.and_then(|t| t.get(&lower(&after(c, k)))).map_or(G::M, gender)
+}
+
+fn gender(g: char) -> G {
+    match g {
+        'f' => G::F,
+        'n' => G::N,
+        _ => G::M,
+    }
+}
+
+const FR_UNITS: &[(&str, &str, &str, G)] = &[
+    ("kcal", "kilocalorie", "kilocalories", G::F),
+    ("cl", "centilitre", "centilitres", G::M),
+    ("dl", "décilitre", "décilitres", G::M),
+    ("mg", "milligramme", "milligrammes", G::M),
+    ("km²", "kilomètre carré", "kilomètres carrés", G::M),
+    ("cm²", "centimètre carré", "centimètres carrés", G::M),
+    ("m²", "mètre carré", "mètres carrés", G::M),
+    ("m2", "mètre carré", "mètres carrés", G::M),
+    ("cm³", "centimètre cube", "centimètres cubes", G::M),
+    ("cm3", "centimètre cube", "centimètres cubes", G::M),
+    ("m³", "mètre cube", "mètres cubes", G::M),
+    ("m3", "mètre cube", "mètres cubes", G::M),
+    ("Ko", "kilooctet", "kilooctets", G::M),
+    ("Mo", "mégaoctet", "mégaoctets", G::M),
+    ("Go", "gigaoctet", "gigaoctets", G::M),
+    ("To", "téraoctet", "téraoctets", G::M),
+];
+
+// French: « 1/2 » un demi, « 3/4 » trois quarts, « 15/20 » quinze sur vingt, « 24/7 », « le 12/03 » douze mars
+fn fr_slash(c: &[char], i: usize, n: &Number, prev: &str, l: L) -> Option<(usize, String)> {
+    let space = |k: usize| usize::from(c.get(k) == Some(&' '));
+    let s = i + space(i);
+    if c.get(s) != Some(&'/') || !digit(c, s + 1 + space(s + 1)) {
+        return None;
+    }
+    let d = s + 1 + space(s + 1);
+    let k = d + (d..).take_while(|&j| digit(c, j)).count();
+    let b: u64 = c[d..k].iter().collect::<String>().parse().ok()?;
+    let a = n.int;
+    // a range before a unit: « 20/25 min »
+    if a < b && b > 9 && unit_at(c, k + space(k), l).is_some() {
+        let (e, second) = after_number(c, k, &Number { int: b, digits: c[d..k].iter().collect(), frac: None }, "", l);
+        return Some((e, format!("{} à {second}", card(a, l, gender_at(c, k, l), true))));
+    }
+    if s != i || d != s + 1 {
+        return None;
+    }
+    if (a, b) == (24, 7) {
+        return Some((k, "vingt-quatre heures sur vingt-quatre, sept jours sur sept".into()));
+    }
+    if ["le", "du", "au"].contains(&lower(prev).as_str()) && (1..=31).contains(&a) && (1..=12).contains(&b) {
+        return Some((k, format!("{} {}", day(a, l), months(l)[b as usize - 1])));
+    }
+    if a == b {
+        return Some((k, format!("{0} {0}", card(a, l, G::M, false))));
+    }
+    if !(2..=9).contains(&b) || a == 0 || a > 99 {
+        return Some((k, format!("{} sur {}", card(a, l, G::M, false), card(b, l, G::M, false))));
+    }
+    let gap = usize::from(matches!(c.get(k), Some(' ' | '\u{a0}' | '\u{202f}')));
+    let unit = unit_at(c, k + gap, l);
+    if (a, b) == (1, 2) {
+        // « un demi litre », « une demi cuillère »
+        let head = if gender_at(c, k, l) == G::F { "une demi" } else { "un demi" };
+        return Some(match unit {
+            Some((e, u)) => (e, format!("{head} {}", u.0)),
+            None => (k, head.into()),
+        });
+    }
+    let name = match b {
+        2 => "demi".to_string(),
+        3 => "tiers".to_string(),
+        4 => "quart".to_string(),
+        b => fr_ordinal(b),
+    };
+    let head = format!("{} {name}{}", card(a, l, G::M, false), if a > 1 && b != 3 { "s" } else { "" });
+    Some(match unit {
+        Some((e, u)) => (e, format!("{head} de {}", u.0)),
+        None => (k, head),
+    })
+}
+
+// French symbols: « & » et, « + » plus, « = » égale, « + ou - », « #paris », arrows dropped
+fn fr_symbol(c: &[char], i: usize) -> Option<(usize, String)> {
+    let at = |s: &str| s.chars().enumerate().all(|(k, x)| c.get(i + k) == Some(&x));
+    for (s, w) in [("+/-", "plus ou moins"), ("+ ou -", "plus ou moins"), ("±", "plus ou moins"), ("=>", ""), ("->", ""), ("→", ""), ("⇒", "")] {
+        if at(s) {
+            return Some((i + s.chars().count(), w.into()));
+        }
+    }
+    let open = |x: Option<&char>| x.is_none_or(|&x| is_space(x) || x.is_ascii_digit() || "()[],;:".contains(x));
+    let prev = i.checked_sub(1).map(|k| &c[k]);
+    match c[i] {
+        '&' => Some((i + 1, "et".into())),
+        '+' | '=' if open(prev) && open(c.get(i + 1)) => Some((i + 1, (if c[i] == '+' { "plus" } else { "égale" }).into())),
+        '#' if open(prev) && c.get(i + 1).is_some_and(|&x| is_letter(x)) => Some((i + 1, "hashtag".into())),
+        '#' if digit(c, i + 1) => Some((i + 1, "numéro".into())),
+        '%' => Some((i + 1, "pour cent".into())),
+        // « et/ou », « lait/cacao »
+        '/' if prev.is_some_and(|&x| is_letter(x)) || c.get(i + 1).is_some_and(|&x| is_letter(x)) => Some((i + 1, String::new())),
+        _ => None,
+    }
+}
+
+// e-mail and web addresses: « arobase », « point », www and short endings spelled
+fn address(c: &[char], i: usize, l: L) -> Option<(usize, String)> {
+    let mut e = i;
+    while e < c.len() && (c[e].is_ascii_alphanumeric() || "@._-/:%+~".contains(c[e])) {
+        e += 1;
+    }
+    while e > i && "._-/:".contains(c[e - 1]) {
+        e -= 1;
+    }
+    let s: String = c[i..e].iter().collect::<String>().to_ascii_lowercase();
+    let web = s.starts_with("www.") || s.starts_with("http://") || s.starts_with("https://");
+    let mail = s.matches('@').count() == 1 && s.split('@').nth(1).is_some_and(|d| d.contains('.')) && !s.starts_with('@');
+    let ends_tld = |t: &str| s.rsplit_once('.').is_some_and(|(head, tld)| tld == t && head.chars().next().is_some_and(|x| x.is_ascii_alphabetic()));
+    let domain = ["fr", "com", "org", "net", "ai", "io", "eu", "ch", "uk", "info", "app", "dev", "gouv"].iter().any(|t| ends_tld(t));
+    if !(web || mail || domain) || !ends(c, e) {
+        return None;
+    }
+    let s = s.trim_start_matches("https://").trim_start_matches("http://");
+    let mut words: Vec<String> = Vec::new();
+    let labels: Vec<&str> = s.split(['@', '.', '/', '-', '_', ':']).collect();
+    let seps: Vec<char> = s.chars().filter(|x| "@./-_:".contains(*x)).collect();
+    for (k, label) in labels.iter().enumerate() {
+        let last = k == labels.len() - 1 && seps.last() == Some(&'.');
+        if *label == "www" || (last && label.len() <= 3 && !["com", "net", "org"].contains(label)) {
+            words.push(label.chars().map(String::from).collect::<Vec<_>>().join(" "));
+        } else {
+            let mut w = String::new();
+            let mut num = String::new();
+            for x in label.chars().chain(std::iter::once(' ')) {
+                if x.is_ascii_digit() {
+                    num.push(x);
+                    continue;
+                }
+                if !num.is_empty() {
+                    w.push_str(&format!(" {} ", num.parse::<u64>().map_or(num.clone(), |v| card(v, l, G::M, false))));
+                    num.clear();
+                }
+                if x != ' ' {
+                    w.push(x);
+                }
+            }
+            words.push(w.trim().to_string());
+        }
+        if let Some(sep) = seps.get(k) {
+            words.push(
+                match sep {
+                    '@' => "arobase",
+                    '.' => "point",
+                    '/' => "slash",
+                    '-' => "tiret",
+                    '_' => "tiret bas",
+                    _ => "deux-points",
+                }
+                .into(),
+            );
+        }
+    }
+    Some((e, words.into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")))
 }
 
 // a number alone: digits read one by one after a leading zero, the decimals after the separator word
@@ -462,6 +711,9 @@ fn money(n: &Number, sym: char, l: L) -> String {
             let head = counted(&whole, u, l);
             if cents == 0 {
                 head
+            } else if l.lang == "fr" && cents < 10 {
+                // « 60,05 € »: not « soixante euros cinq », which is 60,50 €
+                format!("{head} et {} centime{}", card(cents, l, G::M, true), if cents > 1 { "s" } else { "" })
             } else {
                 format!("{head} {}", card(cents, l, G::M, false))
             }
@@ -568,9 +820,16 @@ fn ordinal(c: &[char], i: usize, n: u64, prev: &str, l: L) -> Option<(usize, Str
     let pick = |list: &[&str]| list.iter().find(|s| suffix(s)).map(|s| i + s.chars().count());
     match l.lang {
         "fr" => {
-            let end = pick(&["ère", "ème", "eme", "er", "re", "e"])?;
-            let fem = suffix("re") || suffix("ère");
-            Some((end, if n == 1 { (if fem { "première" } else { "premier" }).into() } else { fr_ordinal(n) }))
+            if n == 2 {
+                if let Some(end) = pick(&["ndes", "nds", "nde", "nd"]) {
+                    return Some((end, ["second", "seconde", "seconds", "secondes"][usize::from(suffix("nde") || suffix("ndes")) + 2 * usize::from(suffix("nds") || suffix("ndes"))].into()));
+                }
+            }
+            let end = pick(&["ères", "èmes", "emes", "ers", "res", "ère", "ème", "eme", "er", "re", "e"])?;
+            let fem = suffix("re") || suffix("ère") || suffix("res") || suffix("ères");
+            let plural = ["ères", "èmes", "emes", "ers", "res"].iter().any(|s| suffix(s));
+            let w = if n == 1 { (if fem { "première" } else { "premier" }).to_string() } else { fr_ordinal(n) };
+            Some((end, if plural { w + "s" } else { w }))
         }
         "en" => {
             let end = pick(&["st", "nd", "rd", "th"])?;
@@ -825,7 +1084,7 @@ fn roman(c: &[char], i: usize, prev: &str, l: L) -> Option<(usize, String)> {
         "grade",
         "round",
     ];
-    if keyword.contains(&lower(prev).as_str()) {
+    if keyword.contains(&lower(prev).as_str()) && !(s.len() == 1 && "LCDM".contains(s.as_str())) {
         return Some((e, card(n, l, G::M, false)));
     }
     if ["siècle", "secolo", "wiek", "century"].contains(&lower(&after(c, e)).as_str()) {
@@ -927,7 +1186,10 @@ fn word(l: L, key: &str) -> &'static str {
 // symbol or unit -> per language: one, few (2..4 in Polish), many, gender of the noun
 const UNITS: &[(&str, ())] = &[("km/h", ()), ("km", ()), ("cm", ()), ("mm", ()), ("kg", ()), ("ml", ()), ("°C", ()), ("min", ()), ("m", ()), ("g", ()), ("l", ()), ("h", ()), ("s", ()), ("°", ())];
 
-fn unit(key: &str, l: L) -> (&'static str, &'static str, &'static str, G) {
+// one, few (2..4 in Polish), many, gender of the noun
+type Unit = (&'static str, &'static str, &'static str, G);
+
+fn unit(key: &str, l: L) -> Unit {
     use G::{F, M, N};
     let br = l.region == "BR";
     let us = l.region == "US" || l.region.is_empty();
@@ -1074,7 +1336,7 @@ fn unit(key: &str, l: L) -> (&'static str, &'static str, &'static str, G) {
         ("km/h", "nl") => two("kilometer per uur", "kilometer per uur", M),
         ("km/h", "pl") => ("kilometr na godzinę", "kilometry na godzinę", "kilometrów na godzinę", M),
         ("km/h", _) => two("kilometer i timmen", "kilometer i timmen", M),
-        ("°C", "fr") => two("degré Celsius", "degrés Celsius", M),
+        ("°C", "fr") => two("degré", "degrés", M),
         ("°C", "en") => two("degree Celsius", "degrees Celsius", M),
         ("°C", "es") => two("grado Celsius", "grados Celsius", M),
         ("°C", "pt") => two("grau Celsius", "graus Celsius", M),
@@ -1166,6 +1428,12 @@ fn abbreviation(c: &[char], l: L) -> Option<(usize, &'static str)> {
             ("p. ex.", "par exemple", false),
             ("c.-à-d.", "c'est-à-dire", false),
             ("env.", "environ", false),
+            ("cf.", "confer", false),
+            ("p.", "page", true),
+            ("pp.", "pages", true),
+            ("chap.", "chapitre", true),
+            ("tél.", "téléphone", true),
+            ("Tél.", "téléphone", true),
         ],
         "en" => &[
             ("Mr.", "mister", false),
@@ -1280,6 +1548,18 @@ fn abbreviation(c: &[char], l: L) -> Option<(usize, &'static str)> {
             ("kl.", "klockan", false),
         ],
     };
+    // before a name only: « Me Dupont », « 3 bd Voltaire », « av. Foch »
+    let named: &[(&str, &str)] = if l.lang == "fr" {
+        &[("Me", "maître"), ("Mgr", "monseigneur"), ("bd", "boulevard"), ("Bd", "boulevard"), ("bd.", "boulevard"), ("Bd.", "boulevard"), ("av.", "avenue"), ("Av.", "avenue")]
+    } else {
+        &[]
+    };
+    for &(abbr, said) in named {
+        let a: Vec<char> = abbr.chars().collect();
+        if c.len() > a.len() + 1 && c[..a.len()] == a[..] && ends(c, a.len()) && c[a.len()] == ' ' && super::is_upper(c[a.len() + 1]) {
+            return Some((a.len(), said));
+        }
+    }
     for &(abbr, said, before_digit) in list {
         let a: Vec<char> = abbr.chars().collect();
         if c.len() < a.len() || c[..a.len()] != a[..] || !ends(c, a.len()) {
@@ -2089,11 +2369,24 @@ mod tests {
         t("fr", "1,5 kg", "un virgule cinq kilogramme");
         t("fr", "12 €", "douze euros");
         t("fr", "3,50 €", "trois euros cinquante");
+        t("fr", "60,05 € et 1,01 €", "soixante euros et cinq centimes et un euro et un centime");
         t("fr", "10 %", "dix pour cent");
         t("fr", "2 000 000", "deux millions");
         t("fr", "200 000", "deux cent mille");
         t("fr", "M. Dupont et Mme Martin, etc.", "monsieur Dupont et madame Martin, et cetera");
-        t("fr", "-5 °C", "moins cinq degrés Celsius");
+        t("fr", "-5 °C", "moins cinq degrés");
+        t("fr", "−5 °C et 200°Cdurant", "moins cinq degrés et deux cents degrés durant");
+        t("fr", "1/2 sachet, 3/4 du temps, 15/20, 24/7", "un demi sachet, trois quarts du temps, quinze sur vingt, vingt-quatre heures sur vingt-quatre, sept jours sur sept");
+        t("fr", "1/4 l, le 12/03", "un quart de litre, le douze mars");
+        t("fr", "3-2, 10-15 ans, 1-2 h", "trois à deux, dix à quinze ans, une à deux heures");
+        t("fr", "1L, 60 cl, 5 m², 2 Go", "un litre, soixante centilitres, cinq mètres carrés, deux gigaoctets");
+        t("fr", "les années 80, l'an 800, il a 80 ans", "les années quatre-vingt, l'an huit cent, il a quatre-vingts ans");
+        t("fr", "le 2nd tour, la 2nde fois, les 1ers", "le second tour, la seconde fois, les premiers");
+        t("fr", "Me Dupont, 3 bd Voltaire, 3 av. Foch, p. 12, une BD", "maître Dupont, trois boulevard Voltaire, trois avenue Foch, page douze, une BD");
+        t("fr", "A380, PS5, CO2, farine T150", "A trois cent quatre-vingts, PS cinq, CO deux, farine T cent cinquante");
+        t("fr", "toi & moi, 3 + 2 = 5, (+ ou -), => ou, #paris", "toi et moi, trois plus deux égale cinq, ( plus ou moins), ou, hashtag paris");
+        t("fr", "écris à eddy@exemple.fr ou va sur www.alkove.ai.", "écris à eddy arobase exemple point f r ou va sur w w w point alkove point a i.");
+        t("fr", "20/25 min, 35 / 40min, 22/ 24cm, 2min30, et/ou", "vingt à vingt-cinq minutes, trente-cinq à quarante minutes, vingt-deux à vingt-quatre centimètres, deux minutes trente, et ou");
         t("fr", "007", "zéro zéro sept");
         t("fr", "Robot 3000", "Robot trois mille");
     }
@@ -2214,6 +2507,7 @@ mod tests {
         t("fr", "François Ier", "François premier");
         t("fr", "le XXIe siècle", "le vingt et unième siècle");
         t("fr", "chapitre IV", "chapitre quatre");
+        t("fr", "le Type M et le Type L", "le Type M et le Type L");
         t("en", "Henry VIII", "Henry the eighth");
         t("en", "World War II", "World War two");
         t("en", "Then I went", "Then I went");
@@ -2231,15 +2525,46 @@ mod tests {
     }
 
     #[test]
+    fn what_is_said_keeps_its_place_in_the_text() {
+        let text = "Le A380 vole, 1/2 tour, 60 cl & alkove.ai";
+        let c: Vec<char> = text.chars().collect();
+        let mut words: Vec<(String, String)> = Vec::new();
+        for (x, a, b) in super::spoken_from(text, "fr", None) {
+            let from = c[..a].iter().rposition(|&y| y == ' ').map_or(0, |k| k + 1);
+            let to = (b.max(a + 1)..c.len()).find(|&k| c[k] == ' ').unwrap_or(c.len());
+            let source: String = c[from..to].iter().collect();
+            match words.last_mut() {
+                Some((s, said)) if *s == source => said.push(x),
+                _ if x == ' ' => {}
+                _ => words.push((source, x.into())),
+            }
+        }
+        let said: Vec<(String, String)> = words.into_iter().map(|(s, w)| (s, w.split([' ', '\u{1}', ',']).filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" "))).collect();
+        let want = [
+            ("Le", "Le"),
+            ("A380", "A trois cent quatre-vingts"),
+            ("vole,", "vole"),
+            ("1/2", "un demi"),
+            ("tour,", "tour"),
+            ("60 cl", "soixante centilitres"),
+            ("&", "et"),
+            ("alkove.ai", "alkove point a i"),
+        ];
+        assert_eq!(said, want.map(|(s, w)| (s.to_string(), w.to_string())));
+    }
+
+    #[test]
     fn nouns() {
         use super::{spoken_with, Nouns};
         let n = |lang: &str, table: &str, text: &str| spoken_with(text, lang, Some(&Nouns::parse(table)));
         assert_eq!(n("fr", "f heure\nf fois", "1 heure, 21 fois, 1 jour"), "une heure, vingt et une fois, un jour");
+        assert_eq!(n("fr", "f gousses\nf cuillère", "1 à 2 gousses, 1/2 cuillère, 1 ou 2 jours"), "une à deux gousses, une demi cuillère, un ou deux jours");
         assert_eq!(n("es", "f casa", "1 casa"), "una casa");
         assert_eq!(n("ro", "f casă\nn scaun\nn scaune", "1 casă, 2 scaune"), "o casă, două scaune");
         assert_eq!(n("de", "f Frau\nf frau", "1 Frau"), "eine Frau");
         assert_eq!(n("pl", "f kobiety\nn okno", "2 kobiety, 1 okno"), "dwie kobiety, jedno okno");
         assert_eq!(n("sv", "n barn", "1 barn"), "ett barn");
+        assert_eq!(n("fr", "f -ette\nf -ées\nm musée", "1 courgette, 21 pincées, 1 musée, 1 et"), "une courgette, vingt et une pincées, un musée, un et");
     }
 
     #[test]

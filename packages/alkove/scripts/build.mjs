@@ -56,7 +56,7 @@ const assets = {
 }
 await build({
   ...common,
-  entryPoints: [join(root, 'src/index.ts'), join(root, 'src/react.ts')],
+  entryPoints: [join(root, 'src/index.ts'), join(root, 'src/react.ts'), join(root, 'src/engine.ts')],
   outdir: dist,
   splitting: true,
   platform: 'neutral',
