@@ -2,13 +2,15 @@
 
 The `alkove` npm package. Before 1.0, a minor version (0.2, 0.3) may break; a patch version never does. See [stability and versions](https://alkove.ai/docs/guides/stability/).
 
-## Unreleased
+## 0.6.2 (2026-12-17)
+
+npm, PyPI, Android and Swift move to 0.6.2, with `@alkove/react-native` 0.3.3, `@alkove/react-native-livekit` 0.3.2 and Flutter's `alkove` 0.1.2 on the native SDKs 0.6.2. A patch: nothing breaks, the models do not move, and without a whisper the audio is the same to the bit as 0.6.1. The integrations, on `alkove>=0.6.0,<0.7`, take it without a release of their own.
 
 - Text alignment, on every platform: the app gives a text; the word being read comes as soon as its first sounds are heard, then each word with when it was said, live or over a whole recording, in the 11 languages. No new model: Lex reads the text, Spot hears it. [The guide](https://alkove.ai/docs/guides/alignment/) has the details and the figures.
   - Web and Node: `createAligner({ text, lang })` and its events `reading` `{ index, text }`, the word being said, and `word` `{ index, text, start, end }`, `aligner.setText(text, { lang })`, `Alkove.align(file, { text, lang })`; `useAligner` in React; `'align'` for `Alkove.preload` and `Alkove.cached`, `langs` being the text's.
   - Python: `alkove.align(models, pcm, text, lang)` and `alkove.Aligner(models, text, lang)`, whose `push` gives the words said and `reading` the one being said.
   - Android and iOS: `AlignInput` on the microphone, with a `reading` and a `words` stream of their own, `Aligner` on audio the app pushes, `align` on a recording, `Usage.ALIGN` and `Usage.align`.
-  - React Native `useAligner`, Flutter `AlignInput`, in their next versions, on the native SDKs 0.6.2.
+  - React Native `useAligner`, Flutter `AlignInput`.
 - Whispers: Focus removed them as noise. The SDK now notices one that lasts half a second or more and lets the raw microphone pass until the user speaks aloud again; the phrase and its utterance start where the whisper did. On every platform, with nothing to set and no new file; the diag `speech.whisper` tells it. With `onlyMyVoice` whispers stay out, since nothing tells whose they are. Without a whisper, the output is the same to the bit. [How it works](https://alkove.ai/docs/models/focus/#whispers).
 - French read aloud as it is spoken in more cases, for Lex, commands and alignment: fractions (un demi, trois quarts, 15 sur 20), ranges and scores, units (cl, mg, kcal, m², Mo, Go), letters glued to digits (A380, PS5), ordinals, `&`, `+`, `=`, `#`, `%`, e-mail and web addresses; `20 °C` is now read « vingt degrés », without « Celsius ».
 - The engine has an `ATTENTION` instruction (code 16 in `crates/engine/FORMAT.md`): scaled dot-product attention a block of query rows at a time, the same bits as the four instructions it replaces, with memory that grows with the keys rather than with queries times keys. An older engine refuses a model that uses it; the published models do not.

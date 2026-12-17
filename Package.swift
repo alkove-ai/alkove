@@ -3,8 +3,8 @@ import Foundation
 import PackageDescription
 
 // ios/release.sh sets these two for the zip on the GitHub release vVERSION
-let version = "0.6.1"
-let checksum = "599bce23444e965a0624c06bcde78c128e5c30beddbe4754912bc28dd9f5967c"
+let version = "0.6.2"
+let checksum = "cf6b01aa09dd6a294e554fca45d7ab6609444ee89d5ae9e05f184e7e3ff987b0"
 
 // ios/build.sh's XCFramework when it is there (a clone that built it), else the release's zip: a package fetched by SwiftPM has no ios/build
 let local = "ios/build/AlkoveFFI.xcframework"
