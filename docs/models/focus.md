@@ -55,7 +55,7 @@ With `wake` on an agent input, each wake word decides at once, for the request t
 
 ## Whispers
 
-A whisper has no voice in it, and to Focus it is noise. The SDK listens for one on the microphone beside Focus. Once it has heard 1 s of whispering, which leaves out a cough, a sigh or a breath, the raw microphone passes: the output, Cue and Spot hear the whisper as it is. Focus comes back when the user speaks again for half a second, or after 10 s without a whisper. The diag `speech.whisper` tells both, with the time the whisper began.
+A whisper has no voice in it, and to Focus it is noise. The SDK listens for one on the microphone beside Focus. Once one has lasted half a second, or longer when it is faint, the raw microphone passes: the output, Cue and Spot hear the whisper as it is. Focus comes back when the user speaks again for half a second, or after 10 s without a whisper. The diag `speech.whisper` tells both, with the time the whisper began.
 
 The phrase starts where the whisper did: its `speechstart` carries that time, and its utterance has the first words, taken back from the microphone. The continuous audio is not changed after the fact: on a call, and in what `process()` returns, a whisper is heard from the moment it was told.
 
@@ -144,7 +144,7 @@ The print Focus learns when none is given, on new draws of the same scenes, 11 l
 - A learned print comes from the first voice heard, unless a voice at least 6 dB louder takes it over in the first 20 s: a TV or a loudspeaker that talks before the user, as loud as them, can become it. A stored `voiceprint` or a wake word settles it.
 - With a print, a voice in the same register as the user's, speaking while the user is silent, is turned down rather than removed.
 - From far, without a wake word, Focus hands the raw microphone over once it has heard the user for a few seconds: before that, and once the raw microphone passes, it does not clean the far voice.
-- While a whisper passes, so does the noise around it. A whisper far from the microphone, in noise or on a phone line can go unnoticed: Focus then removes it.
+- While a whisper passes, so does the noise around it. A whisper far from the microphone or in noise can go unnoticed: Focus then removes it. A low voice is not a whisper: it goes through Focus as any voice does.
 - Built for speech; it is not meant to process music.
 
 Out of scope: keeping several speakers at once, music or high-fidelity listening, and isolating someone's voice in a recording without their consent.
