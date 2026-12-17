@@ -191,6 +191,35 @@ export class NativeLex {
   }
 }
 
+// a voice model and Lex's French one: text -> audio, and the sounds the text names between brackets
+export class NativeTts {
+  private ptr: number
+  readonly voices: string[]
+  readonly sampleRate: number
+
+  constructor(
+    private alk: Alk,
+    model: Model,
+    lex: Model,
+  ) {
+    this.ptr = alk.x.alk_tts(model.ptr, lex.ptr)
+    if (!this.ptr) alk.fail('tts')
+    const info = receive<{ voices: string[]; sampleRate: number }>(alk, alk.x.alk_tts_info(this.ptr))
+    this.voices = info.voices
+    this.sampleRate = info.sampleRate
+  }
+
+  speak(text: string, voice: string, speed = 1): (Float32Array | string)[] {
+    send(this.alk, { text, voice, speed })
+    return receive(this.alk, this.alk.x.alk_tts_speak(live(this.ptr)))
+  }
+
+  release(): void {
+    if (this.ptr) this.alk.x.alk_tts_free(this.ptr)
+    this.ptr = 0
+  }
+}
+
 // Cue's file, Spot's shared bottom and the tops added to it, one per language
 export class NativeSpot {
   private ptr: number

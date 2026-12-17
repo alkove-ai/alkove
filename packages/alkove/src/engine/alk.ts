@@ -93,6 +93,10 @@ export interface AlkExports {
   alk_coach_forget(c: number): void
   alk_coach_window(c: number, t: number, pcm: number, len: number, farQuietMs: number, at: number): number
   alk_coach_verify(c: number, t: number, pcm: number, len: number): number
+  alk_tts(m: number, lex: number): number
+  alk_tts_free(t: number): void
+  alk_tts_info(t: number): number
+  alk_tts_speak(t: number): number
 }
 
 export type TypedData = Float32Array | Int32Array
