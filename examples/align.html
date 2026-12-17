@@ -7,7 +7,7 @@
   button, select, textarea { font: inherit; padding: 0.4rem; }
   textarea { width: 100%; box-sizing: border-box; }
   #page { font-size: 1.6rem; line-height: 1.7; }
-  #page span { color: #999; transition: color 0.12s; }
+  #page span { color: #999; }
   #page .read { color: #111; }
   #page .now { background: #ffd9c2; border-radius: 0.2em; }
 </style>
@@ -40,7 +40,7 @@
     spans.forEach((s, i) => {
       s.className = i < index ? 'read' : i === index ? 'read now' : ''
     })
-    spans[index]?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    spans[index]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }
 
   $('start').onclick = async () => {
@@ -55,7 +55,7 @@
     $('start').disabled = true
     try {
       aligner = await createAligner({ text, lang: $('lang').value })
-      aligner.on('word', ({ index }) => at(index))
+      aligner.on('reading', ({ index }) => at(index))
       aligner.on('mode', ({ mode, reason }) => state(mode === 'spot' ? 'Go on, read.' : `Not listening yet: ${reason}`))
       $('start').textContent = 'Stop'
       state(aligner.mode === 'spot' ? 'Go on, read.' : 'Loading the models…')
