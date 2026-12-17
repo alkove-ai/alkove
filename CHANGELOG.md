@@ -4,6 +4,9 @@ The `alkove` npm package. Before 1.0, a minor version (0.2, 0.3) may break; a pa
 
 ## 0.6.3 (unreleased)
 
+- Whispers alone, on the web: `createWhisperListener()` tells when someone whispers, with Cue and nothing else (1.3 MB, no Focus nor Timbre). Its events are `whisperstart` `{ start, at }`, once a whisper has lasted half a second, and `whisperend` `{ start, end, at }`, from its first sound to its last. `useWhisperListener` in React; `'whisper'` for `Alkove.preload` and `Alkove.cached`; the input's `mode` is `cue`. [How it works](https://alkove.ai/docs/models/cue/#whispers-alone).
+- Someone already talking when the microphone opens is heard at once, on every platform: the first phrase was told late, or never when the voice was in the middle of a sentence. The same for a wake word or a whisper that begins as the microphone opens; a wake word said then counts as said after a pause. What comes after the first seconds does not change.
+- Whispers are noticed when the browser or the phone empties the background between the sounds, as echo cancellation does: there, they were told seconds late or not at all. On every platform.
 - Text alignment finds its place when the reading has already begun as the sound starts: the speech detector took seconds to hear a voice already talking, up to 13 s before the first word lit in English; it is now about a second. Live and on a recording, on every platform.
 - Web: `Alkove.preload`, `Spot.compile` and the other calls that load models end when the last input closes meanwhile; they waited forever. An input closed while its models load leaves no worker behind.
 

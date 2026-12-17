@@ -73,6 +73,20 @@ const { speech } = await Alkove.process(file, { focus: true, cue: { stopSecs: 0.
 
 With `focus`, Cue runs on the cleaned audio, as in a live input. With `cue` alone, it runs on the raw audio. See [Files and streams](/docs/start/files/).
 
+## Whispers alone
+
+```ts
+import { createWhisperListener } from 'alkove'
+
+const whispers = await createWhisperListener()
+whispers.on('whisperstart', ({ start }) => showWhisper(start))
+whispers.on('whisperend', ({ start, end }) => hideWhisper(start, end))
+```
+
+For an app that only needs to know when someone whispers: no Focus, no Timbre, the 1.3 MB of Cue's file and nothing else. `whisperstart` comes once a whisper has lasted half a second, or longer when it is faint; its `start` is the whisper's first sound, so it is in the past. `whisperend` comes when it stops or when a voice takes over, with both times. A pause in a whisper ends it, as a pause ends a phrase; the next words are another one. A low voice is not a whisper and gives nothing; once in a while a breath or a noise passes for one. All times are in seconds on the listener's clock, and each event has `at`, when it was told.
+
+It has the status and the diagnostics of the other inputs, and closes with `dispose()`. In React, `useWhisperListener({ on: { whisperstart, whisperend } })`. On the web only for now. A call or an agent input does not need it: [whispers pass through them](/docs/models/focus/#whispers) by themselves.
+
 ## Cue or Spot
 
 [Spot](/docs/models/spot/) gives a speech probability too. A wake listener uses Spot's to know when a word comes after a pause, so it needs no Cue. Cue is for when you need speech detection without keyword spotting, behind Focus.

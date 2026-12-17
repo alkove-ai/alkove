@@ -42,7 +42,7 @@ pub use process::{process, recording_print, FocusOptions, Models, Part, ProcessO
 pub use resample::Resampler;
 pub use turn::{CueTurns, InterruptParams, TurnParams, Turns};
 pub use value::Value;
-pub use whisper::Whisper;
+pub use whisper::{Whisper, Whispers};
 
 include!(concat!(env!("OUT_DIR"), "/manifest.rs"));
 

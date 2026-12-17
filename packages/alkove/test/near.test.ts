@@ -115,7 +115,7 @@ describe('a whisper', () => {
   it('passes as the mic gives it once it has lasted, and its phrase starts where it did', () => {
     const { events, utterances } = feed(engine.pipeline({ chain: {}, output: OUTPUT }), concat(wav('whisper.wav'), silence(2)))
     // the same numbers in Python, on Android and on iOS
-    expect(events.filter((e) => e.code === 'speech.whisper')).toEqual([{ type: 'diag', code: 'speech.whisper', level: 'info', data: { on: true, start: 0.134, at: 1.094 } }])
+    expect(events.filter((e) => e.code === 'speech.whisper')).toEqual([{ type: 'diag', code: 'speech.whisper', level: 'info', data: { on: true, start: 0.134, at: 0.644 } }])
     expect(events.filter((e) => e.type === 'speechstart').map((e) => e.start)).toEqual([0.134])
     expect(utterances.length).toBe(1)
   })

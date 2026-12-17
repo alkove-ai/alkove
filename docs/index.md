@@ -43,6 +43,7 @@ Each use has one function. Start from the one that matches your app.
 | A voice agent (speech to text, LLM) | `createAgentInput` | [A voice agent](/docs/start/agent/) |
 | A wake word, or commands | `createWakeListener` and `Spot`, or `wake` on an agent input | [A wake word](/docs/start/wake-word/) |
 | A text followed as it is read: teleprompter, subtitles, reading | `createAligner`, `Alkove.align` | [Text alignment](/docs/guides/alignment/) |
+| An app that reacts to whispers | `createWhisperListener` | [Whispers alone](/docs/models/cue/#whispers-alone) |
 | Processing recordings | `Alkove.process`, `Alkove.stream` | [Files](/docs/start/files/) |
 | Your own pipeline | `Timbre`, `Lex`, `Spot`, `Voiceprint` | [Primitives](/docs/guides/primitives/) |
 | A voice agent on a server | `pip install alkove`, or a plugin | [Python](/docs/start/python/), [LiveKit Agents](/docs/guides/livekit/), [Pipecat](/docs/guides/pipecat/) |
@@ -70,7 +71,7 @@ input.on('speechstart', ({ start }) => console.log('speech at', start))
 input.on('diag', (d) => myLogger[d.level](d.code, d))
 ```
 
-- `mode`: `raw`, `focus`, `focus+print`, `spot` or `spot+print`. When raw, `reason` is `off`, `loading`, `failed`, `overload` or `unsupported`.
+- `mode`: `raw`, `focus`, `focus+print`, `spot`, `spot+print` or `cue`. When raw, `reason` is `off`, `loading`, `failed`, `overload` or `unsupported`.
 - `status`: `starting`, `running`, `blocked` (the browser wants a user gesture: call `input.resume()` in a click), `interrupted` or `disposed`.
 - `diag`: typed diagnostics (`code`, `level`, `message`) to send to your own logs.
 

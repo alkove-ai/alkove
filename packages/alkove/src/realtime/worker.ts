@@ -31,7 +31,7 @@ const EVENT_MS = 100
 const TIMING_HOPS = 125
 
 export interface RealtimeOptions {
-  pipeline: 'call' | 'agent' | 'wake' | 'enroll' | 'align'
+  pipeline: 'call' | 'agent' | 'wake' | 'enroll' | 'align' | 'whisper'
   enroll?: { word: WordJSON; takes?: number }
   transcript?: TranscriptJSON
   verify?: boolean
@@ -101,6 +101,7 @@ function realtime(id: number, opts: RealtimeOptions, bg: MessagePort | null, out
     wake: !!opts.wake && chained,
     enroll: enrolling(opts.enroll),
     transcript: opts.transcript ?? null,
+    whispers: opts.pipeline === 'whisper',
     turn: opts.turn ?? false,
     interrupt: opts.interrupt ?? false,
     langs: opts.langs ?? [],

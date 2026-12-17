@@ -67,6 +67,7 @@ input.on('mode', ({ mode, reason }) => log('mode', mode, reason))
 | `raw` | the raw microphone, at the same delay as processed audio |
 | `focus` / `focus+print` | Focus without a print (every voice kept), or on the voice of a print (call and agent inputs) |
 | `spot` / `spot+print` | Spot on the raw microphone, every voice or only the voice of its `voiceprint` (wake listeners) |
+| `cue` | Cue alone on the raw microphone (whisper listeners) |
 
 | Raw `reason` | Cause | Next |
 |---|---|---|

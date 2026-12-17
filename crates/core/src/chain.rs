@@ -6,7 +6,7 @@ use crate::band::Band;
 use crate::cue::{Cue, SpeechEvent, SpeechParams, SpeechTracker};
 use crate::farpass::{FarPass, Kept, CUT_DB};
 use crate::focus::Focus;
-use crate::level::{coef, Chunker, Delay, Gate, InputGain, Level};
+use crate::level::{coef, Chunker, Delay, Gate, InputGain, Level, MicLevel};
 use crate::load::{Load, Mode};
 use crate::math::{log10, pow};
 use crate::near::Near;
@@ -21,7 +21,6 @@ const QUIET: f64 = 0.005;
 const SLEEP_AFTER: usize = 2 * 16000;
 const WAKE_DB: f64 = 9.0;
 const WAKE_MIN: f64 = 1e-8;
-const FLOOR_RISE: f64 = 1.0006;
 const GATE_LOOKAHEAD: usize = 1600;
 const FADE_TAU: f64 = 0.01;
 const PASSED: usize = 4 * 16000;
@@ -137,8 +136,7 @@ pub struct Chain {
     s: f64,
     asleep: bool,
     quiet: usize,
-    mic_level: f64,
-    floor: f64,
+    mic: MicLevel,
     t: u64,
     near: Option<Near>,
     powers: [f64; CUE.lag_steps + 1],
@@ -227,8 +225,7 @@ impl Chain {
             s: opts.strength,
             asleep: false,
             quiet: 0,
-            mic_level: 0.0,
-            floor: 1.0,
+            mic: MicLevel::default(),
             t: 0,
             near: (cue.is_some() && (opts.levels || opts.near.is_some())).then(|| Near::new(opts.near, &opts.speech, CUE.chunk as f64 / RATE)),
             powers: [0.0; CUE.lag_steps + 1],
@@ -518,7 +515,7 @@ impl Chain {
     }
 
     fn woken(&self) -> bool {
-        self.mic_level > WAKE_MIN && self.mic_level > self.floor * pow(10.0, WAKE_DB / 10.0)
+        self.mic.now > WAKE_MIN && self.mic.now > self.mic.floor * pow(10.0, WAKE_DB / 10.0)
     }
 
     // what the app sees of Cue's phrases, and its own held ones
@@ -571,7 +568,7 @@ impl Chain {
         }
         self.release_at = None;
         let start = self.held.take().unwrap_or(end);
-        let noise = 10.0 * log10(self.floor + 1e-12);
+        let noise = 10.0 * log10(self.mic.floor + 1e-12);
         if let Some(n) = &mut self.near {
             n.far_until(end, self.focus.lag() as f64 / RATE, noise, events);
             n.hold_told(noise, events);
@@ -583,8 +580,8 @@ impl Chain {
         self.told(events);
         let from = events.len();
         let at = self.t as f64 / RATE;
-        self.listen(hop);
-        self.input.hop(hop, self.floor);
+        self.mic.hop(hop);
+        self.input.hop(hop, self.mic.floor);
         self.input.apply(hop, &mut self.gained);
         self.raw.copy_from_slice(&self.gained);
         self.raw_delay.apply(&mut self.raw);
@@ -693,17 +690,6 @@ impl Chain {
         self.t += HOP as u64;
     }
 
-    fn listen(&mut self, hop: &[f32]) {
-        for h in (0..HOP).step_by(128) {
-            let mut sq = 0.0;
-            for &x in &hop[h..h + 128] {
-                sq += x as f64 * x as f64;
-            }
-            self.mic_level += 0.1 * (sq / 128.0 - self.mic_level);
-            self.floor = js::min(self.floor * FLOOR_RISE, self.mic_level);
-        }
-    }
-
     fn rules(&mut self, events: &mut Vec<ChainEvent>) {
         if self.pending.is_none() {
             return;
@@ -774,7 +760,7 @@ impl Chain {
             let g = self.input.gain();
             let power = self.powers[(k - lag).rem_euclid(ring) as usize] / (g * g);
             let (t, dt) = self.tracker.frame_time(k - lag);
-            let noise = 10.0 * log10(self.floor + 1e-12);
+            let noise = 10.0 * log10(self.mic.floor + 1e-12);
             let voiced = p >= self.tracker.params.confidence;
             if whisper.is_some() {
                 near.whisper(raw, voiced, power, noise, shift, events);

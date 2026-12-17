@@ -71,6 +71,18 @@ const words = await Alkove.align(file, { text, lang: 'en' }) // a recording and 
 
 Each word of the text with when it was said. [The guide](https://alkove.ai/docs/guides/alignment/).
 
+## Whispers
+
+```ts
+import { createWhisperListener } from 'alkove'
+
+const whispers = await createWhisperListener()
+whispers.on('whisperstart', ({ start }) => showWhisper(start))
+whispers.on('whisperend', ({ start, end }) => hideWhisper(start, end))
+```
+
+Tells when someone whispers, with Cue alone: 1.3 MB and no Focus. [Details](https://alkove.ai/docs/models/cue/#whispers-alone). A call or an agent input needs none of it: whispers pass by themselves.
+
 ## React
 
 ```tsx
@@ -79,7 +91,7 @@ import { useAgentInput } from 'alkove/react'
 const { status, error } = useAgentInput({ enabled: on, on: { utterance: ({ pcm }) => transcribe(pcm) } })
 ```
 
-`useAgentInput`, `useCallInput`, `useWakeListener` and `useAligner` take the options of their function, plus `enabled` and `on`. The input opens with the component and closes with it, strict mode and Next.js included. [The React guide](https://alkove.ai/docs/guides/react/); two apps in [`examples`](https://github.com/alkove-ai/alkove/tree/main/examples) (Next.js, Vite).
+`useAgentInput`, `useCallInput`, `useWakeListener`, `useAligner` and `useWhisperListener` take the options of their function, plus `enabled` and `on`. The input opens with the component and closes with it, strict mode and Next.js included. [The React guide](https://alkove.ai/docs/guides/react/); two apps in [`examples`](https://github.com/alkove-ai/alkove/tree/main/examples) (Next.js, Vite).
 
 ## Files, offline
 

@@ -210,7 +210,7 @@ export class WasmEngine implements Engine, CallEngine {
     const text = options.transcript as { lang: Lang } | null | undefined
     const tops = [...searchLangs(words), ...(text ? [text.lang] : [])]
     const spot = tops.length || heard.length ? this.spot(tops, heard) : undefined
-    const p = new NativePipeline(this.alk, { focus: chain ? this.model('focus') : undefined, cue: chain ? this.model('cue') : undefined, spot }, options as Value)
+    const p = new NativePipeline(this.alk, { focus: chain ? this.model('focus') : undefined, cue: chain || options.whispers ? this.model('cue') : undefined, spot }, options as Value)
     if (chain) p.timbre(this.model('timbre'))
     return p
   }

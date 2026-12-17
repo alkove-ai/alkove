@@ -14,7 +14,7 @@ import { Host, scriptUrl, type WorkerLink } from '../runtime/host'
 import { Enrollment, type EnrollTarget } from './enroll'
 import { CONSTRAINTS, openMic, processed, supported } from './mic'
 
-export type Mode = 'raw' | 'focus' | 'focus+print' | 'spot' | 'spot+print'
+export type Mode = 'raw' | 'focus' | 'focus+print' | 'spot' | 'spot+print' | 'cue'
 export type RawReason = 'off' | 'loading' | 'failed' | 'overload' | 'unsupported'
 export type Status = 'starting' | 'running' | 'blocked' | 'interrupted' | 'disposed'
 // Focus's output before the leveling over the phrase (null for a held phrase without voice), the mic's noise floor, the session's main voice (null until it has heard it twice), in dBFS
@@ -45,6 +45,8 @@ export interface InputEvents {
   language: LanguageEvent
   word: AlignedWord
   reading: { index: number; text: string }
+  whisperstart: { start: number; at: number }
+  whisperend: { start: number; end: number; at: number }
   heard: { speech: number; scores: { word: string; score: number }[] }
   trace: Record<string, unknown>[]
   audio: ArrayBuffer
@@ -574,6 +576,12 @@ export abstract class AlkoveInput extends Emitter<InputEvents> {
         break
       case 'reading':
         this.emit('reading', { index: e.index, text: e.text })
+        break
+      case 'whisperstart':
+        this.emit('whisperstart', { start: e.start, at: e.at })
+        break
+      case 'whisperend':
+        this.emit('whisperend', { start: e.start, end: e.end, at: e.at })
         break
       case 'take': {
         const { type: _, ...take } = e
@@ -1247,6 +1255,43 @@ export function createAligner(opts: AlignerOptions): Promise<Aligner> {
   return new Aligner(opts).start()
 }
 
+// ---- whispers: Cue alone on the raw mic, each one told once it has lasted half a second, then when it is over
+
+class WhisperListener extends AlkoveInput {
+  protected readonly kind = 'wake' as const
+
+  constructor(protected opts: CommonOptions) {
+    super(opts)
+  }
+
+  protected models(): ('focus' | 'cue' | 'spot')[] {
+    return ['cue']
+  }
+
+  protected activeMode(): Mode {
+    return 'cue'
+  }
+
+  protected connectOutput(): void {
+    const mute = this.ctx.createGain()
+    mute.gain.value = 0
+    this.node.connect(mute).connect(this.ctx.destination)
+  }
+
+  protected realtimeOptions(): RealtimeOptions {
+    return { pipeline: 'whisper' }
+  }
+
+  async start(): Promise<this> {
+    await this.open()
+    return this
+  }
+}
+
+export function createWhisperListener(opts: CommonOptions = {}): Promise<WhisperListener> {
+  return new WhisperListener(opts).start()
+}
+
 // ---- word enrollment: Spot on the raw mic, the takes counted in the worker
 
 class EnrollInput extends AlkoveInput {
@@ -1287,4 +1332,4 @@ export function createEnrollInput(opts: CommonOptions, word: WordJSON): Promise<
   return new EnrollInput(opts, word).start()
 }
 
-export type { AgentInput, Aligner, CallInput, EnrollInput, WakeListener }
+export type { AgentInput, Aligner, CallInput, EnrollInput, WakeListener, WhisperListener }

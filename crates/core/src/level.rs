@@ -163,6 +163,33 @@ impl Chunker {
     }
 }
 
+const FLOOR_RISE: f64 = 1.0006;
+
+// the mic's power, smoothed, and its noise floor
+pub(crate) struct MicLevel {
+    pub(crate) now: f64,
+    pub(crate) floor: f64,
+}
+
+impl Default for MicLevel {
+    fn default() -> Self {
+        MicLevel { now: 0.0, floor: 1.0 }
+    }
+}
+
+impl MicLevel {
+    pub(crate) fn hop(&mut self, hop: &[f32]) {
+        for c in hop.as_chunks::<128>().0 {
+            let mut sq = 0.0;
+            for &x in c {
+                sq += x as f64 * x as f64;
+            }
+            self.now += 0.1 * (sq / 128.0 - self.now);
+            self.floor = js::min(self.floor * FLOOR_RISE, self.now);
+        }
+    }
+}
+
 // a quiet mic brought up before Focus, which takes a voice under -45 dBFS for noise; no higher than -30: at -20 a mic at a speaking level got +5 dB and the others' voices came through Focus twice as often (AMI)
 const INPUT_TARGET_DB: f64 = -30.0;
 const INPUT_MAX_DB: f64 = 24.0;

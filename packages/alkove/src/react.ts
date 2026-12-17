@@ -2,8 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 
 import type { Voiceprint, VoiceprintJSON } from './core/timbre'
 import type { Lang } from './manifest'
-import { createAgentInput, createAligner, createCallInput, createWakeListener } from './recipes/input'
-import type { AgentInput, AgentOptions, Aligner, AlignerOptions, CallInput, CallOptions, InputEvents, Mode, Status, WakeListener, WakeOptions } from './recipes/input'
+import { createAgentInput, createAligner, createCallInput, createWakeListener, createWhisperListener } from './recipes/input'
+import type { AgentInput, AgentOptions, Aligner, AlignerOptions, CallInput, CallOptions, CommonOptions, InputEvents, Mode, Status, WakeListener, WakeOptions, WhisperListener } from './recipes/input'
 import { same } from './same'
 
 export type Handlers = { [K in keyof InputEvents]?: (value: InputEvents[K]) => void }
@@ -23,12 +23,12 @@ export interface InputState<I> {
 }
 
 type Live = { strength?: number; voiceprint?: Voiceprint | VoiceprintJSON | string | Float32Array | null; text?: string; lang?: Lang }
-type Input = AgentInput | Aligner | CallInput | WakeListener
+type Input = AgentInput | Aligner | CallInput | WakeListener | WhisperListener
 type Opened = Input & { setStrength(s: number): void; setVoiceprint(p: Live['voiceprint']): void; setText(text: string, opts: { lang?: Lang }): Promise<void> }
 type Forwarded = Exclude<keyof InputEvents, 'diag'>
 
 // a Record, so that an event added to InputEvents fails to compile until it is forwarded
-const FORWARDED: Record<Forwarded, true> = { speechstart: true, speechend: true, speechcancel: true, turn: true, turnend: true, interruptstart: true, interrupt: true, interruptcancel: true, mode: true, status: true, voiceprint: true, learn: true, mic: true, trackchange: true, wake: true, command: true, language: true, word: true, reading: true, heard: true, trace: true, audio: true, utterance: true, take: true, enrolled: true }
+const FORWARDED: Record<Forwarded, true> = { speechstart: true, speechend: true, speechcancel: true, turn: true, turnend: true, interruptstart: true, interrupt: true, interruptcancel: true, mode: true, status: true, voiceprint: true, learn: true, mic: true, trackchange: true, wake: true, command: true, language: true, word: true, reading: true, whisperstart: true, whisperend: true, heard: true, trace: true, audio: true, utterance: true, take: true, enrolled: true }
 const EVENTS = Object.keys(FORWARDED) as Forwarded[]
 
 const DEFAULT_STRENGTH = 1
@@ -181,4 +181,8 @@ export function useWakeListener(options: Omit<WakeOptions, 'signal'> & HookOptio
 // another `text` or `lang` goes to the running aligner: the mic stays open
 export function useAligner(options: Omit<AlignerOptions, 'signal'> & HookOptions): InputState<Aligner> {
   return useInput(createAligner, options, ALIGN)
+}
+
+export function useWhisperListener(options: Omit<CommonOptions, 'signal'> & HookOptions = {}): InputState<WhisperListener> {
+  return useInput(createWhisperListener, options, NONE)
 }

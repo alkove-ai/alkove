@@ -46,7 +46,7 @@ final class NearTests: XCTestCase {
         let told = events.compactMap { if case let .diag(d) = $0, d.code == "speech.whisper" { return d.data } else { return nil } }
         XCTAssertEqual(told.map { $0["on"]?.bool }, [true])
         XCTAssertEqual(told.map { $0["start"]?.num }, [0.134])
-        XCTAssertEqual(told.map { $0["at"]?.num }, [1.094])
+        XCTAssertEqual(told.map { $0["at"]?.num }, [0.644])
         XCTAssertEqual(starts(events), [0.134])
     }
 

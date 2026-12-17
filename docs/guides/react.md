@@ -1,6 +1,6 @@
 ---
 title: React
-description: useAgentInput, useCallInput, useWakeListener and useAligner open the microphone with the component and close it with it, strict mode and Next.js included.
+description: useAgentInput, useCallInput, useWakeListener, useAligner and useWhisperListener open the microphone with the component and close it with it, strict mode and Next.js included.
 sidebar:
   order: 2.5
 ---
@@ -25,7 +25,7 @@ function Agent({ ws }: { ws: WebSocket }) {
 }
 ```
 
-The hooks come with the `alkove` package, under `alkove/react`, for React 18 and later. Each one wraps a function of the package: `useAgentInput` [`createAgentInput`](/docs/start/agent/), `useCallInput` [`createCallInput`](/docs/start/call/), `useWakeListener` [`createWakeListener`](/docs/start/wake-word/), `useAligner` [`createAligner`](/docs/guides/alignment/). They take the same options, plus two of their own:
+The hooks come with the `alkove` package, under `alkove/react`, for React 18 and later. Each one wraps a function of the package: `useAgentInput` [`createAgentInput`](/docs/start/agent/), `useCallInput` [`createCallInput`](/docs/start/call/), `useWakeListener` [`createWakeListener`](/docs/start/wake-word/), `useAligner` [`createAligner`](/docs/guides/alignment/), `useWhisperListener` [`createWhisperListener`](/docs/models/cue/#whispers-alone). They take the same options, plus two of their own:
 
 - **`enabled`**: `false` opens nothing, no microphone and no model; switching it to `false` closes the input. `true` by default.
 - **`on`**: the events, by name (`speechend`, `turnend`, `utterance`, `wake`…). The latest functions are always called: an arrow written inline never reopens the input.
@@ -35,7 +35,7 @@ The hooks come with the `alkove` package, under `alkove/react`, for React 18 and
 | | |
 |---|---|
 | `status` | `'off'` before the input opens or after it closed, then the input's own: `'starting'`, `'running'`, `'blocked'`, `'interrupted'` |
-| `mode` | `'focus'`, `'focus+print'`, `'spot'`, `'spot+print'` or `'raw'`; `null` while closed |
+| `mode` | `'focus'`, `'focus+print'`, `'spot'`, `'spot+print'`, `'cue'` or `'raw'`; `null` while closed |
 | `error` | what kept the input from opening, an [`AlkoveError`](/docs/guides/errors/) such as `mic.denied` or `page.insecure`; `null` otherwise |
 | `track` | the output track, for `RTCPeerConnection.addTrack` or LiveKit; follows `trackchange`, which a bound input (`bind()`) does not send: it swaps the sender's track itself. An agent input makes its track only once you read this field |
 | `input` | the input itself once open, for `listen()`, `hold()`, `record()`, `bind()`… |

@@ -4,6 +4,7 @@ use std::sync::{mpsc, Arc, Mutex};
 use alkove_engine::Model;
 
 use crate::chain::{Chain, ChainEvent, ChainOptions};
+use crate::cue::SpeechEvent;
 use crate::learner::{rms, Learner, LEVEL, RESEND};
 use crate::math::log10;
 use crate::mine::{Mine, Told};
@@ -14,6 +15,7 @@ use crate::spot::{langs_of, Context, EnrollOptions, Enroller, Listener, Spot, Sp
 use crate::timbre::{dot, verify, Level, Timbre, Voiceprint, WINDOW};
 use crate::turn::{InterruptParams, TurnParams, Turns};
 use crate::value::{obj, Value};
+use crate::whisper::Whispers;
 use crate::{js, Error, FOCUS, NEAR_GAP_DB, RATE};
 
 const HOP: usize = FOCUS.chunk;
@@ -63,12 +65,14 @@ pub struct PipelineOptions {
     pub enroll: Option<(Word, usize)>,
     // the transcript the voice is aligned on
     pub transcript: Option<Transcript>,
+    // without a chain: each whisper on the raw mic, Cue alone
+    pub whispers: bool,
     pub turn: Option<TurnParams>,
     pub interrupt: Option<InterruptParams>,
 }
 
 impl PipelineOptions {
-    // { chain: options | null, verify, onlyMyVoice, learn, keepRecent, trace, stats, output: { format, rate, chunkMs, audio, utterance } | null, words, context, wake, enroll: { word, takes } | null, turn: true | { threshold, minPause, maxPause }, interrupt: true | { minDuration } (an agent's input; off by default) }
+    // { chain: options | null, verify, onlyMyVoice, learn, keepRecent, trace, stats, output: { format, rate, chunkMs, audio, utterance } | null, words, context, wake, enroll: { word, takes } | null, whispers, turn: true | { threshold, minPause, maxPause }, interrupt: true | { minDuration } (an agent's input; off by default) }
     pub fn from_value(v: &Value) -> Result<PipelineOptions, Error> {
         let flag = |k: &str| v.get(k).and_then(Value::bool).unwrap_or(false);
         let output = match v.get("output") {
@@ -103,6 +107,7 @@ impl PipelineOptions {
             wake: flag("wake"),
             enroll,
             transcript: v.get("transcript").filter(|t| matches!(t, Value::Obj(_))).map(Transcript::from_value).transpose()?,
+            whispers: flag("whispers"),
             turn: TurnParams::from_value(v.get("turn"))?,
             interrupt: InterruptParams::from_value(v.get("interrupt"))?,
         })
@@ -441,6 +446,7 @@ pub struct Pipeline {
     transcript: Option<Transcript>,
     // the transcript's word last told as being said
     reading: Option<usize>,
+    whispers: Option<Whispers>,
     enroll: Option<Enrolling>,
     tape: Option<Vec<f32>>,
     written: u64,
@@ -534,6 +540,11 @@ impl Pipeline {
             commands: Vec::new(),
             transcript: None,
             reading: None,
+            whispers: match cue {
+                _ if !opts.whispers => None,
+                Some(c) => Some(Whispers::new(c)?),
+                None => return Err(Error::Missing("cue")),
+            },
             enroll: None,
             written: 0,
             fed: 0,
@@ -863,6 +874,7 @@ impl Pipeline {
         } else {
             self.tape_hop(hop);
             self.feed_spot(hop);
+            self.feed_whispers(hop);
             self.feed_enroll(hop);
             self.fed += HOP as u64;
             if !self.held.is_empty() {
@@ -978,6 +990,17 @@ impl Pipeline {
         let from = js::max((now - TAPE as i64 + HOP as i64) as f64, js::round(start * RATE)) as i64;
         let to = js::min(now as f64, js::round(end * RATE)) as i64;
         (0..(to - from).max(0)).map(|i| tape[((from + i) as usize) % TAPE]).collect()
+    }
+
+    fn feed_whispers(&mut self, hop: &[f32]) {
+        let (Some(w), outs) = (&mut self.whispers, &mut self.outs) else { return };
+        let at = ((self.hops + 1) * HOP as u64) as f64 / RATE;
+        w.push(hop, |e| {
+            outs.push(match e {
+                SpeechEvent::Start { start } => event(vec![("type", "whisperstart".into()), ("start", start.into()), ("at", at.into())]),
+                SpeechEvent::End { start, end } => event(vec![("type", "whisperend".into()), ("start", start.into()), ("end", end.into()), ("at", at.into())]),
+            })
+        });
     }
 
     fn feed_spot(&mut self, pcm: &[f32]) {
@@ -1524,13 +1547,14 @@ mod tests {
         };
         let power = |x: &[f32]| x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32;
         let whisper = wav("whisper.wav");
-        let (_, told, phrases) = run(&whisper, true, false);
+        let (out, told, phrases) = run(&whisper, true, false);
         let start = told[0].get("start").and_then(Value::num).unwrap();
         let at = told[0].get("at").and_then(Value::num).unwrap();
         assert!(start < 0.5 && (0.5..1.2).contains(&(at - start)), "told within 1.2 s: {start} {at}");
         let first = &phrases[0].1[..16000];
         assert!(phrases[0].0 < 0.5 && power(first) > power(&whisper[4800..20800]) * 0.2, "the phrase has the second before it was told");
-        assert!(run(&whisper, false, false).2.is_empty(), "without it, Focus removes the whisper");
+        let second = |x: &[f32]| power(&x[8000..24000]);
+        assert!(second(&run(&whisper, false, false).0) < second(&out) * 0.1, "without it, Focus removes the whisper");
         assert!(run(&whisper, true, true).1.is_empty(), "onlyMyVoice: whose whisper it is cannot be told");
         let voice = wav("speech.wav");
         let ((a, told, _), (b, ..)) = (run(&voice, true, false), run(&voice, false, false));

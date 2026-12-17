@@ -38,7 +38,7 @@ async function backend(models: ModelName[], onProgress?: (p: Progress) => void):
   return { call: async <T>(name: CallName, args: unknown[], transfer: Transferable[] = [], progress?: (p: { done: number; total: number }) => void) => (await host.models('background', models)).call<T>(name, args, transfer, progress), hold: () => host.hold() }
 }
 
-export type Usage = 'call' | 'agent' | 'wake' | 'align'
+export type Usage = 'call' | 'agent' | 'wake' | 'align' | 'whisper'
 
 export interface UsageOptions {
   voiceprint?: boolean
@@ -68,6 +68,7 @@ function wakeLangs(wake: NonNullable<UsageOptions['wake']>): { tops: Lang[]; lex
 export function modelsFor(usage: Usage, o: UsageOptions = {}): ModelName[] {
   // one text, one language at a time: no language head
   if (usage === 'align') return [...spotModels(o.langs ?? []).filter((n) => n !== 'spot-lang'), ...lexModels(o.langs ?? [])]
+  if (usage === 'whisper') return ['cue']
   if (usage === 'wake') {
     const m: ModelName[] = spotModels(o.langs ?? [])
     if (o.voiceprint) m.push('timbre')

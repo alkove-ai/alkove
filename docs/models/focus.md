@@ -61,6 +61,8 @@ The phrase starts where the whisper did: its `speechstart` carries that time, an
 
 It runs on every platform, in live inputs and in `process()`, with Cue, and needs no other file: the first of Cue's plans runs a second time, on the microphone. A print says nothing of a whisper, so the SDK cannot tell whose it is: with `onlyMyVoice`, whispers stay out, as before.
 
+To know when someone whispers, without Focus, see [whispers alone](/docs/models/cue/#whispers-alone).
+
 ## Using Focus from the SDK
 
 Focus is always on in [`createCallInput()`](/docs/start/call/) and [`createAgentInput()`](/docs/start/agent/). The options that change what it does:

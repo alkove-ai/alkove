@@ -4,8 +4,10 @@ use std::sync::Arc;
 use alkove_engine::{Model, Session};
 
 use crate::band::Band;
+use crate::cue::{warm_mic, Hiss, SpeechEvent, SpeechParams, SpeechTracker};
+use crate::level::{Chunker, InputGain, MicLevel};
 use crate::math::exp;
-use crate::{js, plan, stream_io, Error, CUE};
+use crate::{js, plan, stream_io, Error, CUE, FOCUS};
 
 const IN: usize = CUE.frame;
 const P: usize = 24;
@@ -16,7 +18,7 @@ static HEAD: &[u8; FLOATS * 4 + P * IN + 3 * H * P + 3 * H * H] = include_bytes!
 
 const EMA: f64 = 0.4;
 const CAP: f64 = 15.0;
-const OVER: f64 = 3.0;
+const OVER: f64 = 2.0;
 // told after 0.1 s of whispered frames over the others, once it has lasted 0.5 s
 const HOLD: f64 = 0.1 / 0.03;
 const LAST: f64 = 0.5 / 0.03;
@@ -84,6 +86,8 @@ impl Head {
 // whether the voice on the mic whispers, 30 ms at a time: Cue's speech plan on the mic itself, where Focus has removed nothing
 pub struct Whisper {
     net: Session,
+    // browsers and phones leave nothing between the sounds, and a whisper on nothing is missed
+    hiss: Hiss,
     band: Band,
     head: Head,
     mean: f64,
@@ -100,10 +104,14 @@ pub struct Whisper {
 
 impl Whisper {
     pub fn new(cue: &Arc<Model>) -> Result<Whisper, Error> {
-        let net = plan(cue, "speech", "cue: a speech plan")?;
+        let mut net = plan(cue, "speech", "cue: a speech plan")?;
         stream_io(&net, "audio", CUE.chunk, "frame", IN)?;
         stream_io(&net, "audio", CUE.chunk, "speech", 1)?;
-        Ok(Whisper { net, band: Band::new(), head: Head::new(), mean: 0.0, held: 0.0, score: 0.0, on: false, since: 0, past: VecDeque::with_capacity(BACK + 1), silent: 0.0, voice: 0.0 })
+        let (mut head, mut hiss) = (Head::new(), Hiss::new());
+        warm_mic(&mut net, &mut hiss, |net| {
+            head.score(net.output("frame").expect("checked"));
+        });
+        Ok(Whisper { net, hiss, band: Band::new(), head, mean: 0.0, held: 0.0, score: 0.0, on: false, since: 0, past: VecDeque::with_capacity(BACK + 1), silent: 0.0, voice: 0.0 })
     }
 
     // the log-odds of the last step's frame
@@ -130,6 +138,7 @@ impl Whisper {
         let input = self.net.input_mut("audio").expect("checked");
         input.copy_from_slice(chunk);
         self.band.apply(input);
+        self.hiss.add(input);
         self.net.run();
         self.score = self.head.score(self.net.output("frame").expect("checked"));
         let speech = self.net.output("speech").expect("checked")[0];
@@ -184,6 +193,56 @@ impl Whisper {
             first += self.past.iter().skip(sure).take_while(|p| p.0 <= over).count();
         }
         (last - first.min(last)).saturating_sub(CUE.lag_steps)
+    }
+}
+
+// each whisper on the mic, from its first sound to its last, without Focus: cut at the pauses and where a voice takes over
+pub struct Whispers {
+    whisper: Whisper,
+    tracker: SpeechTracker,
+    // the gain of a quiet mic, as before Focus
+    mic: MicLevel,
+    input: InputGain,
+    hops: Chunker,
+    gained: Vec<f32>,
+    chunker: Chunker,
+    steps: i64,
+}
+
+impl Whispers {
+    pub fn new(cue: &Arc<Model>) -> Result<Whispers, Error> {
+        Ok(Whispers {
+            whisper: Whisper::new(cue)?,
+            tracker: SpeechTracker::cue(SpeechParams::default()),
+            mic: MicLevel::default(),
+            input: InputGain::default(),
+            hops: Chunker::new(FOCUS.chunk),
+            gained: vec![0.0; FOCUS.chunk],
+            chunker: Chunker::new(CUE.chunk),
+            steps: 0,
+        })
+    }
+
+    // 16 kHz samples; times in seconds from the first one
+    pub fn push(&mut self, pcm: &[f32], mut on_event: impl FnMut(SpeechEvent)) {
+        let mut at = 0;
+        while let Some(hop) = self.hops.next(pcm, &mut at) {
+            self.mic.hop(hop);
+            self.input.hop(hop, self.mic.floor);
+            self.input.apply(hop, &mut self.gained);
+            let mut at = 0;
+            while let Some(chunk) = self.chunker.next(&self.gained, &mut at) {
+                let turned = self.whisper.step(chunk);
+                let k = self.steps - CUE.lag_steps as i64;
+                self.steps += 1;
+                let e = if turned == Some(true) {
+                    self.tracker.open((k - self.whisper.since() as i64).max(0), k)
+                } else {
+                    self.tracker.push(if self.whisper.on() { self.whisper.speech() } else { 0.0 }, k)
+                };
+                e.into_iter().for_each(&mut on_event);
+            }
+        }
     }
 }
 
