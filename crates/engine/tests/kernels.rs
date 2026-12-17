@@ -379,3 +379,61 @@ fn bad_named_data_refused() {
     assert_eq!(patch(4, 1), Some(Format("trailing bytes in the model section")));
     assert_eq!(patch(4, 3), Some(Version(3)));
 }
+
+// q [h][m][k], keys [h][n][k] read as kt, v [h][n][d], bias [n]: one plan by MATMUL, BINARY, SOFTMAX, MATMUL, one by ATTENTION
+fn attention_plans([h, m, k, n, d, block]: [usize; 6], scale: Option<(u32, f32)>, bias: bool) -> (Vec<u8>, Vec<u8>, usize) {
+    let (q, kt, v, b) = (0, h * m * k, h * m * k + h * n * k, h * m * k + h * n * k + h * n * d);
+    let x = b + n;
+    let qv = [q, 0, m * k, k, 1].map(|w| w as u32);
+    let ktv = [kt, 0, n * k, 1, k].map(|w| w as u32);
+    let vv = [v, 0, n * d, d, 1].map(|w| w as u32);
+    let (s, p, y) = (x, x + h * m * n, x + 2 * h * m * n);
+    let scratch = y + h * m * d;
+    let mut sep = Plan::default();
+    let mn = [s as u32, 0, (m * n) as u32, n as u32, 1];
+    sep.ops.push((15, [&[1, h as u32, m as u32, k as u32, n as u32][..], &qv, &ktv, &mn, &[scratch as u32]].concat()));
+    let dims = [1, h as u32, m as u32, n as u32];
+    if let Some((op, c)) = scale {
+        let w = sep.weight(vec![c]);
+        sep.ops.push((8, [&[op][..], &dims, &[NONE], &mn, &[w, 0, 0, 0, 0, 0], &mn].concat()));
+    }
+    if bias {
+        sep.ops.push((8, [&[0][..], &dims, &[NONE], &mn, &[NONE, b as u32, 0, 0, 0, 1], &mn].concat()));
+    }
+    sep.ops.push((7, vec![s as u32, n as u32, p as u32, n as u32, (h * m) as u32, n as u32, 0]));
+    sep.ops.push((15, [&[1, h as u32, m as u32, n as u32, d as u32][..], &[p as u32, 0, (m * n) as u32, n as u32, 1], &vv, &[y as u32, 0, (m * d) as u32, d as u32, 1], &[scratch as u32]].concat()));
+    let need = (n.div_ceil(8) * 8 * k).max(d.div_ceil(8) * 8 * n);
+    let sep = sep.bytes(scratch + need, (0, x), (y, h * m * d));
+    let mut one = Plan::default();
+    let (y, scratch) = (x, x + h * m * d);
+    let (code, c) = scale.map_or((0, 0f32), |(op, c)| (if op == 2 { 1 } else { 2 }, c));
+    let bias_words: &[u32] = if bias { &[1, NONE, b as u32, 0, 0, 0, 1] } else { &[0] };
+    let words =
+        [&[1, h as u32, m as u32, k as u32, n as u32, d as u32, block as u32][..], &qv, &ktv, &vv, &[code, c.to_bits()], bias_words, &[y as u32, 0, (m * d) as u32, d as u32, 1], &[scratch as u32]]
+            .concat();
+    one.ops.push((16, words));
+    let need = n.div_ceil(8) * 8 * k + d.div_ceil(8) * 8 * n + block.min(m) * n;
+    (sep, one.bytes(scratch + need, (0, x), (y, h * m * d)), x)
+}
+
+#[test]
+fn attention_as_its_four_instructions() {
+    let mut seed = 11;
+    for (h, m, k, n, d, block) in [(1, 1, 1, 1, 1, 1), (2, 5, 8, 7, 3, 2), (4, 33, 48, 33, 48, 8), (3, 64, 16, 61, 9, 64), (2, 70, 12, 70, 20, 32), (1, 9, 5, 130, 6, 4)] {
+        for (scale, bias) in [(Some((3, (k as f32).sqrt())), true), (Some((2, 0.125)), false), (None, true)] {
+            let (sep, one, x) = attention_plans([h, m, k, n, d, block], scale, bias);
+            let input = noise(x, &mut seed);
+            let (want, got) = (run(&sep, &input), run(&one, &input));
+            assert!(want.iter().zip(&got).all(|(a, b)| a.to_bits() == b.to_bits()), "{h}x{m}x{k}x{n}x{d} by {block}, {scale:?}, bias {bias}");
+        }
+    }
+}
+
+#[test]
+fn attention_by_blocks_of_no_rows_refused() {
+    let (_, mut one, _) = attention_plans([1, 4, 4, 4, 4, 2], None, false);
+    assert!(Model::load(&one).is_ok());
+    let at = one.windows(28).position(|w| w == [1u32, 1, 4, 4, 4, 4, 2].iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<_>>().as_slice()).unwrap();
+    one[at + 24..at + 28].copy_from_slice(&0u32.to_le_bytes());
+    assert!(Model::load(&one).is_err());
+}

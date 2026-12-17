@@ -19,6 +19,7 @@ pub const IRFFT: u32 = 12;
 pub const WHERE: u32 = 13;
 pub const GATHER: u32 = 14;
 pub const MATMUL: u32 = 15;
+pub const ATTENTION: u32 = 16;
 
 // a size, or one that follows the session's frame count: coef * frames + offset
 #[derive(Clone, Copy, Debug)]
@@ -216,6 +217,7 @@ pub enum Op {
     Where { dims: [Dim; 4], c: Operand, a: Operand, b: Operand, out: View4 },
     Gather(Gather),
     Matmul(Matmul),
+    Attention(Attention),
 }
 
 // rows of x picked by indices held as floats: out[o][i][r] = x[o][idx[i]][r]
@@ -245,6 +247,24 @@ pub struct Matmul {
     pub scratch: usize,
 }
 
+// out[b0][b1] = softmax(q k, scaled, plus bias) times v, `block` rows of q at a time: the scores never all at once
+#[derive(Debug)]
+pub struct Attention {
+    pub batch: [usize; 2],
+    pub m: Dim,
+    pub k: usize,
+    pub n: Dim,
+    pub d: usize,
+    pub block: usize,
+    pub q: [usize; 5],
+    pub kt: [usize; 5],
+    pub v: [usize; 5],
+    pub scale: Option<(Bin, f32)>,
+    pub bias: Option<Operand>,
+    pub out: [usize; 5],
+    pub scratch: usize,
+}
+
 impl Op {
     pub fn kind(&self) -> &'static str {
         match self {
@@ -263,6 +283,7 @@ impl Op {
             Op::Where { .. } => "where",
             Op::Gather(_) => "gather",
             Op::Matmul(_) => "matmul",
+            Op::Attention(_) => "attention",
         }
     }
 
@@ -319,6 +340,11 @@ impl Op {
             Op::Rfft { fft, .. } | Op::Irfft { fft, .. } => out.push(*fft),
             Op::Gather(g) => {
                 if let Src::Weight(w) = g.src {
+                    out.push(w);
+                }
+            }
+            Op::Attention(at) => {
+                if let Some(Operand { src: Src::Weight(w), .. }) = at.bias {
                     out.push(w);
                 }
             }
@@ -787,6 +813,42 @@ pub fn decode(code: u32, words: &[u8], arena: usize, weights: &[Vec<f32>], ffts:
             apart(so, &[Some(sa), Some(sb), Some(ss)])?;
             apart(ss, &[Some(sa), Some(sb)])?;
             Op::Matmul(Matmul { batch, m: md, k: kd, n: nd, a, b, out, scratch })
+        }
+        ATTENTION => {
+            let batch = [r.usize()?, r.usize()?];
+            let (md, k, nd, d, block) = (Dim(r.u32()?), r.usize()?, Dim(r.u32()?), r.usize()?, r.usize()?);
+            let (m, n) = (c.at(md), c.at(nd));
+            let five = |r: &mut Reader| -> Result<[usize; 5], Error> { Ok([r.usize()?, r.usize()?, r.usize()?, r.usize()?, r.usize()?]) };
+            let (q, kt, v) = (five(r)?, five(r)?, five(r)?);
+            let scale = match (r.u32()?, r.f32()?) {
+                (0, _) => None,
+                (1, x) => Some((Bin::Mul, x)),
+                (2, x) => Some((Bin::Div, x)),
+                _ => return Err(Error::Format("unknown attention scale")),
+            };
+            let (bias, sbias) = if r.u32()? != 0 {
+                let (o, s) = c.operand(r, [batch[0], batch[1], m, n])?;
+                (Some(o), s)
+            } else {
+                (None, None)
+            };
+            let out = five(r)?;
+            let scratch = r.usize()?;
+            if block == 0 {
+                return Err(Error::Format("attention by blocks of no rows"));
+            }
+            let need = add(add(size(&[n.div_ceil(PANEL), PANEL, k])?, size(&[d.div_ceil(PANEL), PANEL, n])?)?, size(&[block.min(m.max(1)), n])?)?;
+            let ss = c.span(scratch, &[(need, 1)])?;
+            let sq = c.span(q[0], &[(batch[0], q[1]), (batch[1], q[2]), (m, q[3]), (k, q[4])])?;
+            let sk = c.span(kt[0], &[(batch[0], kt[1]), (batch[1], kt[2]), (k, kt[3]), (n, kt[4])])?;
+            let sv = c.span(v[0], &[(batch[0], v[1]), (batch[1], v[2]), (n, v[3]), (d, v[4])])?;
+            let so = c.span(out[0], &[(batch[0], out[1]), (batch[1], out[2]), (m, out[3]), (d, out[4])])?;
+            if out[4] != 1 && d > 1 {
+                return Err(Error::Format("attention output rows not contiguous"));
+            }
+            apart(so, &[Some(sq), Some(sk), Some(sv), sbias, Some(ss)])?;
+            apart(ss, &[Some(sq), Some(sk), Some(sv), sbias])?;
+            Op::Attention(Attention { batch, m: md, k, n: nd, d, block, q, kt, v, scale, bias, out, scratch })
         }
         _ => return Err(Error::Format("unknown instruction")),
     };
