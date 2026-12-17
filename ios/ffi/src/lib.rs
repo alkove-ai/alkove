@@ -571,6 +571,11 @@ pub unsafe extern "C" fn alk_listener_said(h: *mut AlkListener, err: *mut AlkErr
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn alk_listener_reading(h: *mut AlkListener, err: *mut AlkError) -> AlkBytes {
+    run(err, NONE, || Ok(out(&native::listener_reading(at(h)?))))
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn alk_listener_events(h: *mut AlkListener, err: *mut AlkError) -> AlkBytes {
     run(err, NONE, || Ok(out(&native::listener_events(at(h)?))))
 }

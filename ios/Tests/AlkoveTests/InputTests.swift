@@ -258,11 +258,15 @@ final class InputTests: XCTestCase {
         let (events, task) = collect(input)
         let words = Box<[AlignedWord]>([])
         let told = Task { for await w in input.words { words.update { $0.append(w) } } }
+        let reading = Box<[Reading]>([])
+        let lit = Task { for await r in input.reading { reading.update { $0.append(r) } } }
         wait("the script") { source.finished }
         wait("the last word") { words.value.count == 9 }
         input.close()
         task.cancel()
         told.cancel()
+        lit.cancel()
+        XCTAssertEqual(reading.value.last, Reading(index: 8, text: "conseil."))
         XCTAssertEqual(words.value.map(\.text), text.split(separator: " ").map(String.init))
         XCTAssertFalse(events.value.contains { if case let .diag(d) = $0 { return d.level == "warn" && d.code != "timing" } else { return false } })
     }

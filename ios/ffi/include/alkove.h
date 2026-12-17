@@ -108,6 +108,7 @@ void alk_listener_commands(AlkListener *h, const uint8_t *args, size_t args_len,
 AlkBytes alk_listener_events(AlkListener *h, AlkError *err);
 void alk_listener_transcript(AlkListener *h, const uint8_t *transcript, size_t transcript_len, AlkError *err);
 AlkBytes alk_listener_said(AlkListener *h, AlkError *err);
+AlkBytes alk_listener_reading(AlkListener *h, AlkError *err);
 
 AlkEnroller *alk_enroller_new(const AlkSpot *spot, const uint8_t *args, size_t args_len, AlkError *err);
 void alk_enroller_free(AlkEnroller *h);

@@ -33,6 +33,20 @@ final class AlignTests: XCTestCase {
         XCTAssertGreaterThan(again.first?.start ?? 0, 2 * Double(audio.count) / 16000)
     }
 
+    func testTheWordBeingSaidBeforeItIsTold() throws {
+        let audio = [Float](repeating: 0, count: 16000) + Fixtures.wav("speech.wav") + [Float](repeating: 0, count: 32000)
+        let a = try Aligner(models: try models(), text: text, lang: "fr")
+        XCTAssertNil(a.reading)
+        var seen: [Reading] = []
+        for i in stride(from: 0, to: audio.count, by: 320) {
+            let told = try a.push(Array(audio[i ..< min(i + 320, audio.count)]))
+            if let r = a.reading, r != seen.last { seen.append(r) }
+            XCTAssertTrue(told.allSatisfy { $0.index <= seen.last?.index ?? -1 })
+        }
+        XCTAssertEqual(seen.map(\.index), Set(seen.map(\.index)).sorted())
+        XCTAssertEqual(seen.last, Reading(index: 8, text: "conseil."))
+    }
+
     func testWhatAnAlignmentRefusesAndLoads() throws {
         let m = try models()
         XCTAssertThrowsError(try align(models: m, pcm: [], text: text, lang: "xx")) { XCTAssertEqual(($0 as? AlkoveError)?.code, "lang.unsupported") }

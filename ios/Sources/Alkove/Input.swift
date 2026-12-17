@@ -641,6 +641,7 @@ public class AlkoveInput: @unchecked Sendable {
                 emit(.voiceprintLearned(p))
             }
         case "word": aligned(AlignedWord(e))
+        case "reading": reads(Reading(e))
         case "heard":
             emit(.heard(speech: e["speech"]?.num ?? 0, scores: e["scores"]?.arr.map { WordScore(word: $0["word"]?.str ?? "", score: $0["score"]?.num ?? 0) } ?? []))
         case "enrolled":
@@ -658,6 +659,7 @@ public class AlkoveInput: @unchecked Sendable {
 
     // an `AlignInput`'s words, told apart from `events`
     func aligned(_ w: AlignedWord) {}
+    func reads(_ r: Reading) {}
 
     private func silenced(_ on: Bool) {
         let changed = lock { () -> Bool in

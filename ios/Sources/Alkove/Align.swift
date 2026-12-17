@@ -20,6 +20,21 @@ public struct AlignedWord: Equatable, Sendable {
     }
 }
 
+/// The word of a given text being said; `index` counts the text's pieces between spaces.
+public struct Reading: Equatable, Sendable {
+    public let index: Int
+    public let text: String
+
+    public init(index: Int, text: String) {
+        self.index = index
+        self.text = text
+    }
+
+    init(_ v: Value) {
+        self.init(index: Int(v["index"]?.num ?? 0), text: v["text"]?.str ?? "")
+    }
+}
+
 // the text as Spot reads it
 func transcript(_ models: Models, _ text: String, _ lang: String) throws -> Value {
     try checkLangs([lang])
@@ -74,6 +89,12 @@ public final class Aligner: @unchecked Sendable {
 
     public func push(_ pcm: [Int16]) throws -> [AlignedWord] { try push(samples(pcm)) }
 
+    /// The word being said, as soon as its first sounds are heard: the one to show. It stays there when the reader stops; nil before the first one.
+    public var reading: Reading? {
+        let v = lock { try? Native.needed(Native.call { alk_listener_reading(handle.ptr, $0) }) }
+        return v.flatMap { $0.isNull ? nil : Reading($0) }
+    }
+
     /// Another text in the same language, or the same from its beginning, from the next frame on.
     public func setText(_ text: String) throws {
         let t = try transcript(models, text, lang).encoded()
@@ -97,11 +118,14 @@ public struct AlignOptions: Sendable {
     }
 }
 
-/// The microphone aligned on a text: each word on `words` once it was said; `events` gives the mode, the status and the diagnostics.
+/// The microphone aligned on a text: the word being said on `reading`, each one once it was said on `words`; `events` gives the mode, the status and the diagnostics.
 public final class AlignInput: AlkoveInput, @unchecked Sendable {
     /// The words said, in seconds from the start, for one consumer: they wait for it, up to a thousand.
     public let words: AsyncStream<AlignedWord>
+    /// The word being said, as soon as its first sounds are heard: the one to show, for one consumer. It stays there when the reader stops; the last one waits for it.
+    public let reading: AsyncStream<Reading>
     private let said: AsyncStream<AlignedWord>.Continuation
+    private let now: AsyncStream<Reading>.Continuation
     private let mine = Lock()
     private var lang: String
     private var asked = 0
@@ -111,6 +135,9 @@ public final class AlignInput: AlkoveInput, @unchecked Sendable {
         var c: AsyncStream<AlignedWord>.Continuation!
         words = AsyncStream(bufferingPolicy: .bufferingNewest(1024)) { c = $0 }
         said = c
+        var r: AsyncStream<Reading>.Continuation!
+        reading = AsyncStream(bufferingPolicy: .bufferingNewest(1)) { r = $0 }
+        now = r
         super.init(source: source)
         startTranscript(transcript)
     }
@@ -120,6 +147,7 @@ public final class AlignInput: AlkoveInput, @unchecked Sendable {
     override func spots() -> Bool { true }
     override func pipelineOptions() -> Value { .obj([("chain", nil)]) }
     override func aligned(_ w: AlignedWord) { said.yield(w) }
+    override func reads(_ r: Reading) { now.yield(r) }
 
     /// Another text, or the same from its beginning: the words said from now on are its own.
     public func setText(_ text: String, lang: String? = nil) async throws {
@@ -139,6 +167,7 @@ public final class AlignInput: AlkoveInput, @unchecked Sendable {
     override public func close() {
         super.close()
         said.finish()
+        now.finish()
     }
 
     /// Opens the microphone (asking for it the first time) and starts; the models load in the background.
