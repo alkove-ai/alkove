@@ -1,6 +1,6 @@
 ---
 title: React
-description: useAgentInput, useCallInput and useWakeListener open the microphone with the component and close it with it, strict mode and Next.js included.
+description: useAgentInput, useCallInput, useWakeListener and useAligner open the microphone with the component and close it with it, strict mode and Next.js included.
 sidebar:
   order: 2.5
 ---
@@ -25,7 +25,7 @@ function Agent({ ws }: { ws: WebSocket }) {
 }
 ```
 
-The hooks come with the `alkove` package, under `alkove/react`, for React 18 and later. Each one wraps a function of the package: `useAgentInput` [`createAgentInput`](/docs/start/agent/), `useCallInput` [`createCallInput`](/docs/start/call/), `useWakeListener` [`createWakeListener`](/docs/start/wake-word/). They take the same options, plus two of their own:
+The hooks come with the `alkove` package, under `alkove/react`, for React 18 and later. Each one wraps a function of the package: `useAgentInput` [`createAgentInput`](/docs/start/agent/), `useCallInput` [`createCallInput`](/docs/start/call/), `useWakeListener` [`createWakeListener`](/docs/start/wake-word/), `useAligner` [`createAligner`](/docs/guides/alignment/). They take the same options, plus two of their own:
 
 - **`enabled`**: `false` opens nothing, no microphone and no model; switching it to `false` closes the input. `true` by default.
 - **`on`**: the events, by name (`speechend`, `turnend`, `utterance`, `wake`…). The latest functions are always called: an arrow written inline never reopens the input.
@@ -43,7 +43,7 @@ The hooks come with the `alkove` package, under `alkove/react`, for React 18 and
 
 ## When the options change
 
-`voiceprint`, and a call's `strength`, apply to the running input. Any other option closes the input and opens a new one: `deviceId` to switch microphones, `near`, `turn`, `onlyMyVoice`, the words of a wake listener or of an agent's `wake`. Options are compared by content, so an object written inline in the component reopens nothing.
+`voiceprint`, a call's `strength`, and an aligner's `text` and `lang`, apply to the running input. Any other option closes the input and opens a new one: `deviceId` to switch microphones, `near`, `turn`, `onlyMyVoice`, the words of a wake listener or of an agent's `wake`. Options are compared by content, so an object written inline in the component reopens nothing.
 
 ## Strict mode and Next.js
 
@@ -89,6 +89,21 @@ function Wake({ onWake }: { onWake: () => void }) {
 ```
 
 `words` takes compiled words, as [`createWakeListener`](/docs/start/wake-word/) does: a `Word` from `Spot.compile`, or its JSON saved earlier.
+
+## A text followed word by word
+
+```tsx
+import { useState } from 'react'
+import { useAligner } from 'alkove/react'
+
+function Prompter({ text }: { text: string }) {
+  const [at, setAt] = useState(-1)
+  useAligner({ text, lang: 'en', on: { word: ({ index }) => setAt(index) } })
+  return <p>{text.split(/\s+/).map((w, i) => <span key={i} className={i <= at ? 'read' : ''}>{w} </span>)}</p>
+}
+```
+
+Another `text` goes to the open aligner; see [text alignment](/docs/guides/alignment/).
 
 ## Examples
 

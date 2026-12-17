@@ -4,6 +4,12 @@ The `alkove` npm package. Before 1.0, a minor version (0.2, 0.3) may break; a pa
 
 ## Unreleased
 
+- Text alignment, on every platform: the app gives a text, and each word comes back with when it was said, live or over a whole recording, in the 11 languages. No new model: Lex reads the text, Spot hears it. [The guide](https://alkove.ai/docs/guides/alignment/) has the details and the figures.
+  - Web and Node: `createAligner({ text, lang })` and its `word` event `{ index, text, start, end }`, `aligner.setText(text, { lang })`, `Alkove.align(file, { text, lang })`; `useAligner` in React; `'align'` for `Alkove.preload` and `Alkove.cached`, `langs` being the text's.
+  - Python: `alkove.align(models, pcm, text, lang)` and `alkove.Aligner(models, text, lang)`, whose `push` gives the words said.
+  - Android and iOS: `AlignInput` on the microphone, its words on a `words` stream of their own, `Aligner` on audio the app pushes, `align` on a recording, `Usage.ALIGN` and `Usage.align`.
+  - React Native `useAligner`, Flutter `AlignInput`, in their next versions, on the native SDKs 0.6.2.
+- Android, from Java: `SpotKt.compile(text)` and `SpotKt.compile(text, langs)` exist again; in 0.6.0 and 0.6.1 only the form with every argument did.
 - The diags `focus.mode` and `timing` carry a `message` when they warn, as the other warnings do: the console and the logs that print `message` say what was cut and why. On the web beside `code`; in Python (`focus.mode`), on Android and on iOS in the diag's `data`, so React Native and Flutter get it too.
 - `SPEECH_DEFAULTS`, the speech parameters the inputs run with, is exported: `process()` can start from them.
 - Docs: `process()` with Focus and no print learns one from the recording's closest voice, so the other voices are removed; without `focus`, every voice stays.

@@ -132,6 +132,15 @@ let s = try Processor(models: models, voiceprint: userAlone)   // or a few secon
 
 `Live`, `Chain`, `Listener`, `Enroller`, `Timbre`, `Voiceprint` and `VoiceprintLearner` are those of the [Python package](/docs/start/python/), with Swift names. A native object is freed with its Swift object; each one may be used from any thread.
 
+## A text followed as it is read
+
+```swift
+let input = try await AlignInput.start(AlignOptions(text: "Once upon a time, there was a king.", lang: "en"))
+for await w in input.words { highlight(w.index) }
+```
+
+Each word of the text comes once it was said, with its `start` and `end`; `try await input.setText(next)` gives another text. `align(models:pcm:text:lang:)` does it on a recording. See [text alignment](/docs/guides/alignment/).
+
 ## In a LiveKit room
 
 ```swift

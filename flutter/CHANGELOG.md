@@ -1,3 +1,8 @@
+## Unreleased
+
+- `AlignInput`: a text the user reads, each word on `words` once it was said, with its start and end; `Usage.align` for `Alkove.preload` and `Alkove.cached`.
+- On the native SDKs 0.6.2.
+
 ## 0.1.1
 
 - The package's LICENSE is Apache-2.0, as the rest of Alkove, with its NOTICE (0.1.0 carried an MIT text by mistake).

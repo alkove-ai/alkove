@@ -87,6 +87,14 @@ npx alkove models <dir> [focus cue spot timbre lex | spot-<lang> lex-<lang>]
 
 It downloads the models at the revision pinned by your version, checks their sha256, and copies `alkove-engine.wasm`, `alkove-worker.js` and `alkove-worklet.js` next to them. Name models to copy only those (Focus brings Timbre, `spot-fr` brings Cue and Spot's bottom); with none, it copies every model in every language. Give the folder as `modelBaseUrl` in Node, or serve it and set `modelBaseUrl` and `assetBaseUrl` in the browser (see [Self-hosting the models](/docs/guides/self-hosting/)).
 
+## A transcript aligned
+
+```ts
+const words = await Alkove.align(file, { text, lang: 'en' }) // [{ index, text, start, end }, …]
+```
+
+Each word of the text with when it was said in the recording, for subtitles for example. `file` is what `Alkove.process` takes, in Node too. See [text alignment](/docs/guides/alignment/).
+
 ## Voiceprints and words for files
 
 `focus.voiceprint` and `spot.words` take the same values as the live inputs: a `Voiceprint` or its JSON, or a recording of the person (a `Float32Array` at 16 kHz); a compiled word or its JSON. From a recording, Focus reads the first 3 s of speech, and takes no sample with less than 1 s. To keep the print, make it once with `Timbre`:

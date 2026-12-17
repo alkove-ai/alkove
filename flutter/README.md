@@ -1,6 +1,6 @@
 # alkove
 
-Alkove for Flutter, on the native SDKs: `ai.alkove:alkove` on Android, the iOS SDK's Swift sources and its `AlkoveFFI` XCFramework on iOS (an app takes this plugin or the `Alkove` Swift package, not both). The surface of `@alkove/react-native` in Dart: `AgentInput` and `WakeListener` with their events as a `Stream`, `Spot.compile` and `Spot.commands`, `Alkove.configure`, `Alkove.preload` and `Alkove.cached`. Android and iOS, no Flutter web.
+Alkove for Flutter, on the native SDKs: `ai.alkove:alkove` on Android, the iOS SDK's Swift sources and its `AlkoveFFI` XCFramework on iOS (an app takes this plugin or the `Alkove` Swift package, not both). The surface of `@alkove/react-native` in Dart: `AgentInput`, `WakeListener` and `AlignInput` with their events as a `Stream`, `Spot.compile` and `Spot.commands`, `Alkove.configure`, `Alkove.preload` and `Alkove.cached`. Android and iOS, no Flutter web.
 
 ```dart
 import 'package:alkove/alkove.dart';
@@ -21,6 +21,11 @@ input.events.listen((e) => switch (e) {
       _ => null,
     });
 // input.farEndActive(true) while the agent speaks: from the first call, the input learns the user's print
+```
+
+```dart
+final input = await AlignInput.start('Once upon a time, there was a king.', lang: 'en');
+input.words.listen((w) => highlight(w.index)); // each word of the text once it was said
 ```
 
 On iOS, the app's `Info.plist` needs `NSMicrophoneUsageDescription`; on Android, the plugin brings the permission and asks for it the first time an input starts.

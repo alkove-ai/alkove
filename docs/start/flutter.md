@@ -99,6 +99,15 @@ await input.setCommands(commands);
 
 Each utterance that says a command gives a `Command` with its `id`, `phrase` and `slots`. With two languages or more, each utterance also gives its `Language`; `langs: ['fr', 'en']` on an agent or a wake listener gives it with no word or command. See [voice commands](/docs/guides/commands/) and [languages](/docs/guides/languages/).
 
+## A text followed as it is read
+
+```dart
+final input = await AlignInput.start('Once upon a time, there was a king.', lang: 'en');
+input.words.listen((w) => highlight(w.index));
+```
+
+Each word of the text comes once it was said, with its `start` and `end`; `input.setText(next)` gives another text. See [text alignment](/docs/guides/alignment/).
+
 ## The models
 
 The inputs load the models they need the first time they start: from the app's cache, else from Hugging Face at this version's revision, each file checked by its sha256. To download them ahead, on a settings or onboarding screen:

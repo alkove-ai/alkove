@@ -113,6 +113,15 @@ Store a compiled word with `JSON.stringify(word)` and give it back with `Word.fr
 
 `voiceprint` lets only the user wake it: a print's JSON (an agent input's `on.voiceprint`), or a few seconds of the user alone at 16 kHz as a number array. Timbre checks the word and the 0.5 s after it, so the wake comes 0.5 s later, with `voice`, the likeness to the print; another voice gives a `diag` `wake.other-voice` instead. A new `voiceprint` reopens the listener. `trace: true` sends `on.heard` and `on.trace`, as for an agent.
 
+## A text followed as it is read
+
+```tsx
+const [at, setAt] = useState(-1)
+useAligner({ text, lang: 'en', on: { word: ({ index }) => setAt(index) } })
+```
+
+Each word of `text` comes once it was said, with its `start` and `end`; another `text` goes to the open aligner. See [text alignment](/docs/guides/alignment/).
+
 ## In a LiveKit room
 
 ```sh

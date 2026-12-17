@@ -27,8 +27,8 @@ pc.addTrack(input.track) // only the user's voice goes out
 |---|---|---|
 | [Focus](/docs/models/focus/) | Keeps its user's voice, from their print and a few seconds of their voice, and removes noise, music and other voices | call and agent inputs, `Alkove.process` |
 | [Cue](/docs/models/cue/) | Tells when someone speaks, every 30 ms | call and agent inputs (speech events, gate, utterances) |
-| [Spot](/docs/models/spot/) | Hears any word you type, in 11 languages, with no training | wake listener, `input.spot()` |
-| [Lex](/docs/models/lex/) | Turns a written word into its likely pronunciations | `Spot.compile` for typed words |
+| [Spot](/docs/models/spot/) | Hears any word you type, in 11 languages, with no training | wake listener, aligner, `input.spot()` |
+| [Lex](/docs/models/lex/) | Turns a written word into its likely pronunciations | `Spot.compile` for typed words, aligner |
 | [Timbre](/docs/models/timbre/) | Makes voiceprints and compares them; tells Focus where its user's voice is | with Focus, learning, `onlyMyVoice`, `wake`, `Timbre` |
 
 The models are not in the npm package. They are downloaded once, checked by sha256 and cached; you can [host them yourself](/docs/guides/self-hosting/). See the [model pages](/docs/models/) for what each one can and cannot do.
@@ -42,6 +42,7 @@ Each use has one function. Start from the one that matches your app.
 | A call between people (WebRTC) | `createCallInput` | [A call](/docs/start/call/) |
 | A voice agent (speech to text, LLM) | `createAgentInput` | [A voice agent](/docs/start/agent/) |
 | A wake word, or commands | `createWakeListener` and `Spot`, or `wake` on an agent input | [A wake word](/docs/start/wake-word/) |
+| A text followed as it is read: teleprompter, subtitles, reading | `createAligner`, `Alkove.align` | [Text alignment](/docs/guides/alignment/) |
 | Processing recordings | `Alkove.process`, `Alkove.stream` | [Files](/docs/start/files/) |
 | Your own pipeline | `Timbre`, `Lex`, `Spot`, `Voiceprint` | [Primitives](/docs/guides/primitives/) |
 | A voice agent on a server | `pip install alkove`, or a plugin | [Python](/docs/start/python/), [LiveKit Agents](/docs/guides/livekit/), [Pipecat](/docs/guides/pipecat/) |

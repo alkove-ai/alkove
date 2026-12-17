@@ -72,6 +72,21 @@ for frame in mic:                            # 16 kHz
 
 `Processor(..., words=[word])` and `process(..., words=[word])` find the words too, behind Focus when it is on: `part.wakes`. `alkove.Enroller(models, word)` sets a word's thresholds on the user's own voice from three takes (`push` the audio, then `result()`). `lex.phonemize("amendement", "fr")` gives the likeliest pronunciations, `alkove.Lex.distance(a, b)` how far two of them are.
 
+## A text and its voice
+
+```python
+models = alkove.Models.load(["spot", "lex"], langs=["en"])
+for w in alkove.align(models, pcm, text, "en"):     # a recording; rate=44100 for another rate
+    print(w.index, w.text, w.start, w.end)
+
+aligner = alkove.Aligner(models, text, "en")        # or as the audio comes, 16 kHz
+for frame in mic:
+    for w in aligner.push(frame):                   # each word once it was said
+        ...
+```
+
+[The guide](https://alkove.ai/docs/guides/alignment/) has the details.
+
 ## A voice
 
 ```python

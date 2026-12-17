@@ -77,7 +77,7 @@ await Alkove.preload('call', {
 })
 ```
 
-The usage is `'call'`, `'agent'` or `'wake'`. A call or an agent brings Focus, Cue and Timbre. For a wake listener, add `voiceprint: true` for its `voiceprint` (Timbre), and `typedWords: true` for a word you compile from text (Lex).
+The usage is `'call'`, `'agent'`, `'wake'` or `'align'`. A call or an agent brings Focus, Cue and Timbre; an aligner, with `langs: ['en']`, Cue, Spot and Lex in the language of its text. For a wake listener, add `voiceprint: true` for its `voiceprint` (Timbre), and `typedWords: true` for a word you compile from text (Lex).
 
 `Alkove.cached()` takes the same arguments and resolves to `true` when every file is already in the cache, so the app can start offline:
 

@@ -56,6 +56,19 @@ wake.on('wake', ({ word, start, audio }) => …)
 
 Any word, typed in one of 11 languages (fr, en, es, it, pt, ca, ro, de, nl, pl, sv). By default it counts only after a pause (far fewer false alarms; "Bon, Camille, on y va ?" does not wake it, use `context: 'both'` for that). Enrolling the word (the user says it 3 times) sets its thresholds on their voice. `voiceprint: print` ignores other voices.
 
+## A text followed as it is read
+
+```ts
+import { Alkove, createAligner } from 'alkove'
+
+const aligner = await createAligner({ text, lang: 'en' })
+aligner.on('word', ({ index, start, end }) => highlight(index))
+
+const words = await Alkove.align(file, { text, lang: 'en' }) // a recording and its transcript
+```
+
+Each word of the text with when it was said. [The guide](https://alkove.ai/docs/guides/alignment/).
+
 ## React
 
 ```tsx
@@ -64,7 +77,7 @@ import { useAgentInput } from 'alkove/react'
 const { status, error } = useAgentInput({ enabled: on, on: { utterance: ({ pcm }) => transcribe(pcm) } })
 ```
 
-`useAgentInput`, `useCallInput` and `useWakeListener` take the options of their function, plus `enabled` and `on`. The input opens with the component and closes with it, strict mode and Next.js included. [The React guide](https://alkove.ai/docs/guides/react/); two apps in [`examples`](https://github.com/alkove-ai/alkove/tree/main/examples) (Next.js, Vite).
+`useAgentInput`, `useCallInput`, `useWakeListener` and `useAligner` take the options of their function, plus `enabled` and `on`. The input opens with the component and closes with it, strict mode and Next.js included. [The React guide](https://alkove.ai/docs/guides/react/); two apps in [`examples`](https://github.com/alkove-ai/alkove/tree/main/examples) (Next.js, Vite).
 
 ## Files, offline
 

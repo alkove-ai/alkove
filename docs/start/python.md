@@ -91,6 +91,21 @@ for frame in mic:                                   # 16 kHz
 
 `alkove.Enroller(models, word)` sets a word's thresholds on the user's own voice from three takes. A word is bound to this version's Spot: `alkove.Word.from_json` gives `None` for a word made by another one.
 
+## A text and its voice
+
+```python
+models = alkove.Models.load(["spot", "lex"], langs=["en"])
+for w in alkove.align(models, pcm, text, "en"):     # a recording; rate=44100 for another rate
+    print(w.index, w.text, w.start, w.end)
+
+aligner = alkove.Aligner(models, text, "en")        # or as the audio comes, 16 kHz
+for frame in mic:
+    for w in aligner.push(frame):                   # each word once it was said
+        ...
+```
+
+See [text alignment](/docs/guides/alignment/).
+
 ## A voice
 
 ```python

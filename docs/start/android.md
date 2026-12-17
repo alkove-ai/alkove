@@ -142,6 +142,15 @@ val s = Processor(models, voiceprint = userAlone)   // or a few seconds of it al
 
 `Live`, `Chain`, `Listener`, `Enroller`, `Timbre`, `Voiceprint` and `VoiceprintLearner` are those of the [Python package](/docs/start/python/), with Kotlin names. Every object holding native memory is `AutoCloseable`: `use { }` it or `close()` it.
 
+## A text followed as it is read
+
+```kotlin
+val input = AlignInput.start(context, AlignOptions("Once upon a time, there was a king.", "en"))
+scope.launch { input.words.collect { highlight(it.index) } }
+```
+
+Each word of the text comes once it was said, with its `start` and `end`; `input.setText(next)` gives another text. `align(models, pcm, text, "en")` does it on a recording. See [text alignment](/docs/guides/alignment/).
+
 ## In a LiveKit room
 
 ```kotlin

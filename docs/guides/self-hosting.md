@@ -115,7 +115,7 @@ A failed request (network error, HTTP status other than 2xx) rejects with `model
 
 In a browser, each file checked once is stored in Cache Storage (a cache named `alkove`), keyed by its sha256. It is never downloaded again, even if you move it to another URL. Files that no version of the SDK has asked for in 30 days are deleted. Cache Storage needs a secure context (HTTPS or `localhost`); without one, files are downloaded every time.
 
-Two helpers work with the cache, by usage (`'call'`, `'agent'` or `'wake'`):
+Two helpers work with the cache, by usage (`'call'`, `'agent'`, `'wake'` or `'align'`):
 
 ```ts
 // a settings or onboarding screen: download and compile ahead, with progress
@@ -125,7 +125,7 @@ await Alkove.preload('call', { onProgress: ({ loaded, total }) => bar(loaded / t
 if (await Alkove.cached('wake', { typedWords: true, langs: ['fr'] })) showOfflineBadge()
 ```
 
-A call or an agent needs Focus, Cue and Timbre, a wake listener needs Spot. `voiceprint: true` adds Timbre to a wake listener (its `voiceprint`), `typedWords: true` adds Lex. The engine (`alkove-engine.wasm`) is always included. See the [models overview](/docs/models/) for which model does what.
+A call or an agent needs Focus, Cue and Timbre, a wake listener needs Spot, an aligner Spot and Lex in the `langs` of its texts. `voiceprint: true` adds Timbre to a wake listener (its `voiceprint`), `typedWords: true` adds Lex. The engine (`alkove-engine.wasm`) is always included. See the [models overview](/docs/models/) for which model does what.
 
 ## Serving the files
 
