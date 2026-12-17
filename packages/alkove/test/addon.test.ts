@@ -66,6 +66,14 @@ describe.skipIf(!existsSync(lib) && !process.env.ALKOVE_ADDON_REQUIRED)('the Nod
     expect(bits(native.streamEnd(1))).toEqual(bits(wasm.streamEnd(1)))
   }, 120_000)
 
+  it('align: the same words at the same times', () => {
+    const text = 'Cet amendement porte sur la composition du Haut conseil.'
+    expect(bits(native.transcript(text, 'fr'))).toEqual(bits(wasm.transcript(text, 'fr')))
+    const said = wasm.align(wav('speech.wav'), text, 'fr')
+    expect(said).toHaveLength(9)
+    expect(bits(native.align(wav('speech.wav'), text, 'fr'))).toEqual(bits(said))
+  }, 120_000)
+
   it('Timbre and the learner: the same prints', () => {
     const pcm = wav('enroll.wav')
     expect(bits(native.embed(pcm, 'raw'))).toEqual(bits(wasm.embed(pcm, 'raw')))

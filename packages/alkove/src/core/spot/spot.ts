@@ -130,6 +130,23 @@ export interface CommandEvent {
   end: number
 }
 
+// a word of a transcript and when it was said, in seconds; `index` counts the text's pieces between spaces
+export interface AlignedWord {
+  index: number
+  text: string
+  start: number
+  end: number
+}
+
+// a text as Lex reads it for the aligner: what crosses to the worker
+export interface TranscriptJSON {
+  alkove: 'transcript'
+  spot: string
+  lang: Lang
+  words: string[]
+  said: number[][]
+}
+
 export interface LanguageEvent {
   lang: Lang
   p: number

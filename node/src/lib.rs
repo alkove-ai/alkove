@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use alkove_core::learner::Learner as CoreLearner;
 use alkove_core::lex::Lex as CoreLex;
+use alkove_core::spot::align::FileAligner;
 use alkove_core::spot::SpotModels;
 use alkove_core::timbre::Timbre as CoreTimbre;
 use alkove_core::value::obj;
@@ -136,6 +137,11 @@ impl Lex {
     pub fn commands(&mut self, v: &[u8]) -> napi::Result<Uint8Array> {
         out(|| input(v).and_then(|v| native::commands(&mut self.0, &v)))
     }
+
+    #[napi]
+    pub fn transcript(&mut self, v: &[u8]) -> napi::Result<Uint8Array> {
+        out(|| input(v).and_then(|v| native::transcript(&mut self.0, &v)))
+    }
 }
 
 #[napi]
@@ -161,6 +167,27 @@ impl Spot {
     #[napi]
     pub fn add(&mut self, top: &Model) -> napi::Result<String> {
         run(|| native::spot_add(&mut self.0, Some(top.0.clone())).map(|l| l.str().unwrap_or_default().to_string()))
+    }
+}
+
+#[napi]
+pub struct Aligner(Option<FileAligner>);
+
+#[napi]
+impl Aligner {
+    #[napi(constructor)]
+    pub fn new(spot: &Spot, v: &[u8]) -> napi::Result<Self> {
+        run(|| input(v).and_then(|v| native::file_aligner(Some(&spot.0), &v)).map(|a| Aligner(Some(a))))
+    }
+
+    #[napi]
+    pub fn push(&mut self, pcm: &[f32]) -> napi::Result<()> {
+        run(|| self.0.as_mut().ok_or(Error::Ended).map(|a| native::file_aligner_push(a, pcm)))
+    }
+
+    #[napi]
+    pub fn end(&mut self) -> napi::Result<Uint8Array> {
+        out(|| self.0.take().ok_or(Error::Ended).map(native::file_aligner_end))
     }
 }
 

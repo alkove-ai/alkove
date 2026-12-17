@@ -1,7 +1,7 @@
 import type { CallEngine, LearnerCore } from '../core/engine'
 import type { Value } from '../core/native'
 import type { VoiceprintJSON } from '../core/timbre'
-import type { Lang } from '../manifest'
+import { type Lang, RATE } from '../manifest'
 import { type ProcessOptions, processPcm, Processor } from '../process'
 
 // what the background worker (or Node, in its own thread) answers, without state of its own beyond the loaded models
@@ -39,6 +39,21 @@ export function makeCalls(engine: () => CallEngine) {
     // the warnings stay in the worker, as they did
     compile: (text: string, opts: { lang?: Lang | Lang[]; chain?: string }) => engine().compile(text, opts.lang === undefined ? [] : [opts.lang].flat(), opts.chain).word,
     compileCommands: (spec: unknown, langs: Lang[]) => engine().commands(spec, langs),
+    transcript: (text: string, lang: Lang) => engine().transcript(text, lang),
+    align: (pcm: Float32Array, text: string, lang: Lang, onProgress?: ProcessOptions['onProgress']) => {
+      const e = engine()
+      const a = e.aligner(e.transcript(text, lang), lang)
+      try {
+        for (let i = 0; i < pcm.length; i += RATE) {
+          const to = Math.min(pcm.length, i + RATE)
+          a.push(pcm.subarray(i, to))
+          onProgress?.({ done: to, total: pcm.length })
+        }
+        return a.end()
+      } finally {
+        a.release()
+      }
+    },
     process: (pcm: Float32Array, opts: Omit<ProcessOptions, 'onProgress' | 'signal'>, onProgress?: ProcessOptions['onProgress']) => {
       const r = processPcm(engine(), pcm, { ...opts, onProgress })
       return { audio: r.audio, raw: r.raw, speech: r.speech, wakes: r.wakes, diag: r.diag, trace: r.trace }

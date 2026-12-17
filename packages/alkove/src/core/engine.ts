@@ -1,9 +1,9 @@
 import type { Alk, Model, Session, Tensor } from '../engine/alk'
 import { AlkoveError } from '../errors'
 import type { Lang, ModelName } from '../manifest'
-import { searchLangs } from './spot/spot'
+import { type AlignedWord, searchLangs } from './spot/spot'
 import { Chain, type ChainOptions } from './chain'
-import { compileCommandsNative, compileNative, type LearnerState, NativeCoach, NativeEnroller, NativeLearner, NativeLex, NativeListener, NativePipeline, type NativePronunciation, NativeProcessor, NativeSpot, NativeTimbre, recordingPrint, type Value, voiceprintOp } from './native'
+import { compileCommandsNative, compileNative, type LearnerState, NativeAligner, NativeCoach, NativeEnroller, NativeLearner, NativeLex, NativeListener, NativePipeline, type NativePronunciation, NativeProcessor, NativeSpot, NativeTimbre, recordingPrint, transcriptNative, type Value, voiceprintOp } from './native'
 
 export type StreamModel = 'focus' | 'cue'
 
@@ -47,12 +47,20 @@ export interface LearnerCore {
   release(): void
 }
 
+export interface AlignerCore {
+  push(pcm: Float32Array): void
+  end(): AlignedWord[]
+  release(): void
+}
+
 export interface CallEngine {
   processor(options: ProcessorOptions): ProcessorCore
   recordingPrint(pcm: Float32Array, options: Value): number[] | null
   lex(langs: readonly Lang[]): { phonemize(texts: string[], lang: string): NativePronunciation[][] }
   compile(text: string, lang: string[], chain?: string): { word: Value; warnings: Value[] }
   commands(spec: unknown, langs: readonly Lang[]): Value[]
+  transcript(text: string, lang: Lang): Value
+  aligner(transcript: Value, lang: Lang): AlignerCore
   timbre(): TimbreCore
   learner(source: string, start: Value): LearnerCore
 }
@@ -74,6 +82,9 @@ export interface Engine {
   compile(text: string, lang: string[], chain?: string): { word: Value; warnings: Value[] }
   // an app's commands, one compiled value per language
   commands(spec: unknown, langs: readonly Lang[]): Value[]
+  // a text as Spot reads it, and a recording aligned on it
+  transcript(text: string, lang: Lang): Value
+  aligner(transcript: Value, lang: Lang): NativeAligner
   timbre(): NativeTimbre
   learner(source: string, start: Value): NativeLearner
   pipeline(options: { chain: unknown; words?: unknown[]; enroll?: unknown; [k: string]: unknown }): NativePipeline
@@ -196,7 +207,9 @@ export class WasmEngine implements Engine, CallEngine {
     const chain = !!options.chain
     const words = [...(options.words ?? []), ...(options.enroll ? [(options.enroll as { word: unknown }).word] : [])]
     const heard = (options.langs ?? []) as Lang[]
-    const spot = words.length || heard.length ? this.spot(searchLangs(words), heard) : undefined
+    const text = options.transcript as { lang: Lang } | null | undefined
+    const tops = [...searchLangs(words), ...(text ? [text.lang] : [])]
+    const spot = tops.length || heard.length ? this.spot(tops, heard) : undefined
     const p = new NativePipeline(this.alk, { focus: chain ? this.model('focus') : undefined, cue: chain ? this.model('cue') : undefined, spot }, options as Value)
     if (chain) p.timbre(this.model('timbre'))
     return p
@@ -216,6 +229,14 @@ export class WasmEngine implements Engine, CallEngine {
 
   commands(spec: unknown, langs: readonly Lang[]): Value[] {
     return compileCommandsNative(this.alk, this.lex(langs), spec, [...langs])
+  }
+
+  transcript(text: string, lang: Lang): Value {
+    return transcriptNative(this.alk, this.lex([lang]), text, lang)
+  }
+
+  aligner(transcript: Value, lang: Lang): NativeAligner {
+    return new NativeAligner(this.alk, this.bareSpot([lang]), transcript)
   }
 
   net(model: 'timbre', plan?: string): Net {

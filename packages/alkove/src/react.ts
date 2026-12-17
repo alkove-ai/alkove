@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import type { Voiceprint, VoiceprintJSON } from './core/timbre'
-import { createAgentInput, createCallInput, createWakeListener } from './recipes/input'
-import type { AgentInput, AgentOptions, CallInput, CallOptions, InputEvents, Mode, Status, WakeListener, WakeOptions } from './recipes/input'
+import type { Lang } from './manifest'
+import { createAgentInput, createAligner, createCallInput, createWakeListener } from './recipes/input'
+import type { AgentInput, AgentOptions, Aligner, AlignerOptions, CallInput, CallOptions, InputEvents, Mode, Status, WakeListener, WakeOptions } from './recipes/input'
 import { same } from './same'
 
 export type Handlers = { [K in keyof InputEvents]?: (value: InputEvents[K]) => void }
@@ -21,13 +22,13 @@ export interface InputState<I> {
   resume: () => Promise<void>
 }
 
-type Live = { strength?: number; voiceprint?: Voiceprint | VoiceprintJSON | string | Float32Array | null }
-type Input = AgentInput | CallInput | WakeListener
-type Opened = Input & { setStrength(s: number): void; setVoiceprint(p: Live['voiceprint']): void }
+type Live = { strength?: number; voiceprint?: Voiceprint | VoiceprintJSON | string | Float32Array | null; text?: string; lang?: Lang }
+type Input = AgentInput | Aligner | CallInput | WakeListener
+type Opened = Input & { setStrength(s: number): void; setVoiceprint(p: Live['voiceprint']): void; setText(text: string, opts: { lang?: Lang }): Promise<void> }
 type Forwarded = Exclude<keyof InputEvents, 'diag'>
 
 // a Record, so that an event added to InputEvents fails to compile until it is forwarded
-const FORWARDED: Record<Forwarded, true> = { speechstart: true, speechend: true, speechcancel: true, turn: true, turnend: true, interruptstart: true, interrupt: true, interruptcancel: true, mode: true, status: true, voiceprint: true, learn: true, mic: true, trackchange: true, wake: true, command: true, language: true, heard: true, trace: true, audio: true, utterance: true, take: true, enrolled: true }
+const FORWARDED: Record<Forwarded, true> = { speechstart: true, speechend: true, speechcancel: true, turn: true, turnend: true, interruptstart: true, interrupt: true, interruptcancel: true, mode: true, status: true, voiceprint: true, learn: true, mic: true, trackchange: true, wake: true, command: true, language: true, word: true, heard: true, trace: true, audio: true, utterance: true, take: true, enrolled: true }
 const EVENTS = Object.keys(FORWARDED) as Forwarded[]
 
 const DEFAULT_STRENGTH = 1
@@ -82,7 +83,7 @@ function useInput<O extends object, I extends Input>(create: (o: O) => Promise<I
     const opening = queue.then(() => {
       if (abort.signal.aborted) return
       const start = { ...latest.current, signal: abort.signal }
-      applied.current = { strength: start.strength ?? DEFAULT_STRENGTH, voiceprint: start.voiceprint ?? null }
+      applied.current = { strength: start.strength ?? DEFAULT_STRENGTH, voiceprint: start.voiceprint ?? null, text: start.text, lang: start.lang }
       return create(start)
     })
     queue = opening.catch(() => {})
@@ -125,6 +126,7 @@ function useInput<O extends object, I extends Input>(create: (o: O) => Promise<I
 
   const strength = live.includes('strength') ? opts.strength : undefined
   const voiceprint = live.includes('voiceprint') ? opts.voiceprint : undefined
+  const { text, lang } = live.includes('text') ? opts : {}
   useEffect(() => {
     const i = current.current as Opened | null
     if (!i) return
@@ -136,7 +138,11 @@ function useInput<O extends object, I extends Input>(create: (o: O) => Promise<I
       applied.current.voiceprint = voiceprint ?? null
       i.setVoiceprint(applied.current.voiceprint)
     }
-  }, [input, strength, voiceprint, live])
+    if (live.includes('text') && (text !== applied.current.text || lang !== applied.current.lang)) {
+      Object.assign(applied.current, { text, lang })
+      i.setText(text!, { lang }).catch((e: unknown) => setError(e instanceof Error ? e : new Error(String(e))))
+    }
+  }, [input, strength, voiceprint, text, lang, live])
 
   const resume = useCallback(async () => {
     await current.current?.resume()
@@ -157,6 +163,7 @@ function useInput<O extends object, I extends Input>(create: (o: O) => Promise<I
 
 const CALL = ['strength', 'voiceprint'] as const
 const AGENT = ['voiceprint'] as const
+const ALIGN = ['text', 'lang'] as const
 const NONE = [] as const
 
 export function useAgentInput(options: Omit<AgentOptions, 'signal'> & HookOptions = {}): InputState<AgentInput> {
@@ -169,4 +176,9 @@ export function useCallInput(options: Omit<CallOptions, 'signal'> & HookOptions 
 
 export function useWakeListener(options: Omit<WakeOptions, 'signal'> & HookOptions): InputState<WakeListener> {
   return useInput(createWakeListener, options, NONE)
+}
+
+// another `text` or `lang` goes to the running aligner: the mic stays open
+export function useAligner(options: Omit<AlignerOptions, 'signal'> & HookOptions): InputState<Aligner> {
+  return useInput(createAligner, options, ALIGN)
 }

@@ -158,6 +158,7 @@ use std::cell::RefCell;
 use std::sync::Arc;
 
 use alkove_core::lex::Lex;
+use alkove_core::spot::align::{FileAligner, Transcript};
 use alkove_core::spot::{langs_of, Context, Enroller, Listener, Spot, SpotModels, Word, ENROLL};
 use alkove_core::{Error, Models, ProcessOptions, Processor, Value};
 
@@ -296,6 +297,40 @@ pub unsafe extern "C" fn alk_commands(l: *mut Lex) -> i32 {
         let list = alkove_core::spot::commands::compile_spec(v.get("spec").unwrap_or(&Value::Null), &langs, &mut *l)?;
         Ok(Value::Arr(list.iter().map(|c| c.to_value()).collect()))
     })())
+}
+
+// Safety: `l` is live; in { text, lang }, out the transcript as Spot reads it
+#[no_mangle]
+pub unsafe extern "C" fn alk_transcript(l: *mut Lex) -> i32 {
+    answer((|| {
+        let v = input()?;
+        let s = |k: &str| v.get(k).and_then(Value::str).unwrap_or("");
+        Ok(Transcript::compile(s("text"), s("lang"), &mut *l)?.to_value())
+    })())
+}
+
+// Safety: `s` is live Spot models; in the transcript: a recording aligned on it
+#[no_mangle]
+pub unsafe extern "C" fn alk_aligner(s: *const SpotModels) -> *mut Option<FileAligner> {
+    made(input().and_then(|v| Transcript::from_value(&v)).and_then(|t| FileAligner::new(&*s, t)).map(Some))
+}
+
+// Safety: `a` comes from `alk_aligner`, freed once.
+#[no_mangle]
+pub unsafe extern "C" fn alk_aligner_free(a: *mut Option<FileAligner>) {
+    drop(Box::from_raw(a));
+}
+
+// Safety: `a` is live, `x` holds `len` floats at 16 kHz; out null
+#[no_mangle]
+pub unsafe extern "C" fn alk_aligner_push(a: *mut Option<FileAligner>, x: *const f32, len: usize) -> i32 {
+    answer((*a).as_mut().ok_or(Error::Ended).map(|a| a.push(pcm(x, len))).map(|()| Value::Null))
+}
+
+// Safety: `a` is live; out [{ index, text, start, end }]
+#[no_mangle]
+pub unsafe extern "C" fn alk_aligner_end(a: *mut Option<FileAligner>) -> i32 {
+    answer((*a).take().ok_or(Error::Ended).map(|a| Value::Arr(a.end().iter().map(|w| w.to_value()).collect())))
 }
 
 unsafe fn spot(s: *const SpotModels) -> Option<SpotModels> {

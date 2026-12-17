@@ -1,5 +1,6 @@
 import type { Alk, Model } from '../engine/alk'
 import { AlkoveError, type ErrorCode } from '../errors'
+import type { AlignedWord } from './spot/spot'
 
 // a value of the core: what JSON can say, and audio, crossing the wasm as tagged bytes (0 null, 1 false, 2 true, 3 f64, 4 string, 5 array, 6 object, 7 bytes, 8 float32 array)
 export type Value = null | boolean | number | string | Value[] | { [key: string]: Value } | Uint8Array | Float32Array
@@ -251,6 +252,40 @@ export function compileNative(alk: Alk, lex: NativeLex | null, text: string, lan
 export function compileCommandsNative(alk: Alk, lex: NativeLex, spec: unknown, langs: string[]): Value[] {
   send(alk, { spec, langs })
   return receive(alk, alk.x.alk_commands(lex.handle))
+}
+
+// a text as Spot reads it, for the aligner and the pipeline's `transcript`
+export function transcriptNative(alk: Alk, lex: NativeLex, text: string, lang: string): Value {
+  send(alk, { text, lang })
+  return receive(alk, alk.x.alk_transcript(lex.handle))
+}
+
+// a recording at 16 kHz aligned on its transcript: every word at the end
+export class NativeAligner {
+  private ptr: number
+
+  constructor(
+    private alk: Alk,
+    spot: NativeSpot,
+    transcript: Value,
+  ) {
+    send(alk, transcript)
+    this.ptr = alk.x.alk_aligner(spot.handle)
+    if (!this.ptr) alk.fail('aligner')
+  }
+
+  push(pcm: Float32Array): void {
+    receive(this.alk, floats(this.alk, pcm, (p, n) => this.alk.x.alk_aligner_push(live(this.ptr), p, n)))
+  }
+
+  end(): AlignedWord[] {
+    return receive(this.alk, this.alk.x.alk_aligner_end(live(this.ptr)))
+  }
+
+  release(): void {
+    if (this.ptr) this.alk.x.alk_aligner_free(this.ptr)
+    this.ptr = 0
+  }
 }
 
 // the core's processor: { start, speech, wakes, diag, trace? } per part, the audio beside

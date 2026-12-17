@@ -2,7 +2,7 @@ import type { InterruptOptions, TurnOptions } from '../core/cue'
 import type { ChainOptions } from '../core/chain'
 import { WasmEngine } from '../core/engine'
 import type { NativeCoach, NativePipeline } from '../core/native'
-import { type Context, searchLangs, type WordJSON, wordOf } from '../core/spot/spot'
+import { type Context, searchLangs, type TranscriptJSON, type WordJSON, wordOf } from '../core/spot/spot'
 import { Alk } from '../engine/alk'
 import { type Lang, type ModelName, RATE } from '../manifest'
 import { makeCalls } from '../runtime/calls'
@@ -31,8 +31,9 @@ const EVENT_MS = 100
 const TIMING_HOPS = 125
 
 export interface RealtimeOptions {
-  pipeline: 'call' | 'agent' | 'wake' | 'enroll'
+  pipeline: 'call' | 'agent' | 'wake' | 'enroll' | 'align'
   enroll?: { word: WordJSON; takes?: number }
+  transcript?: TranscriptJSON
   verify?: boolean
   onlyMyVoice?: boolean
   chain?: ChainOptions & { levels?: boolean; near?: boolean }
@@ -85,7 +86,7 @@ const words = (list: WordJSON[]) => list.map((w) => wordOf(w).toJSON())
 const enrolling = (spec: { word: WordJSON; takes?: number } | null | undefined) => (spec ? { word: wordOf(spec.word).toJSON(), takes: spec.takes } : null)
 
 function realtime(id: number, opts: RealtimeOptions, bg: MessagePort | null, out: MessagePort | null): Realtime {
-  const chained = opts.pipeline !== 'wake' && opts.pipeline !== 'enroll'
+  const chained = opts.pipeline === 'call' || opts.pipeline === 'agent'
   const p = engine!.pipeline({
     chain: chained ? (opts.chain ?? {}) : null,
     verify: !!(opts.verify && bg),
@@ -99,6 +100,7 @@ function realtime(id: number, opts: RealtimeOptions, bg: MessagePort | null, out
     context: opts.context ?? 'anywhere',
     wake: !!opts.wake && chained,
     enroll: enrolling(opts.enroll),
+    transcript: opts.transcript ?? null,
     turn: opts.turn ?? false,
     interrupt: opts.interrupt ?? false,
     langs: opts.langs ?? [],
@@ -237,6 +239,8 @@ function call({ id, method, args, progress }: Rpc): unknown {
   switch (method) {
     case 'process':
       return calls.process(args[0], args[1], progress ? (p) => post({ type: 'progress', id, p }) : undefined)
+    case 'align':
+      return calls.align(args[0], args[1], args[2], progress ? (p) => post({ type: 'progress', id, p }) : undefined)
     case 'embed':
     case 'learnerOpen':
     case 'learnerOffer':
@@ -245,6 +249,7 @@ function call({ id, method, args, progress }: Rpc): unknown {
     case 'phonemize':
     case 'compile':
     case 'compileCommands':
+    case 'transcript':
     case 'streamOpen':
     case 'streamPush':
     case 'streamEnd':
@@ -351,10 +356,11 @@ self.onmessage = async (e: MessageEvent) => {
         if ('listen' in m) change.listen = m.listen
         if ('hold' in m) change.hold = m.hold
         if ('commands' in m) change.commands = m.commands ?? []
-        const commandLangs = ((change.commands ?? []) as { lang: Lang }[]).map((c) => c.lang)
-        if ('words' in m || ('enroll' in m && m.enroll) || commandLangs.length)
+        if ('transcript' in m) change.transcript = m.transcript
+        const textLangs = [...((change.commands ?? []) as { lang: Lang }[]), ...(m.transcript ? [m.transcript as TranscriptJSON] : [])].map((c) => c.lang)
+        if ('words' in m || ('enroll' in m && m.enroll) || textLangs.length)
           withSpot(r, () => {
-            r.p.spot(engine!.spot([...searchLangs([...((change.words as unknown[]) ?? []), ...(m.enroll?.word ? [m.enroll.word] : [])]), ...commandLangs]))
+            r.p.spot(engine!.spot([...searchLangs([...((change.words as unknown[]) ?? []), ...(m.enroll?.word ? [m.enroll.word] : [])]), ...textLangs]))
             r.p.set(change)
           })
         else r.p.set(change)

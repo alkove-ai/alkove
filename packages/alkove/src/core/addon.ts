@@ -1,10 +1,10 @@
 import { VERSION } from '../engine.generated'
 import { AlkoveError } from '../errors'
 import type { Lang, ModelName } from '../manifest'
-import type { CallEngine, LearnerCore, ProcessorCore, ProcessorOptions, TimbreCore } from './engine'
+import type { AlignerCore, CallEngine, LearnerCore, ProcessorCore, ProcessorOptions, TimbreCore } from './engine'
 import { processorModels } from './engine'
 import { type CoreError, decode, encode, type LearnerState, type NativePronunciation, thrown, type Value } from './native'
-import { searchLangs } from './spot/spot'
+import { type AlignedWord, searchLangs } from './spot/spot'
 
 type Bytes = Uint8Array
 interface AddonModel {
@@ -23,6 +23,7 @@ interface AddonLex {
   add(model: AddonModel): void
   phonemize(v: Bytes): Bytes
   commands(v: Bytes): Bytes
+  transcript(v: Bytes): Bytes
 }
 interface AddonSpot {
   add(top: AddonModel): string
@@ -32,6 +33,10 @@ interface AddonProcessor {
   end(): Bytes
   release(): void
 }
+interface AddonAligner {
+  push(pcm: Float32Array): void
+  end(): Bytes
+}
 export interface Addon {
   info(): Bytes
   Model: new (bytes: Bytes) => AddonModel
@@ -39,6 +44,7 @@ export interface Addon {
   Learner: new (v: Bytes) => AddonLearner
   Lex: new (model: AddonModel) => AddonLex
   Spot: new (cue: AddonModel, bottom: AddonModel) => AddonSpot
+  Aligner: new (spot: AddonSpot, v: Bytes) => AddonAligner
   Processor: new (focus: AddonModel | null, cue: AddonModel | null, spot: AddonSpot | null, timbre: AddonModel | null, v: Bytes) => AddonProcessor
   compile(lex: AddonLex | null, v: Bytes): Bytes
   voiceprint(v: Bytes): Bytes
@@ -139,6 +145,20 @@ class NodeProcessor implements ProcessorCore {
   }
 }
 
+class NodeAligner implements AlignerCore {
+  constructor(private a: AddonAligner) {}
+
+  push(pcm: Float32Array): void {
+    make(() => this.a.push(pcm))
+  }
+
+  end(): AlignedWord[] {
+    return call(() => this.a.end())
+  }
+
+  release(): void {}
+}
+
 export class NodeEngine implements CallEngine {
   private models = new Map<ModelName, AddonModel>()
   private lexer: AddonLex | null = null
@@ -209,6 +229,16 @@ export class NodeEngine implements CallEngine {
   commands(spec: unknown, langs: readonly Lang[]): Value[] {
     const lexer = this.lexWith(langs)
     return call(() => lexer.commands(encode({ spec, langs })))
+  }
+
+  transcript(text: string, lang: Lang): Value {
+    const lexer = this.lexWith([lang])
+    return call(() => lexer.transcript(encode({ text, lang })))
+  }
+
+  aligner(transcript: Value, lang: Lang): AlignerCore {
+    const spot = this.bareSpot([lang])
+    return new NodeAligner(make(() => new this.addon.Aligner(spot, encode(transcript))))
   }
 
   timbre(): NodeTimbre {

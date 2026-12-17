@@ -1,6 +1,6 @@
 import type { TurnOptions } from '../core/cue'
 import type { Take } from '../core/spot/spot'
-import { type CommandEvent, type CommandsJSON, type Context, type LanguageEvent, searchLangs, type WakeEvent, type Word, type WordJSON, wordOf } from '../core/spot/spot'
+import { type AlignedWord, type CommandEvent, type CommandsJSON, type Context, type LanguageEvent, searchLangs, type TranscriptJSON, type WakeEvent, type Word, type WordJSON, wordOf } from '../core/spot/spot'
 import type { Warning } from '../core/lex'
 import { Voiceprint, type VoiceprintJSON } from '../core/timbre'
 import { AlkoveError, type Diag } from '../errors'
@@ -43,6 +43,7 @@ export interface InputEvents {
   wake: WakeEvent
   command: CommandEvent
   language: LanguageEvent
+  word: AlignedWord
   heard: { speech: number; scores: { word: string; score: number }[] }
   trace: Record<string, unknown>[]
   audio: ArrayBuffer
@@ -564,6 +565,9 @@ export abstract class AlkoveInput extends Emitter<InputEvents> {
       case 'language':
         this.emit('language', { lang: e.lang, p: e.p, start: e.start, end: e.end })
         break
+      case 'word':
+        this.emit('word', { index: e.index, text: e.text, start: e.start, end: e.end })
+        break
       case 'take': {
         const { type: _, ...take } = e
         this.emit('take', take as unknown as Take)
@@ -848,7 +852,7 @@ export abstract class AlkoveInput extends Emitter<InputEvents> {
 
   // words read in Focus's output, in the same worker: no second microphone, no second Focus; with a print Focus already keeps only that voice
   spot(words: readonly (Word | WordJSON | string)[], opts: { context?: Context } = {}): SpotHandle {
-    if (this.kind === 'wake') throw new TypeError('spot() reads Focus: use the wake listener itself')
+    if (this.kind === 'wake') throw new TypeError('spot() reads Focus: the wake listener takes its words, the aligner its text')
     return new SpotHandle(this, words.map((w) => wordOf(w).toJSON()), opts.context ?? 'anywhere')
   }
 
@@ -1175,6 +1179,67 @@ export function createWakeListener(opts: WakeOptions): Promise<WakeListener> {
   return new WakeListener(opts).start()
 }
 
+// ---- alignment: Spot on the raw mic, each word of a given text told once it was said
+
+export interface AlignerOptions extends CommonOptions {
+  // the text the user reads or says; a word's `index` counts its pieces between spaces
+  text: string
+  lang: Lang
+}
+
+const transcriptOf = async (text: string, lang: Lang): Promise<TranscriptJSON> => (await import('../api')).compileTranscript(text, lang)
+
+class Aligner extends AlkoveInput {
+  protected readonly kind = 'wake' as const
+  private transcript!: TranscriptJSON
+  private asked = 0
+
+  constructor(protected opts: AlignerOptions) {
+    super(opts)
+  }
+
+  protected models(): ('focus' | 'cue' | 'spot')[] {
+    return ['spot']
+  }
+
+  protected spotLangs(): Lang[] {
+    return [...new Set([this.transcript.lang, ...super.spotLangs()])]
+  }
+
+  protected connectOutput(): void {
+    const mute = this.ctx.createGain()
+    mute.gain.value = 0
+    this.node.connect(mute).connect(this.ctx.destination)
+  }
+
+  protected realtimeOptions(): RealtimeOptions {
+    return { pipeline: 'align', transcript: this.transcript }
+  }
+
+  // another text, or the same from its beginning: the words said from now on are its own
+  async setText(text: string, opts: { lang?: Lang } = {}): Promise<void> {
+    const n = ++this.asked
+    const t = await transcriptOf(text, opts.lang ?? this.opts.lang)
+    // a later setText() already took over
+    if (n !== this.asked || this.disposed) return
+    this.transcript = t
+    this.opts = { ...this.opts, text, lang: t.lang }
+    if (!this.rt) return
+    const rt = await Host.get().models('realtime', spotModels([t.lang]))
+    if (n === this.asked && !this.disposed) rt.post({ type: 'set', input: this.id, transcript: t })
+  }
+
+  async start(): Promise<this> {
+    this.transcript = await transcriptOf(this.opts.text, this.opts.lang)
+    await this.open()
+    return this
+  }
+}
+
+export function createAligner(opts: AlignerOptions): Promise<Aligner> {
+  return new Aligner(opts).start()
+}
+
 // ---- word enrollment: Spot on the raw mic, the takes counted in the worker
 
 class EnrollInput extends AlkoveInput {
@@ -1215,4 +1280,4 @@ export function createEnrollInput(opts: CommonOptions, word: WordJSON): Promise<
   return new EnrollInput(opts, word).start()
 }
 
-export type { AgentInput, CallInput, EnrollInput, WakeListener }
+export type { AgentInput, Aligner, CallInput, EnrollInput, WakeListener }

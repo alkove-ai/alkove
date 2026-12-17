@@ -43,6 +43,11 @@ export interface AlkExports {
   alk_spot_lang(s: number, m: number): number
   alk_spot_langs(s: number): number
   alk_commands(l: number): number
+  alk_transcript(l: number): number
+  alk_aligner(s: number): number
+  alk_aligner_free(a: number): void
+  alk_aligner_push(a: number, pcm: number, len: number): number
+  alk_aligner_end(a: number): number
   alk_compile(l: number): number
   alk_processor(focus: number, cue: number, spot: number, timbre: number): number
   alk_recording_print(focus: number, cue: number, timbre: number, x: number, len: number): number
