@@ -640,6 +640,7 @@ public class AlkoveInput: @unchecked Sendable {
                 print = p
                 emit(.voiceprintLearned(p))
             }
+        case "word": aligned(AlignedWord(e))
         case "heard":
             emit(.heard(speech: e["speech"]?.num ?? 0, scores: e["scores"]?.arr.map { WordScore(word: $0["word"]?.str ?? "", score: $0["score"]?.num ?? 0) } ?? []))
         case "enrolled":
@@ -654,6 +655,9 @@ public class AlkoveInput: @unchecked Sendable {
             emit(ev)
         }
     }
+
+    // an `AlignInput`'s words, told apart from `events`
+    func aligned(_ w: AlignedWord) {}
 
     private func silenced(_ on: Bool) {
         let changed = lock { () -> Bool in
@@ -857,6 +861,14 @@ public class AlkoveInput: @unchecked Sendable {
     // before start(): the pipeline starts with them, Spot loaded with its models
     func startWords(_ words: [Word], _ context: String) {
         lock { spotWords = .obj([("words", .arr(words.map(\.value))), ("context", .str(context))]) }
+    }
+
+    // on a transcript from the start, or from now on
+    func startTranscript(_ t: Value) { lock { spotWords = .obj([("transcript", t)]) } }
+
+    func alignOn(_ t: Value) {
+        startTranscript(t)
+        loadSpot([t["lang"]?.str ?? ""])
     }
 
     func listenFor(_ words: [Word], _ context: String) {

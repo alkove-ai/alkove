@@ -2,10 +2,12 @@ import Foundation
 
 /// What `Alkove.preload` and `Alkove.cached` get the models of: a call (`CallProcessor`, LiveKit) or an agent need Focus, Cue and Timbre, and with two `langs` or more Spot's bottom and language head; a wake listener Spot, a top per language of its words.
 public enum Usage: Sendable {
-    case call, agent, wake
+    case call, agent, wake, align
 
     func names(voiceprint: Bool, typedWords: Bool, langs: [String] = [], wake: WakeWords? = nil) -> [String] {
         let lex = typedWords ? langs.map { "lex-\($0)" } : []
+        // one text, one language at a time: no language head
+        if self == .align { return spotNames(langs).filter { $0 != "spot-lang" } + langs.map { "lex-\($0)" } }
         if self == .wake { return spotNames(langs) + (voiceprint ? ["timbre"] : []) + lex }
         let w = self == .agent ? wake : nil
         // the tops an agent's wake words are searched in, Lex for a typed one: as the input loads them

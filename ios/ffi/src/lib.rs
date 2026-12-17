@@ -507,6 +507,18 @@ pub unsafe extern "C" fn alk_commands(lex: *mut AlkLex, args: *const u8, args_le
     run(err, NONE, || Ok(out(&native::commands(at(lex)?, &value(args, args_len)?)?)))
 }
 
+// { text, lang } → the transcript as Spot reads it
+#[no_mangle]
+pub unsafe extern "C" fn alk_transcript(lex: *mut AlkLex, args: *const u8, args_len: usize, err: *mut AlkError) -> AlkBytes {
+    run(err, NONE, || Ok(out(&native::transcript(at(lex)?, &value(args, args_len)?)?)))
+}
+
+// a whole recording at 16 kHz on its transcript
+#[no_mangle]
+pub unsafe extern "C" fn alk_align(spot: *const AlkSpot, pcm: *const f32, n: usize, transcript: *const u8, transcript_len: usize, err: *mut AlkError) -> AlkBytes {
+    run(err, NONE, || Ok(out(&native::align(spot_of(spot), slice(pcm, n), &value(transcript, transcript_len)?)?)))
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn alk_lex_phonemize(h: *mut AlkLex, args: *const u8, args_len: usize, err: *mut AlkError) -> AlkBytes {
     run(err, NONE, || Ok(out(&native::phonemize(at(h)?, &value(args, args_len)?)?)))
@@ -546,6 +558,16 @@ pub unsafe extern "C" fn alk_listener_words(h: *mut AlkListener, args: *const u8
 #[no_mangle]
 pub unsafe extern "C" fn alk_listener_commands(h: *mut AlkListener, args: *const u8, args_len: usize, err: *mut AlkError) {
     run(err, (), || native::listener_commands(at(h)?, &value(args, args_len)?))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alk_listener_transcript(h: *mut AlkListener, transcript: *const u8, transcript_len: usize, err: *mut AlkError) {
+    run(err, (), || native::listener_transcript(at(h)?, &value(transcript, transcript_len)?))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alk_listener_said(h: *mut AlkListener, err: *mut AlkError) -> AlkBytes {
+    run(err, NONE, || Ok(out(&native::listener_said(at(h)?))))
 }
 
 #[no_mangle]

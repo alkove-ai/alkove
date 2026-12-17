@@ -247,6 +247,26 @@ final class InputTests: XCTestCase {
         }
     }
 
+    func testTheMicrophoneAlignedOnAText() throws {
+        let text = "Cet amendement porte sur la composition du Haut conseil."
+        let t = try transcript(try Fixtures.load("lex", langs: ["fr"]), text, "fr")
+        let source = ScriptedSource(silence(1) + Fixtures.wav("speech.wav") + silence(2))
+        let live = Box<AlignInput?>(nil)
+        source.ready = { live.value?.mode == .spot }
+        let input = try AlignInput.start(transcript: t, source: source)
+        live.value = input
+        let (events, task) = collect(input)
+        let words = Box<[AlignedWord]>([])
+        let told = Task { for await w in input.words { words.update { $0.append(w) } } }
+        wait("the script") { source.finished }
+        wait("the last word") { words.value.count == 9 }
+        input.close()
+        task.cancel()
+        told.cancel()
+        XCTAssertEqual(words.value.map(\.text), text.split(separator: " ").map(String.init))
+        XCTAssertFalse(events.value.contains { if case let .diag(d) = $0 { return d.level == "warn" && d.code != "timing" } else { return false } })
+    }
+
     func testAnAgentWokenDecidesFarAndTakesTheVoiceOfItsWord() throws {
         let word = try Lex(models: try Fixtures.load("lex", langs: ["fr"])).compile("amendement", lang: "fr")
         let source = ScriptedSource(Fixtures.wav("speech.wav") + silence(2))
