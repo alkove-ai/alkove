@@ -198,7 +198,10 @@ class AlkovePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, EventChanne
             }
             if (kind == "agent" && o.optBoolean("utterances", true)) utterances.add(id)
             val job = scope.launch { input.events.collect { runCatching { send(id, it) } } }
-            (input as? AlignInput)?.let { a -> scope.launch { a.words.collect { w -> runCatching { emit(id, "word", JSONObject().put("index", w.index).put("text", w.text).n("start", w.start).n("end", w.end).toString()) } } } }
+            (input as? AlignInput)?.let { a ->
+                scope.launch { a.reading.collect { w -> runCatching { emit(id, "reading", JSONObject().put("index", w.index).put("text", w.text).toString()) } } }
+                scope.launch { a.words.collect { w -> runCatching { emit(id, "word", JSONObject().put("index", w.index).put("text", w.text).n("start", w.start).n("end", w.end).toString()) } } }
+            }
             // the engine detached meanwhile: nobody owns this input any more
             val old = synchronized(lock) { if (closed) null else inputs.put(id, input to job) }
             if (synchronized(lock) { closed }) {

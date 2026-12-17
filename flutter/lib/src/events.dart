@@ -217,6 +217,19 @@ final class Language extends AlkoveEvent {
   final double p, start, end;
 }
 
+/// The word of an [AlignInput]'s text being said; [index] counts the text's pieces between spaces.
+final class Reading {
+  const Reading(this.index, this.text);
+
+  final int index;
+  final String text;
+
+  static Reading decode(String json) {
+    final m = jsonDecode(json) as Map;
+    return Reading((m['index'] as num).toInt(), m['text'] as String);
+  }
+}
+
 /// A word of an [AlignInput]'s text and when it was said, in seconds; [index] counts the text's pieces between spaces.
 final class AlignedWord {
   const AlignedWord(this.index, this.text, this.start, this.end);

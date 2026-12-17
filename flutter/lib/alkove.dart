@@ -287,15 +287,19 @@ class WakeListener extends AlkoveInput {
   static Future<WakeListener> start(WakeOptions options) => AlkoveInput._open('wake', options._wire(), WakeListener._);
 }
 
-/// The microphone aligned on a text the user reads: each word on [words] once it was said. It follows a reader who skips, repeats or starts again, and says nothing on other speech.
+/// The microphone aligned on a text the user reads: the word being said on [reading], each one once it was said on [words]. It follows a reader who skips, repeats or starts again, and says nothing on other speech.
 class AlignInput extends AlkoveInput {
   AlignInput._(super.id, super.out) : super._();
 
   final _words = StreamController<AlignedWord>();
+  final _reading = StreamController<Reading>();
   String _lang = '';
 
   /// The words said, in seconds from the start: a single-subscription stream, held until listened to.
   Stream<AlignedWord> get words => _words.stream;
+
+  /// The word being said, as soon as its first sounds are heard: the one to show. It stays there when the reader stops. A single-subscription stream.
+  Stream<Reading> get reading => _reading.stream;
 
   static Future<AlignInput> start(String text, {required String lang}) async {
     final input = await AlkoveInput._open('align', {'text': _spoken(text), 'lang': _checked([lang]).first}, AlignInput._);
@@ -304,8 +308,15 @@ class AlignInput extends AlkoveInput {
 
   @override
   void _take(_Raw raw) {
-    if (raw.type != 'word') return super._take(raw);
-    if (!_words.isClosed) _words.add(AlignedWord.decode(raw.json));
+    switch (raw.type) {
+      case 'word':
+        if (!_words.isClosed) _words.add(AlignedWord.decode(raw.json));
+      case 'reading':
+        // held for nobody, they would all play back at the first listen
+        if (_reading.hasListener) _reading.add(Reading.decode(raw.json));
+      default:
+        super._take(raw);
+    }
   }
 
   /// Another text, or the same from its beginning: the words said from now on are its own.
@@ -318,6 +329,7 @@ class AlignInput extends AlkoveInput {
   Future<void> close() async {
     await super.close();
     unawaited(_words.close());
+    unawaited(_reading.close());
   }
 }
 

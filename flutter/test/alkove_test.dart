@@ -149,13 +149,16 @@ void main() {
     final id = args('start')['id'] as int;
     expect(args('start')['kind'], 'align');
     expect(jsonDecode(args('start')['options'] as String), {'text': 'Once upon a time', 'lang': 'en'});
-    final said = <AlignedWord>[], seen = <AlkoveEvent>[];
+    final said = <AlignedWord>[], lit = <Reading>[], seen = <AlkoveEvent>[];
     input.words.listen(said.add);
+    input.reading.listen(lit.add);
+    emit(id, 'reading', {'index': 0, 'text': 'Once'});
     input.events.listen(seen.add);
     emit(id, 'word', {'index': 0, 'text': 'Once', 'start': 0.4, 'end': 0.7});
     emit(id, 'mode', {'mode': 'spot'});
     await Future<void>.delayed(Duration.zero);
     expect(said.map((w) => (w.index, w.text, w.start, w.end)), [(0, 'Once', 0.4, 0.7)]);
+    expect(lit.map((r) => (r.index, r.text)), [(0, 'Once')]);
     expect(seen, [isA<ModeChange>()]);
     await input.setText('Il était une fois', lang: 'fr');
     expect(args('call'), {'id': id, 'method': 'setText', 'arg': jsonEncode({'text': 'Il était une fois', 'lang': 'fr'})});

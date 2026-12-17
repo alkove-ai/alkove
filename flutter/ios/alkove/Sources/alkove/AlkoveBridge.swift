@@ -84,6 +84,9 @@ import Alkove
         }
         if let a = input as? AlignInput {
           Task { [weak self] in
+            for await w in a.reading { self?.emit(id, "reading", ["index": w.index, "text": w.text]) }
+          }
+          Task { [weak self] in
             for await w in a.words { self?.emit(id, "word", ["index": w.index, "text": w.text, "start": w.start, "end": w.end]) }
           }
         }
