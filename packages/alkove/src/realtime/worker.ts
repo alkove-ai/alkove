@@ -191,7 +191,9 @@ function timing(r: Realtime, ms: number): void {
   if (ms > (HOP / RATE) * 1000) tm.slow++
   if (tm.n < TIMING_HOPS) return
   const chained = r.p.chained
-  emitTo(r, { type: 'diag', code: 'timing', level: tm.slow > tm.n / 10 ? 'warn' : 'info', data: { meanMs: +(tm.sum / tm.n).toFixed(2), maxMs: +tm.max.toFixed(1), slow: tm.slow, asleep: chained && r.p.sleeping, gainDb: chained ? +r.p.gainDb.toFixed(1) : 0 } })
+  const meanMs = +(tm.sum / tm.n).toFixed(2)
+  const slow = tm.slow > tm.n / 10
+  emitTo(r, { type: 'diag', code: 'timing', level: slow ? 'warn' : 'info', ...(slow && { message: `The models are late on ${tm.slow} of ${tm.n} steps of 16 ms (mean ${meanMs} ms, max ${tm.max.toFixed(1)} ms): the device is short of time.` }), data: { meanMs, maxMs: +tm.max.toFixed(1), slow: tm.slow, asleep: chained && r.p.sleeping, gainDb: chained ? +r.p.gainDb.toFixed(1) : 0 } })
   r.timing = { n: 0, sum: 0, max: 0, slow: 0 }
 }
 

@@ -7,7 +7,7 @@ import { SPEECH_DEFAULTS } from './cue'
 const HOP = FOCUS.chunk
 const WHY = ['silence', 'forced', 'wake']
 
-export type Diag = { type: 'diag'; code: string; level: 'info' | 'warn'; data?: Record<string, unknown> }
+export type Diag = { type: 'diag'; code: string; level: 'info' | 'warn'; message?: string; data?: Record<string, unknown> }
 export type ChainEvent = SpeechEvent | Diag | { type: 'idle'; asleep: boolean; at: number }
 
 export interface ChainOptions {
@@ -138,7 +138,7 @@ export class Chain {
           this.onCue?.(a, b)
           break
         case 10:
-          emit({ type: 'diag', code: 'focus.mode', level: a === 1 && b === 1 ? 'info' : 'warn', data: { focus: a === 1, separator: b === 1, threads: c } })
+          emit({ type: 'diag', code: 'focus.mode', level: a === 1 && b === 1 ? 'info' : 'warn', ...(!(a === 1 && b === 1) && { message: a === 1 ? 'The device is too slow for Focus with its separator: Focus runs without it for a while.' : 'The device is too slow for Focus: raw microphone for a while.' }), data: { focus: a === 1, separator: b === 1, threads: c } })
       }
     }
     return this.mix

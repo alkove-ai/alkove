@@ -596,7 +596,7 @@ export abstract class AlkoveInput extends Emitter<InputEvents> {
           this.printed = !!e.data?.print
           if (this._mode.mode !== 'raw') this.setMode(this.activeMode())
         }
-        this.diag({ code: e.code, level: e.level, ...e.data })
+        this.diag({ code: e.code, level: e.level, ...(e.message && { message: e.message }), ...e.data })
         break
     }
   }
