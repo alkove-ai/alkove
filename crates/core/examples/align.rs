@@ -48,7 +48,10 @@ fn main() {
         let ms = t0.elapsed().as_secs_f64() * 1e3 / frames.len() as f64;
         println!(
             "{{\"name\":\"{}\",\"live\":[{}],\"whole\":[{}],\"step_ms\":{ms:.4},\"lex_s\":{lexed:.3},\"spot_s\":{spotted:.2},\"whole_s\":{wholed:.3},\"seconds\":{:.1}}}",
-            f[0], live.join(","), whole.join(","), frames.len() as f64 * 0.03
+            f[0],
+            live.join(","),
+            whole.join(","),
+            frames.len() as f64 * 0.03
         );
     }
 }
