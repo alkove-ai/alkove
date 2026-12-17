@@ -39,7 +39,7 @@ An [`AlkoveError`](/docs/reference/classes/alkoveerror/) has `name` `'AlkoveErro
 | `mic.not-found` | no microphone, an unknown `deviceId`, or a stream without an audio track | ask for another device |
 | `mic.busy` | another app or a call holds the microphone | try again later |
 | `page.insecure` | the page is not served over HTTPS (or localhost) | serve it over HTTPS |
-| `lang.unsupported` | `Spot.compile`, `Spot.enroll`, `Lex.phonemize` or an agent input's `wake` with a language outside the seven | use one of `Lex.langs` |
+| `lang.unsupported` | `Spot.compile`, `Spot.enroll`, `Lex.phonemize` or an agent input's `wake` with a language outside the eleven | use one of `Lex.langs` |
 | `word.outdated` | a stored word was compiled for another Spot | compile or enroll its text again |
 | `voiceprint.outdated` | Python, Android and iOS: a print made by another Timbre (alkove-timbre-1-preview, for one) given to `verify`, `identify`, `merge` or `similarity` | learn the print again |
 | `browser.unsupported` | no `AudioWorklet` (Safari before 14.1) or no `getUserMedia`; also `Alkove.process` on a non-WAV file outside a browser | offer another browser; decode the file yourself and pass `{ pcm, rate }` |
