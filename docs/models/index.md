@@ -20,7 +20,7 @@ Alkove is five small models, each doing a single job, and one engine that runs t
 
 With one language (French), all five together weigh 6.8 MB (6,769,423 bytes); each other language adds its Spot top and its Lex, and a second language the language head. The SDK only downloads the languages of your words. All take 16 kHz mono audio (Lex takes text). The SDK resamples the microphone or your file for you.
 
-The engine, `alkove-engine.wasm` (798 KB, 223 KB brotli), is Alkove's own: it runs these five models, with [the core](https://github.com/alkove-ai/alkove/tree/main/crates/core) that turns their outputs into features, and gives the same result to the bit on every target. It ships inside the npm package, runs on one thread, and needs WebAssembly SIMD. The engine and the `.alk` format are open: [the engine](https://github.com/alkove-ai/alkove/tree/main/crates/engine), [the format](https://github.com/alkove-ai/alkove/blob/main/crates/engine/FORMAT.md).
+The engine, `alkove-engine.wasm` (927 KB, 270 KB brotli), is Alkove's own: it runs these five models, with [the core](https://github.com/alkove-ai/alkove/tree/main/crates/core) that turns their outputs into features, and gives the same result to the bit on every target. It ships inside the npm package, runs on one thread, and needs WebAssembly SIMD. The engine and the `.alk` format are open: [the engine](https://github.com/alkove-ai/alkove/tree/main/crates/engine), [the format](https://github.com/alkove-ai/alkove/blob/main/crates/engine/FORMAT.md).
 
 ## Who runs what
 
