@@ -15,7 +15,7 @@ from . import models
 from .models import MANIFEST, Models, cache_dir, fetch
 
 __version__ = _alkove.VERSION
-__all__ = ["AlkoveError", "Chain", "Enroller", "Heard", "InterruptParams", "Lex", "Listener", "Live", "MANIFEST", "Models", "Part", "Processor", "RATE", "Resampler", "Speech", "SpeechParams", "SpeechTracker", "Timbre", "TurnParams", "Turns", "Voiceprint", "VoiceprintLearner", "Word", "cache_dir", "commands", "compile", "fetch", "process", "resample", "to_int16"]
+__all__ = ["AlignedWord", "Aligner", "AlkoveError", "Chain", "Enroller", "Heard", "InterruptParams", "Lex", "Listener", "Live", "MANIFEST", "Models", "Part", "Processor", "RATE", "Resampler", "Speech", "SpeechParams", "SpeechTracker", "Timbre", "TurnParams", "Turns", "Voiceprint", "VoiceprintLearner", "Word", "align", "cache_dir", "commands", "compile", "fetch", "process", "resample", "to_int16"]
 
 RATE = 16000
 """The models' rate, and the rate of every output, in Hz."""
@@ -432,6 +432,54 @@ class Listener:
     def events(self) -> List[dict]:
         """What the utterances that ended since the last call gave: {"type": "language", "lang", "p", ...} when two languages or more run, {"type": "command", "id", "phrase", "slots", ...}; times in seconds of audio pushed."""
         return self._l.events()
+
+
+@dataclass(frozen=True)
+class AlignedWord:
+    """A word of a given text and when it was said, in seconds; `index` counts the text's pieces between spaces, `text.split()[index]`."""
+
+    index: int
+    text: str
+    start: float
+    end: float
+
+
+def _transcript(models: Models, text: str, lang: str) -> dict:
+    if lang not in Lex.langs:
+        raise AlkoveError("lang.unsupported", f"No {lang}: {', '.join(Lex.langs)} only.")
+    if f"spot-{lang}" not in models or f"lex-{lang}" not in models:
+        raise ValueError(f"{lang} not loaded: Models.load(['spot', 'lex'], langs=[{lang!r}])")
+    return _alkove.transcript(Lex(models)._l, text, lang)
+
+
+def _aligned(words: Iterable[dict]) -> List[AlignedWord]:
+    return [AlignedWord(int(w["index"]), w["text"], w["start"], w["end"]) for w in words]
+
+
+def align(models: Models, pcm: Any, text: str, lang: str, *, rate: int = RATE) -> List[AlignedWord]:
+    """A whole recording and the text said in it, in its order: when each word was said. Needs `Models.load(["spot", "lex"], langs=[lang])`."""
+    t = _transcript(models, text, lang)
+    x = _samples(pcm)
+    if rate != RATE:
+        x = bytes(_alkove.resample(x, float(rate), float(RATE)))
+    return _aligned(_alkove.align(models.spot(), x, t))
+
+
+class Aligner:
+    """The voice aligned as it comes on the text it reads: each word told once it was said. It follows a reader who skips, repeats or starts again, and says nothing on other speech. Needs `Models.load(["spot", "lex"], langs=[lang])`."""
+
+    def __init__(self, models: Models, text: str, lang: str):
+        self._models = models
+        self._lang = lang
+        self._a = _alkove.Aligner(models.spot(), _transcript(models, text, lang))
+
+    def push(self, pcm: Any) -> List[AlignedWord]:
+        """16 kHz audio, any length; the words it completes, in seconds of audio pushed."""
+        return _aligned(self._a.push(_samples(pcm)))
+
+    def set_text(self, text: str) -> None:
+        """Another text in the same language, or the same from its beginning, from the next frame on."""
+        self._a.set_transcript(_transcript(self._models, text, self._lang))
 
 
 class Enroller:

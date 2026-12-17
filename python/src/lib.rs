@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use alkove_core::spot::align::{FileAligner, Said, Transcript};
 use alkove_core::spot::{context_of, langs_of, EnrollOptions, Enroller as CoreEnroller, Listener as CoreListener, Spot, SpotModels as CoreSpotModels, Word, ENROLL};
 use alkove_core::turn::{FarClock, InterruptParams, TurnParams, Turns};
 use alkove_core::{fp, lex, ChainEvent, ChainOptions, Models, Part, ProcessOptions, SpeechEvent, SpeechParams, Value};
@@ -628,6 +629,71 @@ fn commands<'py>(py: Python<'py>, mut lex: PyRefMut<'_, Lex>, spec: &Bound<'_, P
     to_py(py, &Value::Arr(list.iter().map(|c| c.to_value()).collect()))
 }
 
+/// A text as Spot reads it, for `align` and `Aligner`.
+#[pyfunction]
+fn transcript<'py>(py: Python<'py>, mut lex: PyRefMut<'_, Lex>, text: &str, lang: &str) -> PyResult<Bound<'py, PyAny>> {
+    let lex = &mut lex.inner;
+    let t = py.detach(|| fp::exact(|| Transcript::compile(text, lang, lex))).map_err(error)?;
+    to_py(py, &t.to_value())
+}
+
+fn said(ws: &[Said]) -> Value {
+    Value::Arr(ws.iter().map(Said::to_value).collect())
+}
+
+/// A recording at 16 kHz aligned on its transcript: [{ index, text, start, end }].
+#[pyfunction]
+fn align<'py>(py: Python<'py>, spot: &SpotModels, pcm: &[u8], transcript: &Bound<'_, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    let (models, pcm) = (spot.get(), floats(pcm)?);
+    let t = Transcript::from_value(&from_py(transcript)?).map_err(error)?;
+    let words = py
+        .detach(|| {
+            fp::exact(|| {
+                let mut a = FileAligner::new(&models, t)?;
+                a.push(&pcm);
+                Ok(a.end())
+            })
+        })
+        .map_err(error)?;
+    to_py(py, &said(&words))
+}
+
+/// The voice aligned on a transcript as it comes.
+#[pyclass(module = "alkove._alkove")]
+struct Aligner {
+    inner: CoreListener,
+}
+
+#[pymethods]
+impl Aligner {
+    #[new]
+    fn new(spot: &SpotModels, transcript: &Bound<'_, PyAny>) -> PyResult<Self> {
+        let t = Transcript::from_value(&from_py(transcript)?).map_err(error)?;
+        let mut inner = CoreListener::with_langs(&spot.get(), Vec::new(), context_of("anywhere"), std::slice::from_ref(&t.lang)).map_err(error)?;
+        inner.set_transcript(Some(t)).map_err(error)?;
+        Ok(Aligner { inner })
+    }
+
+    // models.missing when its language is not this aligner's
+    fn set_transcript(&mut self, transcript: &Bound<'_, PyAny>) -> PyResult<()> {
+        let t = Transcript::from_value(&from_py(transcript)?).map_err(error)?;
+        self.inner.set_transcript(Some(t)).map_err(error)
+    }
+
+    // [{ index, text, start, end }]
+    fn push<'py>(&mut self, py: Python<'py>, pcm: &[u8]) -> PyResult<Bound<'py, PyAny>> {
+        let pcm = floats(pcm)?;
+        let inner = &mut self.inner;
+        let words = py.detach(|| {
+            fp::exact(|| {
+                inner.push(&pcm, |_| {});
+                inner.take_said()
+            })
+        });
+        to_py(py, &said(&words))
+    }
+}
+
 fn compiled(v: &Value) -> PyResult<Vec<alkove_core::spot::commands::Commands>> {
     v.get("commands").and_then(Value::arr).unwrap_or(&[]).iter().map(alkove_core::spot::commands::Commands::from_value).collect::<Result<Vec<_>, _>>().map_err(error)
 }
@@ -909,12 +975,15 @@ fn _alkove(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Lex>()?;
     m.add_class::<Listener>()?;
     m.add_class::<Enroller>()?;
+    m.add_class::<Aligner>()?;
     m.add_class::<Timbre>()?;
     m.add_class::<Learner>()?;
     m.add_function(wrap_pyfunction!(voiceprint, m)?)?;
     m.add("LANGS", lex::LANGS.to_vec())?;
     m.add_function(wrap_pyfunction!(compile, m)?)?;
     m.add_function(wrap_pyfunction!(commands, m)?)?;
+    m.add_function(wrap_pyfunction!(transcript, m)?)?;
+    m.add_function(wrap_pyfunction!(align, m)?)?;
     m.add_function(wrap_pyfunction!(word, m)?)?;
     m.add_function(wrap_pyfunction!(distance, m)?)?;
     m.add_function(wrap_pyfunction!(inventory, m)?)?;

@@ -317,6 +317,11 @@ pub fn listener_commands(l: &mut Listener, v: &Value) -> Result<(), Error> {
     l.set_commands(compiled(v)?)
 }
 
+// a transcript, read from its beginning; null for none; models.missing when its language has no top in this listener
+pub fn listener_transcript(l: &mut Listener, v: &Value) -> Result<(), Error> {
+    l.set_transcript(matches!(v, Value::Obj(_)).then(|| Transcript::from_value(v)).transpose()?)
+}
+
 // the transcript's words said since the last call: [{ index, text, start, end }]
 pub fn listener_said(l: &mut Listener) -> Value {
     said(&l.take_said())
