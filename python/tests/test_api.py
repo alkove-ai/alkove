@@ -227,8 +227,8 @@ def test_a_whisper_passes_and_is_told(models):
     with wave.open(str(FIXTURES / "whisper.wav")) as w:
         x = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2").astype(np.float32) / 32768
     events = alkove.Live(models, 16000).push(np.concatenate([x, np.zeros(32000, np.float32)]))[1]
-    assert [e["data"] for e in events if e.get("code") == "speech.whisper"] == [{"on": True, "start": 0.374, "at": 1.394}]
-    assert [e["start"] for e in events if e["type"] == "speechstart"] == [0.374]
+    assert [e["data"] for e in events if e.get("code") == "speech.whisper"] == [{"on": True, "start": 0.134, "at": 1.094}]
+    assert [e["start"] for e in events if e["type"] == "speechstart"] == [0.134]
 
 
 def test_streams_in_threads_give_what_they_give_alone(models):

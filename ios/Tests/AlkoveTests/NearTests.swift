@@ -45,9 +45,9 @@ final class NearTests: XCTestCase {
         let events = try run(try Chain(models: try models()), Fixtures.wav("whisper.wav") + silence(2))
         let told = events.compactMap { if case let .diag(d) = $0, d.code == "speech.whisper" { return d.data } else { return nil } }
         XCTAssertEqual(told.map { $0["on"]?.bool }, [true])
-        XCTAssertEqual(told.map { $0["start"]?.num }, [0.374])
-        XCTAssertEqual(told.map { $0["at"]?.num }, [1.394])
-        XCTAssertEqual(starts(events), [0.374])
+        XCTAssertEqual(told.map { $0["start"]?.num }, [0.134])
+        XCTAssertEqual(told.map { $0["at"]?.num }, [1.094])
+        XCTAssertEqual(starts(events), [0.134])
     }
 
     func testLevelsAndNearGiveTheWebsEvents() throws {

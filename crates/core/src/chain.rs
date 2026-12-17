@@ -89,7 +89,7 @@ pub struct ChainOptions {
     pub near: Option<f64>,
     // Some(true): Focus without its separator; Some(false): never cut by itself; None: cut while the device is too slow, from the hop times its host gives (`spent`)
     pub low_power: Option<bool>,
-    // a whisper of 1 s or more passes as the mic gives it, Focus removing whispers; with Cue only
+    // a whisper of 0.5 s or more passes as the mic gives it, Focus removing whispers; with Cue only
     pub whisper: bool,
 }
 

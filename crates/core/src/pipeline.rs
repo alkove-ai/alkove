@@ -1527,7 +1527,7 @@ mod tests {
         let (_, told, phrases) = run(&whisper, true, false);
         let start = told[0].get("start").and_then(Value::num).unwrap();
         let at = told[0].get("at").and_then(Value::num).unwrap();
-        assert!(start < 0.5 && (1.0..1.5).contains(&(at - start)), "told after 1 s of it: {start} {at}");
+        assert!(start < 0.5 && (0.5..1.2).contains(&(at - start)), "told within 1.2 s: {start} {at}");
         let first = &phrases[0].1[..16000];
         assert!(phrases[0].0 < 0.5 && power(first) > power(&whisper[4800..20800]) * 0.2, "the phrase has the second before it was told");
         assert!(run(&whisper, false, false).2.is_empty(), "without it, Focus removes the whisper");
