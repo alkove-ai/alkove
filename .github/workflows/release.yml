@@ -1,10 +1,10 @@
 name: release
 
 # a tag per package, published to PyPI or npm by trusted publishing (no token here), one environment per project as PyPI takes a pending publisher once per configuration:
-# python-vX.Y.Z the alkove wheels on every target and its sdist; npm-vX.Y.Z alkove on npm with its Node addons; livekit-v, pipecat-v, wyoming-v their integration; esphome-v alkove-esphome, once the release of that tag holds the bundle bundle.json names
+# python-vX.Y.Z the alkove wheels on every target and its sdist; npm-vX.Y.Z alkove on npm with its Node addons; react-native-v and react-native-livekit-v theirs on npm, after the Swift release; livekit-v, pipecat-v, wyoming-v their integration; esphome-v alkove-esphome, once the release of that tag holds the bundle bundle.json names
 on:
   push:
-    tags: ['python-v*', 'npm-v*', 'livekit-v*', 'pipecat-v*', 'wyoming-v*', 'esphome-v*']
+    tags: ['python-v*', 'npm-v*', 'react-native-v*', 'react-native-livekit-v*', 'livekit-v*', 'pipecat-v*', 'wyoming-v*', 'esphome-v*']
   # the Node addons built and tested on every platform, nothing published: before an npm-v tag
   workflow_dispatch:
 
@@ -184,6 +184,35 @@ jobs:
           for d in node/build/node-* packages/alkove; do
             if [ -n "$(npm view "$(jq -r '.name + "@" + .version' "$d/package.json")" version 2>/dev/null)" ]; then echo "$d: already on npm"; else npm publish "./$d" --access public; fi
           done
+
+  # @alkove/react-native or its LiveKit package, by trusted publishing; the first carries the XCFramework of the Swift release Package.swift names
+  react-native:
+    if: startsWith(github.ref_name, 'react-native-v') || startsWith(github.ref_name, 'react-native-livekit-v')
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DIR: ${{ startsWith(github.ref_name, 'react-native-livekit-v') && 'react-native/livekit' || 'react-native' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: npm install -g npm@^11.5.1
+      - run: test "$(jq -r .version "$DIR/package.json")" = "${GITHUB_REF_NAME##*-v}"
+      - run: corepack enable && yarn install --immutable
+        working-directory: react-native
+      - if: env.DIR == 'react-native'
+        run: |
+          v=$(sed -n 's/^let version = "\(.*\)"/\1/p' Package.swift)
+          gh release download "v$v" -p AlkoveFFI.xcframework.zip -D ios/build
+          echo "$(sed -n 's/^let checksum = "\(.*\)"/\1/p' Package.swift)  ios/build/AlkoveFFI.xcframework.zip" | sha256sum -c
+      - run: npm publish --access public
+        working-directory: ${{ env.DIR }}
 
   # the integration the tag names, built and checked against the tag's version
   integration:
