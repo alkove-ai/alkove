@@ -135,12 +135,12 @@ The same turns through the SDK's chain, alkove-focus-1 then Cue, as an agent inp
 
 | | Turns cut off | Median latency | 90th percentile |
 |---|---|---|---|
-| Cue, defaults | 21.6 % | 552 ms | 1340 ms |
-| Silence alone, 0.7 s | 24.2 % | 835 ms | 1052 ms |
-| Cue, threshold 0.4 | 40.8 % | 290 ms | 958 ms |
-| Smart Turn v3.2 as Pipecat runs it | 41.3 % | 343 ms | 2853 ms |
+| Cue, defaults | 19.2 % | 603 ms | 1488 ms |
+| Silence alone, 0.7 s | 24.2 % | 835 ms | 1050 ms |
+| Cue, threshold 0.4 | 37.9 % | 305 ms | 1032 ms |
+| Smart Turn v3.2 as Pipecat runs it | 41.3 % | 343 ms | 2860 ms |
 
-Between 24 and 37 % of turns cut off, Cue answers about 290 ms sooner than a silence alone at the same share, and waits longer when it is unsure; against Smart Turn as Pipecat runs it (read once 0.2 s into each pause, else 3 s of silence), Cue at threshold 0.4 is ahead on all three. The head hears the voice, not the words.
+Between 24 and 37 % of turns cut off, Cue answers about 300 ms sooner than a silence alone at the same share, and waits longer when it is unsure; against Smart Turn as Pipecat runs it (read once 0.2 s into each pause, else 3 s of silence), Cue at threshold 0.4 is ahead on all three. The head hears the voice, not the words.
 
 ## Limitations
 

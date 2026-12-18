@@ -147,9 +147,9 @@
   {
    "id": "speed-native",
    "data": [],
-   "protocol": "crates/engine/examples/bench.rs on the published file, release build of alkove-next 2441ea5: one thread pinned to the fastest core on the phone, 3000 runs of each plan back to back on fixed random inputs, the median of 5 passes. Cue runs its three plans (speech, vad, turn) once per 480 samples (30 ms). On the Mac (Apple M1 Max), one thread unpinned, counted only when alkove-cue-1-preview gave back its published 90 \u00b5s before and after (90.9 / 90.1). Measured 2026-11-29.",
+   "protocol": "crates/engine/examples/bench.rs on the published file, release build of alkove-next 2441ea5: one thread pinned to the fastest core on the phone, 3000 runs of each plan back to back on fixed random inputs, the median of 5 passes. Cue runs its three plans (speech, vad, turn) once per 480 samples (30 ms). On the Mac (Apple M1 Max), one thread unpinned, counted only when alkove-cue-1-preview gave back its published 90 µs before and after (90.9 / 90.1). Measured 2026-11-29.",
    "metrics": {
-    "us_per_run": "\u00b5s per 30 ms step, the three plans",
+    "us_per_run": "µs per 30 ms step, the three plans",
     "ms_per_second": "ms per second of audio"
    },
    "results": {
@@ -457,122 +457,122 @@
    },
    "results": {
     "Cue, defaults (threshold 0.6, minPause 0.3 s, maxPause 1.5 s)": {
-     "cut_pct": 21.6,
-     "median_ms": 552,
-     "p90_ms": 1340,
+     "cut_pct": 19.2,
+     "median_ms": 603,
+     "p90_ms": 1488,
      "languages": {
       "en": {
-       "cut_pct": 21.0,
-       "median_ms": 454
-      },
-      "fr": {
-       "cut_pct": 15.5,
-       "median_ms": 654
-      },
-      "es": {
-       "cut_pct": 26.5,
+       "cut_pct": 19.5,
        "median_ms": 494
       },
+      "fr": {
+       "cut_pct": 14.2,
+       "median_ms": 749
+      },
+      "es": {
+       "cut_pct": 24.2,
+       "median_ms": 524
+      },
       "it": {
-       "cut_pct": 20.5,
-       "median_ms": 554
-      },
-      "pt": {
-       "cut_pct": 31.5,
-       "median_ms": 504
-      },
-      "de": {
-       "cut_pct": 21.0,
+       "cut_pct": 17.0,
        "median_ms": 599
       },
+      "pt": {
+       "cut_pct": 28.5,
+       "median_ms": 524
+      },
+      "de": {
+       "cut_pct": 19.0,
+       "median_ms": 644
+      },
       "nl": {
-       "cut_pct": 15.0,
-       "median_ms": 604
+       "cut_pct": 11.8,
+       "median_ms": 684
       }
      }
     },
     "Cue, threshold 0.4 (minPause 0, maxPause 1.5 s)": {
-     "cut_pct": 40.8,
-     "median_ms": 290,
-     "p90_ms": 958,
+     "cut_pct": 37.9,
+     "median_ms": 305,
+     "p90_ms": 1032,
      "languages": {
       "en": {
-       "cut_pct": 42.2,
-       "median_ms": 164
+       "cut_pct": 41.5,
+       "median_ms": 169
       },
       "fr": {
-       "cut_pct": 34.2,
-       "median_ms": 364
+       "cut_pct": 28.7,
+       "median_ms": 389
       },
       "es": {
-       "cut_pct": 47.0,
-       "median_ms": 264
+       "cut_pct": 44.8,
+       "median_ms": 274
       },
       "it": {
-       "cut_pct": 38.8,
-       "median_ms": 284
+       "cut_pct": 34.8,
+       "median_ms": 299
       },
       "pt": {
-       "cut_pct": 51.2,
+       "cut_pct": 49.8,
        "median_ms": 294
       },
       "de": {
-       "cut_pct": 38.2,
-       "median_ms": 334
+       "cut_pct": 35.8,
+       "median_ms": 354
       },
       "nl": {
-       "cut_pct": 34.0,
-       "median_ms": 329
+       "cut_pct": 30.0,
+       "median_ms": 354
       }
      }
     },
     "Smart Turn v3.2 as Pipecat runs it (0.5, else 3 s of silence)": {
      "cut_pct": 41.3,
      "median_ms": 343,
-     "p90_ms": 2853,
+     "p90_ms": 2860,
      "languages": {
       "en": {
-       "cut_pct": 33.8,
+       "cut_pct": 33.0,
        "median_ms": 244
       },
       "fr": {
-       "cut_pct": 39.0,
+       "cut_pct": 40.5,
        "median_ms": 354
       },
       "es": {
-       "cut_pct": 48.8,
+       "cut_pct": 49.0,
        "median_ms": 334
       },
       "it": {
-       "cut_pct": 39.8,
+       "cut_pct": 39.2,
        "median_ms": 354
       },
       "pt": {
-       "cut_pct": 50.2,
+       "cut_pct": 49.5,
        "median_ms": 354
       },
       "de": {
-       "cut_pct": 39.2,
+       "cut_pct": 39.5,
        "median_ms": 384
       },
       "nl": {
-       "cut_pct": 38.2,
+       "cut_pct": 38.5,
        "median_ms": 374
       }
      }
     },
     "silence 0.5 s": {
      "cut_pct": 37.4,
-     "median_ms": 621,
-     "p90_ms": 827,
+     "median_ms": 620,
+     "p90_ms": 826,
      "languages": {
       "en": {
-       "cut_pct": 40.2,
+       "cut_pct": 40.5,
        "median_ms": 474
       },
       "fr": {
        "cut_pct": 45.0,
-       "median_ms": 624
+       "median_ms": 614
       },
       "es": {
        "cut_pct": 40.5,
@@ -587,7 +587,7 @@
        "median_ms": 644
       },
       "de": {
-       "cut_pct": 34.5,
+       "cut_pct": 34.8,
        "median_ms": 664
       },
       "nl": {
@@ -599,10 +599,10 @@
     "silence 0.7 s": {
      "cut_pct": 24.2,
      "median_ms": 835,
-     "p90_ms": 1052,
+     "p90_ms": 1050,
      "languages": {
       "en": {
-       "cut_pct": 25.5,
+       "cut_pct": 25.8,
        "median_ms": 684
       },
       "fr": {
@@ -614,15 +614,15 @@
        "median_ms": 834
       },
       "it": {
-       "cut_pct": 20.2,
+       "cut_pct": 20.0,
        "median_ms": 864
       },
       "pt": {
        "cut_pct": 26.8,
-       "median_ms": 859
+       "median_ms": 864
       },
       "de": {
-       "cut_pct": 22.5,
+       "cut_pct": 22.8,
        "median_ms": 884
       },
       "nl": {
@@ -632,12 +632,12 @@
      }
     },
     "silence 1.0 s": {
-     "cut_pct": 11.6,
+     "cut_pct": 11.7,
      "median_ms": 1137,
-     "p90_ms": 1363,
+     "p90_ms": 1359,
      "languages": {
       "en": {
-       "cut_pct": 12.2,
+       "cut_pct": 12.5,
        "median_ms": 984
       },
       "fr": {
@@ -657,7 +657,7 @@
        "median_ms": 1164
       },
       "de": {
-       "cut_pct": 9.5,
+       "cut_pct": 9.8,
        "median_ms": 1184
       },
       "nl": {
@@ -674,17 +674,17 @@
       "Silence alone, 0.7 s": {
        "cut_pct": 24.2,
        "silence_median_ms": 835,
-       "cue_median_ms": 547
+       "cue_median_ms": 533
       },
       "silence 0.5 s": {
        "cut_pct": 37.4,
-       "silence_median_ms": 621,
-       "cue_median_ms": 324
+       "silence_median_ms": 620,
+       "cue_median_ms": 327
       },
       "silence 1.0 s": {
-       "cut_pct": 11.6,
+       "cut_pct": 11.7,
        "silence_median_ms": 1137,
-       "cue_median_ms": 1044
+       "cue_median_ms": 1017
       }
      }
     }
