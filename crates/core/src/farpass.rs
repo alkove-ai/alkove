@@ -203,6 +203,10 @@ impl FarPass {
         self.pooled = self.seen.saturating_sub(WIN);
     }
 
+    pub fn pooling(&self) -> bool {
+        self.pool.on
+    }
+
     // the wake word's audio as the start of the sample
     pub fn seed(&mut self, pcm: &[f32]) {
         self.pool.seed(pcm);

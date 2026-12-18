@@ -509,17 +509,25 @@ impl Chain {
         if m.focus && !before.focus {
             self.focus.reset();
         }
-        self.pool();
+        // a new mode that still lets the separator read keeps the windows gathered: starting the pool again would forget them
+        let want = self.wants_sample();
+        if let Some(fp) = self.farpass.as_mut().filter(|fp| fp.pooling() != want) {
+            fp.pool(want);
+        }
         self.told_mode = Some(m);
     }
 
     // the sample is looked for in the stream only while the separator may read it
     fn pool(&mut self) {
-        let m = self.load.mode();
-        let want = self.focus.is_told() && !self.focus.has_sample() && m.focus && m.separator;
+        let want = self.wants_sample();
         if let Some(fp) = &mut self.farpass {
             fp.pool(want);
         }
+    }
+
+    fn wants_sample(&self) -> bool {
+        let m = self.load.mode();
+        self.focus.is_told() && !self.focus.has_sample() && m.focus && m.separator
     }
 
     pub fn mode(&self) -> Mode {
@@ -905,6 +913,33 @@ mod tests {
         let (split, modes, on) = run(None, Some(12.0));
         assert!(split < 600 && modes.last() == Some(&false) && !on, "{split} {modes:?} {on}");
         assert_eq!(run(Some(false), Some(12.0)).0, 1000);
+    }
+
+    #[test]
+    fn a_thread_more_keeps_the_sample_being_gathered() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/alkove");
+        let read = |n: &str| std::fs::read(root.join(n)).ok().map(|b| Arc::new(Model::load(&b).unwrap()));
+        let (Some(f), Some(t)) = (read(".cache/models/alkove-focus-1.alk"), read(".cache/models/alkove-timbre-1.alk")) else { return };
+        let print: Vec<f32> = std::fs::read(root.join("test/fixtures/enroll.timbre.f32")).unwrap().as_chunks::<4>().0.iter().take(192).map(|b| f32::from_le_bytes(*b)).collect();
+        let b = std::fs::read(root.join("test/fixtures/mix.wav")).unwrap();
+        let at = b.windows(4).position(|w| w == b"data").unwrap() + 8;
+        let pcm: Vec<f32> = b[at..].as_chunks::<2>().0.iter().map(|s| i16::from_le_bytes(*s) as f32 / 32768.0).collect();
+        // `ms`: a hop's milliseconds on one thread, shared by the threads the chain runs
+        let run = |ms: f64| {
+            let mut ch = Chain::new(&f, None, ChainOptions { print: Some(print.clone()), low_power: Some(false), normalize: false, ..ChainOptions::default() }).unwrap();
+            ch.attach_timbre(&t).unwrap();
+            let (mut events, mut out, mut threads) = (Vec::new(), Vec::new(), 1);
+            for hop in pcm.as_chunks::<HOP>().0.iter().cycle().take(1500) {
+                events.clear();
+                out.extend(ch.step(hop, &mut events).iter().map(|x| x.to_bits()));
+                ch.spent(ms / ch.mode().threads as f64);
+                threads = threads.max(ch.mode().threads);
+            }
+            (out, ch.focus.has_sample(), threads)
+        };
+        let ((fast, learned, one), (slow, _, more)) = (run(1.0), run(30.0));
+        assert!(learned && one == 1 && more > 1, "{learned} {one} {more}");
+        assert!(fast == slow);
     }
 
     #[test]
