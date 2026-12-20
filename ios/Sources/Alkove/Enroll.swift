@@ -14,6 +14,7 @@ public final class WordEnrollment: @unchecked Sendable {
     private var task: Task<Enrolled, Error>!
     private let lock = Lock()
     private var input: EnrollInput?
+    var mode: Mode? { lock { input }?.mode }
 
     init(text: String, lang: [String], source: @escaping () -> AudioSource) {
         var c: AsyncStream<Event>.Continuation!

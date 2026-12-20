@@ -376,7 +376,12 @@ final class InputTests: XCTestCase {
         let speech = Fixtures.wav("speech.wav")
         let quiet = silence(1)
         let script = quiet + speech + quiet + speech + quiet + speech + quiet + speech + quiet
-        let e = WordEnrollment(text: "amendement", lang: ["fr"]) { ScriptedSource(script) }
+        let source = ScriptedSource(script)
+        let live = Box<WordEnrollment?>(nil)
+        // the recording waits for Spot: read while it loads, no take would be heard
+        source.ready = { live.value?.mode == .spot }
+        let e = WordEnrollment(text: "amendement", lang: ["fr"]) { source }
+        live.value = e
         let takes = Box(0)
         let t = Task { for await ev in e.events { if case .take = ev { takes.update { $0 += 1 } } } }
         let r = try await e.result()
