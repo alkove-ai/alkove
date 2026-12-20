@@ -2,6 +2,10 @@ use std::f64::consts::PI;
 
 use super::Meta;
 
+// seconds: half the fade between pulses and noise, and the window over which a fricative's spectrum is averaged
+const RAMP: f64 = 0.004;
+const STILL: f64 = 0.060;
+
 struct Fft {
     n: usize,
     rev: Vec<usize>,
@@ -58,6 +62,47 @@ fn hann(n: usize) -> Vec<f64> {
     (0..n).map(|k| 0.5 - 0.5 * (2.0 * PI * k as f64 / n as f64).cos()).collect()
 }
 
+// the rows of `x`, each `width` wide, averaged over time by a Hann window of `over` rows (an odd number); fewer rows than that: their mean
+fn averaged(x: &[f64], width: usize, over: usize) -> Vec<f64> {
+    let rows = x.len() / width;
+    let reach = over / 2;
+    let w: Vec<f64> = (1..=over).map(|k| 0.5 - 0.5 * (2.0 * PI * k as f64 / (over + 1) as f64).cos()).collect();
+    let mut out = vec![0f64; x.len()];
+    for (t, row) in out.chunks_mut(width).enumerate() {
+        let (from, to) = if rows < over { (0, rows) } else { (t.saturating_sub(reach), (t + reach + 1).min(rows)) };
+        let weight = |r: usize| if rows < over { 1.0 } else { w[r + reach - t] };
+        let total: f64 = (from..to).map(weight).sum();
+        for r in from..to {
+            let k = weight(r) / total;
+            row.iter_mut().zip(&x[r * width..]).for_each(|(o, v)| *o += k * v);
+        }
+    }
+    out
+}
+
+// 1 where the frame is unvoiced, by sample, with ramps of `reach` samples on each side of the change
+fn unvoiced(voiced: &[bool], hop: usize, reach: usize) -> Vec<f64> {
+    let n = voiced.len() * hop;
+    let w: Vec<f64> = hann(2 * reach + 2)[1..].to_vec();
+    let total: f64 = w.iter().sum();
+    let mut sums = vec![0f64; w.len() + 1];
+    for (k, x) in w.iter().enumerate() {
+        sums[k + 1] = sums[k] + x / total;
+    }
+    let mut out = vec![0f64; n];
+    for (f, _) in voiced.iter().enumerate().filter(|(_, v)| !**v) {
+        // the share of the window that falls in frame f, the first and last frames held beyond the ends
+        let (a, b) = (if f == 0 { isize::MIN / 2 } else { (f * hop) as isize }, if f + 1 == voiced.len() { isize::MAX / 2 } else { ((f + 1) * hop) as isize });
+        let (from, to) = ((f * hop).saturating_sub(reach), ((f + 1) * hop + reach).min(n));
+        for (i, o) in out.iter_mut().enumerate().take(to).skip(from) {
+            let first = i as isize - reach as isize;
+            let cut = |x: isize| sums[x.saturating_sub(first).clamp(0, w.len() as isize) as usize];
+            *o += cut(b) - cut(a);
+        }
+    }
+    out
+}
+
 pub(super) struct Vocoder {
     sr: f64,
     hop: usize,
@@ -111,8 +156,8 @@ impl Vocoder {
             .collect()
     }
 
-    // the source's STFT times each frame's response (cepstrum `ceps(t, buffer)` written into a zeroed buffer), back to samples
-    fn shape(fft: &(Fft, usize, Vec<f64>), source: &[f64], mut ceps: impl FnMut(usize, &mut [f64])) -> Vec<f64> {
+    // the source's STFT times each frame's response (cepstrum `ceps(t, buffer)` written into a zeroed buffer), back to samples; within each of `still`'s spans of frames, the response's power is averaged over `over` frames
+    fn shape(fft: &(Fft, usize, Vec<f64>), source: &[f64], still: &[(usize, usize)], over: usize, mut ceps: impl FnMut(usize, &mut [f64])) -> Vec<f64> {
         let (f, hop, win) = fft;
         let n = f.n;
         let (s, half) = (source.len(), n / 2);
@@ -122,11 +167,30 @@ impl Vocoder {
         let mut env = vec![0f64; l + n];
         let (mut re, mut im) = (vec![0f64; n], vec![0f64; n]);
         let (mut cr, mut ci) = (vec![0f64; n], vec![0f64; n]);
-        for t in 0..frames {
+        let mut response = |t: usize, cr: &mut [f64], ci: &mut [f64]| {
             cr.fill(0.0);
             ci.fill(0.0);
-            ceps(t, &mut cr);
-            f.run(&mut cr, &mut ci, false);
+            ceps(t, cr);
+            f.run(cr, ci, false);
+            cr[..=half].iter_mut().for_each(|x| *x = x.clamp(-14.0, 6.0).exp());
+        };
+        let stilled: Vec<(usize, Vec<f64>)> = still
+            .iter()
+            .map(|&(a, b)| {
+                let mut power = Vec::with_capacity((b - a) * (half + 1));
+                for t in a..b {
+                    response(t, &mut cr, &mut ci);
+                    power.extend(cr[..=half].iter().map(|x| x * x));
+                }
+                (a, averaged(&power, half + 1, over))
+            })
+            .collect();
+        for t in 0..frames {
+            response(t, &mut cr, &mut ci);
+            if let Some((a, power)) = stilled.iter().find(|(a, p)| t >= *a && (t - a) * (half + 1) < p.len()) {
+                let row = &power[(t - a) * (half + 1)..];
+                cr[..=half].iter_mut().zip(row).for_each(|(m, p)| *m = p.sqrt());
+            }
             for k in 0..n {
                 let u = (t * hop + k) as isize - half as isize;
                 re[k] = if u >= 0 && (u as usize) < s { source[u as usize] * win[k] } else { 0.0 };
@@ -134,7 +198,7 @@ impl Vocoder {
             }
             f.run(&mut re, &mut im, false);
             for b in 0..=half {
-                let (mag, ph) = (cr[b].clamp(-14.0, 6.0).exp(), ci[b]);
+                let (mag, ph) = (cr[b], ci[b]);
                 let (gr, gi) = (mag * ph.cos(), mag * ph.sin());
                 let (a, c) = (re[b] * gr - im[b] * gi, re[b] * gi + im[b] * gr);
                 re[b] = a;
@@ -156,14 +220,23 @@ impl Vocoder {
     }
 
     /// The two heads over `f0.len()` frames (harmonic [frames][hh], noise [frames][nh]) and the pitch in Hz -> samples; `noise` one per sample, or none.
-    pub(super) fn run(&self, h: &[f32], nz: &[f32], f0: &[f32], noise: Option<&[f32]>) -> Vec<f32> {
+    /// Two corrections of what the networks ask, which crackles in the fricatives: unvoiced frames are excited by noise, not by pulses, and within each span of `still` the spectrum moves slowly.
+    pub(super) fn run(&self, h: &[f32], nz: &[f32], f0: &[f32], voiced: &[bool], still: &[(usize, usize)], noise: Option<&[f32]>) -> Vec<f32> {
         let frames = f0.len();
         let (hh, nh) = self.heads();
         let (nc, na) = (self.causal.len(), self.anti.len());
         let steps = self.hop / self.harmonic.1;
         let n = self.harmonic.0.n;
-        let pulses = self.pulses(f0);
-        let mut wave = Self::shape(&self.harmonic, &pulses, |j, buf| {
+        let mut source = self.pulses(f0);
+        if let Some(noise) = noise {
+            let breath = unvoiced(voiced, self.hop, (RAMP * self.sr) as usize);
+            for ((x, u), b) in source.iter_mut().zip(breath).zip(noise.iter().rev()) {
+                *x = *x * (1.0 - u).max(0.0).sqrt() + *b as f64 * u.sqrt();
+            }
+        }
+        let over = |hop: usize| ((STILL * self.sr / hop as f64).round() as usize | 1).max(3);
+        let spans = |steps: usize| -> Vec<(usize, usize)> { still.iter().map(|&(a, b)| (a * steps, b * steps)).collect() };
+        let mut wave = Self::shape(&self.harmonic, &source, &spans(steps), over(self.harmonic.1), |j, buf| {
             let s = j.min(steps * frames - 1);
             let (here, next) = (s / steps, ((s + 1) / steps).min(frames - 1));
             let (a, b) = (&h[here * hh..], &h[next * hh..]);
@@ -179,7 +252,7 @@ impl Vocoder {
             let steps = self.hop / self.shaped.1;
             let nc = self.noise.len();
             let src: Vec<f64> = noise.iter().map(|&x| x as f64).collect();
-            let shaped = Self::shape(&self.shaped, &src, |j, buf| {
+            let shaped = Self::shape(&self.shaped, &src, &spans(steps), over(self.shaped.1), |j, buf| {
                 let s = j.min(steps * frames - 1);
                 let a = &nz[(s / steps) * nh..];
                 for k in 0..nc {
@@ -192,5 +265,32 @@ impl Vocoder {
             }
         }
         wave.into_iter().map(|x| x as f32).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn averaging_keeps_a_steady_spectrum_and_the_mean_of_a_short_one() {
+        let steady = vec![2.0; 3 * 20];
+        assert!(averaged(&steady, 3, 5).iter().all(|x| (x - 2.0).abs() < 1e-12));
+        assert_eq!(averaged(&[1.0, 10.0, 3.0, 30.0], 2, 5), [2.0, 20.0, 2.0, 20.0]);
+        let mut jump = vec![0.0; 21];
+        jump[10] = 1.0;
+        let got = averaged(&jump, 1, 5);
+        assert!((got.iter().sum::<f64>() - 1.0).abs() < 1e-12 && got[10] < 0.5 && got[7] == 0.0);
+    }
+
+    #[test]
+    fn breath_fills_the_unvoiced_frames_and_nothing_else() {
+        let u = unvoiced(&[true, false, false, true, false], 256, 96);
+        assert_eq!(u.len(), 5 * 256);
+        assert!(u[..256 - 97].iter().all(|&x| x == 0.0));
+        assert!(u[256 + 97..3 * 256 - 97].iter().all(|&x| (x - 1.0).abs() < 1e-12));
+        assert!((u[256] - 0.5).abs() < 0.02 && (u[5 * 256 - 1] - 1.0).abs() < 1e-12);
+        assert!(u.windows(2).all(|w| (w[1] - w[0]).abs() < 0.02));
+        assert!(unvoiced(&[true; 3], 256, 96).iter().all(|&x| x == 0.0));
     }
 }

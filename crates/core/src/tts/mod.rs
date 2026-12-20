@@ -13,6 +13,8 @@ const PASSAGE: usize = 320;
 const SENTENCE_PAUSE: f64 = 0.4;
 const PARAGRAPH_PAUSE: f64 = 0.9;
 const PEAK: f32 = 0.99;
+// the sounds whose spectrum the vocoder holds steady: the networks move it at every frame there, which crackles
+const FRICATIVES: [&str; 4] = ["s", "f", "ʃ", "ʁ"];
 
 type Mix = (String, f32, Vec<(String, f32)>);
 // a passage's audio and the frames of each symbol, none when it is too long for one call
@@ -407,7 +409,17 @@ impl Tts {
             let mut r = Rng(0x9E37_79B9_7F4A_7C15 ^ seed.wrapping_mul(0x2545_F491_4F6C_DD1D));
             (0..total * m.hop).map(|_| r.normal()).collect()
         });
-        let wave = self.vocoder.run(&out[0], &out[1], &f0, source.as_deref());
+        let voiced: Vec<bool> = (0..total).map(|f| cond[3 * f + 1] > 0.0).collect();
+        let mut end = 0;
+        let still: Vec<(usize, usize)> = symbols
+            .iter()
+            .zip(&durations)
+            .filter_map(|(&s, &d)| {
+                end += d as usize;
+                (d >= 2 && m.names.get(s as usize).is_some_and(|n| FRICATIVES.contains(&n.as_str()))).then_some((end - d as usize, end))
+            })
+            .collect();
+        let wave = self.vocoder.run(&out[0], &out[1], &f0, &voiced, &still, source.as_deref());
         if wave.iter().any(|x| !x.is_finite()) {
             return Err(Error::Model("tts: the model's audio is not finite"));
         }
