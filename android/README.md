@@ -14,8 +14,8 @@ dependencyResolutionManagement {
 
 // build.gradle.kts
 dependencies {
-    implementation("ai.alkove:alkove:0.6.3")
-    implementation("ai.alkove:alkove-livekit:0.6.3") // Focus in a LiveKit room
+    implementation("ai.alkove:alkove:0.6.4")
+    implementation("ai.alkove:alkove-livekit:0.6.4") // Focus in a LiveKit room
 }
 ```
 

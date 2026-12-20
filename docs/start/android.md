@@ -17,7 +17,7 @@ dependencyResolutionManagement {
 
 // build.gradle.kts
 dependencies {
-    implementation("ai.alkove:alkove:0.6.3")
+    implementation("ai.alkove:alkove:0.6.4")
 }
 ```
 
@@ -154,7 +154,7 @@ scope.launch { input.reading.collect { highlight(it.index) } }
 ## In a LiveKit room
 
 ```kotlin
-implementation("ai.alkove:alkove-livekit:0.6.3")   // from maven.alkove.ai, as above
+implementation("ai.alkove:alkove-livekit:0.6.4")   // from maven.alkove.ai, as above
 ```
 
 ```kotlin
