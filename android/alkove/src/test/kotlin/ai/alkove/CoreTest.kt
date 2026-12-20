@@ -170,6 +170,7 @@ class CoreTest {
     private fun onlyMyVoice(mine: Voiceprint, reference: Voiceprint, timbre: Timbre): List<Event> {
         val opts = agentPipelineOptions(AgentOptions(voiceprint = mine, onlyMyVoice = true), mine, mapOf("format" to "f32", "rate" to 16000, "chunkMs" to 32, "audio" to false, "utterance" to false))
         assertEquals(true, opts["onlyMyVoice"])
+        assertEquals(listOf(false, true), listOf(opts, agentPipelineOptions(AgentOptions(anyWhisper = true), null, emptyMap())).map { it["anyWhisper"] })
         val p = Native.pipelineNew(models.ptr("focus"), models.ptr("cue"), 0, models.ptr("timbre"), Values.encode(opts))
         val coach = Native.coachNew(Values.encode(mapOf("reference" to reference.value)))
         try {

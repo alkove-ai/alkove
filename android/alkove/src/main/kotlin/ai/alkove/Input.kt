@@ -925,6 +925,8 @@ data class AgentOptions @JvmOverloads constructor(
     val langs: List<String> = emptyList(),
     /** True: a whisper of half a second or more passes as the microphone gives it, Focus removing whispers (diag `speech.whisper`); Cue then runs a second time, on the microphone. */
     val whispers: Boolean = false,
+    /** With `whispers` and `onlyMyVoice`, true: a whisper passes though a print cannot tell whose it is; false, it stays out. */
+    val anyWhisper: Boolean = false,
 ) {
     init {
         checkVoice(voiceprint)
@@ -944,6 +946,7 @@ internal fun agentPipelineOptions(opts: AgentOptions, print: Voiceprint?, output
         "interrupt" to true,
         "wake" to (opts.wake != null),
         "onlyMyVoice" to opts.onlyMyVoice,
+        "anyWhisper" to opts.anyWhisper,
     )
 
 /**

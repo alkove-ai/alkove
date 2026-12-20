@@ -121,6 +121,13 @@ describe('a whisper', () => {
     expect(events.filter((e) => e.type === 'speechstart').map((e) => e.start)).toEqual([0.134])
     expect(utterances.length).toBe(1)
   })
+
+  it('stays out with onlyMyVoice, unless anyWhisper', () => {
+    const whisper = concat(wav('whisper.wav'), silence(2))
+    const told = (anyWhisper: boolean) => feed(engine.pipeline({ chain: { whispers: true }, onlyMyVoice: true, anyWhisper, output: OUTPUT }), whisper).events.filter((e) => e.type === 'speechstart' || e.code === 'speech.whisper')
+    expect(told(false).filter((e) => e.code === 'speech.whisper')).toEqual([])
+    expect(told(true).map((e) => (e.data as { start: number } | undefined)?.start ?? e.start)).toEqual([0.134, 0.134])
+  })
 })
 
 describe('a quiet microphone', () => {

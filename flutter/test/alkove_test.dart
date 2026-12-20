@@ -74,12 +74,13 @@ void main() {
   });
 
   test('an agent input: its options as JSON, its events decoded in order, its status and mode followed', () async {
-    final input = await AgentInput.start(const AgentOptions(langs: ['fr', 'en'], lowPower: true, wake: WakeWords(['hey alkove'], lang: ['fr'])));
+    final input = await AgentInput.start(const AgentOptions(langs: ['fr', 'en'], lowPower: true, onlyMyVoice: true, whispers: true, anyWhisper: true, wake: WakeWords(['hey alkove'], lang: ['fr'])));
     final a = args('start');
     final o = jsonDecode(a['options'] as String) as Map;
     expect(a['kind'], 'agent');
     expect(o['langs'], ['fr', 'en']);
     expect(o['lowPower'], true);
+    expect([o['onlyMyVoice'], o['whispers'], o['anyWhisper']], [true, true, true]);
     expect(o['wake'], {'words': ['hey alkove'], 'lang': ['fr'], 'context': 'pause'});
     expect(o['audio'], false);
     final id = a['id'] as int;

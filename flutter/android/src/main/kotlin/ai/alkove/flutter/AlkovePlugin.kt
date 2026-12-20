@@ -383,6 +383,7 @@ class AlkovePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, EventChanne
                 lowPower = if (o.has("lowPower") && !o.isNull("lowPower")) o.getBoolean("lowPower") else null,
                 langs = o.optJSONArray("langs")?.let(::strings).orEmpty(),
                 whispers = o.optBoolean("whispers"),
+                anyWhisper = o.optBoolean("anyWhisper"),
             )
         }
 

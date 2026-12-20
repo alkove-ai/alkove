@@ -93,7 +93,7 @@ With a print, Focus already keeps only the user's voice. `onlyMyVoice: true` als
 - Another voice's phrase gives no `speechstart`, `utterance` or `turnend`, but a diag `speech.other-voice` with its `start` and `voice`, its likeness to the print. For the user's turn it counts as a pause.
 - A phrase told, then heard whole at its next pause, that turns out to be another voice's comes as `speechcancel` and the same diag.
 - It checks against the input's `voiceprint`, or the print the input learns once it is ready ([below](#your-agents-voice-farend)), or else the voice of the last wake word (`wake`). Until there is one, phrases pass as they are.
-- A print says nothing of a whisper: with `onlyMyVoice`, [whispers](/docs/models/focus/#whispers) stay out.
+- A print says nothing of a whisper: with `onlyMyVoice`, [whispers](/docs/models/focus/#whispers) stay out, unless `anyWhisper` is on.
 
 ## Mute and hold to talk
 

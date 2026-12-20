@@ -279,6 +279,12 @@ test('onlyMyVoice goes to the native side as it is', async () => {
   expect(JSON.parse(mockCalls[0]!.split(' agent ')[1]!)).toEqual({ onlyMyVoice: true, audio: false, utterances: false });
 });
 
+test('anyWhisper goes to the native side as it is', async () => {
+  mount(() => useAgentInput({ onlyMyVoice: true, whispers: true, anyWhisper: true }));
+  await flush();
+  expect(JSON.parse(mockCalls[0]!.split(' agent ')[1]!)).toEqual({ onlyMyVoice: true, whispers: true, anyWhisper: true, audio: false, utterances: false });
+});
+
 test('langs go to the native side as they are: the language of each utterance', async () => {
   mount(() => useAgentInput({ langs: ['fr', 'en'] }));
   await flush();

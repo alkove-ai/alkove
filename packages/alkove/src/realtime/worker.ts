@@ -36,6 +36,7 @@ export interface RealtimeOptions {
   transcript?: TranscriptJSON
   verify?: boolean
   onlyMyVoice?: boolean
+  anyWhisper?: boolean
   chain?: ChainOptions & { levels?: boolean; near?: boolean; whispers?: boolean }
   words?: WordJSON[]
   context?: Context
@@ -91,6 +92,7 @@ function realtime(id: number, opts: RealtimeOptions, bg: MessagePort | null, out
     chain: chained ? (opts.chain ?? {}) : null,
     verify: !!(opts.verify && bg),
     onlyMyVoice: !!(opts.onlyMyVoice && bg && chained),
+    anyWhisper: !!opts.anyWhisper,
     learn: !!(opts.learn && bg),
     keepRecent: opts.keepRecent ?? 0,
     trace: !!opts.trace,

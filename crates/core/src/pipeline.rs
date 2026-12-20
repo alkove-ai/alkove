@@ -53,6 +53,8 @@ pub struct PipelineOptions {
     pub verify: bool,
     // with a chain and a print: a phrase is the app's only once Timbre has heard the print's voice in it
     pub only_my_voice: bool,
+    // with onlyMyVoice and the chain's whispers: a whisper passes though nothing tells whose it is
+    pub any_whisper: bool,
     pub learn: bool,
     pub keep_recent: f64,
     pub trace: bool,
@@ -72,7 +74,7 @@ pub struct PipelineOptions {
 }
 
 impl PipelineOptions {
-    // { chain: options | null, verify, onlyMyVoice, learn, keepRecent, trace, stats, output: { format, rate, chunkMs, audio, utterance } | null, words, context, wake, enroll: { word, takes } | null, whispers, turn: true | { threshold, minPause, maxPause }, interrupt: true | { minDuration } (an agent's input; off by default) }
+    // { chain: options | null, verify, onlyMyVoice, anyWhisper, learn, keepRecent, trace, stats, output: { format, rate, chunkMs, audio, utterance } | null, words, context, wake, enroll: { word, takes } | null, whispers, turn: true | { threshold, minPause, maxPause }, interrupt: true | { minDuration } (an agent's input; off by default) }
     pub fn from_value(v: &Value) -> Result<PipelineOptions, Error> {
         let flag = |k: &str| v.get(k).and_then(Value::bool).unwrap_or(false);
         let output = match v.get("output") {
@@ -97,6 +99,7 @@ impl PipelineOptions {
             },
             verify: flag("verify"),
             only_my_voice: flag("onlyMyVoice"),
+            any_whisper: flag("anyWhisper"),
             learn: flag("learn"),
             keep_recent: v.get("keepRecent").and_then(Value::num).unwrap_or(0.0),
             trace: flag("trace"),
@@ -513,8 +516,8 @@ impl Pipeline {
     pub fn new(focus: Option<&Arc<Model>>, cue: Option<&Arc<Model>>, spot: Option<&SpotModels>, opts: PipelineOptions) -> Result<Pipeline, Error> {
         let turns = opts.chain.as_ref().filter(|_| opts.turn.is_some() || opts.interrupt.is_some()).map(|c| Turns::new(opts.turn, opts.interrupt, &c.speech));
         let chain = match (opts.chain, focus, cue) {
-            // whose whisper it is cannot be told: with onlyMyVoice it stays out
-            (Some(o), Some(f), Some(c)) => Some(Chain::new(f, Some(c), ChainOptions { whisper: o.whisper && !opts.only_my_voice, ..o })?),
+            // whose whisper it is cannot be told: with onlyMyVoice it stays out, unless the app takes any
+            (Some(o), Some(f), Some(c)) => Some(Chain::new(f, Some(c), ChainOptions { whisper: o.whisper && (opts.any_whisper || !opts.only_my_voice), ..o })?),
             (Some(_), _, _) => return Err(Error::Missing("focus and cue")),
             _ => None,
         };
@@ -1563,6 +1566,45 @@ mod tests {
         let (_, told, _) = run(&[&whisper[..32000], &both, &whisper, &whisper].concat(), true, false);
         let time = |i: usize, k: &str| told[i].get(k).and_then(Value::num).unwrap();
         assert!(told.len() == 3 && time(2, "start") >= time(1, "at"), "a whisper told again starts where the last was over, not before");
+    }
+
+    #[test]
+    fn with_only_my_voice_any_whisper_lets_a_whisper_through_and_no_other_voice() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/alkove");
+        let load = |n: &str| std::fs::read(root.join(".cache/models").join(n)).ok().map(|b| Arc::new(Model::load(&b).unwrap()));
+        let (Some(focus), Some(cue), Some(timbre)) = (load("alkove-focus-1.alk"), load("alkove-cue-1.alk"), load("alkove-timbre-1.alk")) else { return };
+        let wav = |n: &str| {
+            let b = std::fs::read(root.join("test/fixtures").join(n)).unwrap();
+            let at = b.windows(4).position(|w| w == b"data").unwrap() + 8;
+            b[at..].as_chunks::<2>().0.iter().map(|s| i16::from_le_bytes(*s) as f32 / 32768.0).collect::<Vec<f32>>()
+        };
+        let print = Timbre::new(&timbre).unwrap().embed(&wav("enroll.wav"), "raw").unwrap().embedding().to_vec();
+        // Timbre answers someone else each time: what is told was never judged
+        let run = |pcm: &[f32], any: bool| {
+            let chain = obj([("whispers", true.into()), ("print", Value::Floats(print.clone()))]);
+            let o = obj([("chain", chain), ("onlyMyVoice", true.into()), ("anyWhisper", any.into()), ("output", obj([("utterance", true.into())]))]);
+            let mut p = Pipeline::new(Some(&focus), Some(&cue), None, PipelineOptions::from_value(&o).unwrap()).unwrap();
+            let (mut whispers, mut phrases, mut out) = (0, Vec::new(), Vec::new());
+            for hop in [pcm, &[0.0; 32000]].concat().as_chunks::<HOP>().0 {
+                out.extend_from_slice(p.step(hop, f64::INFINITY));
+                for o in p.drain().collect::<Vec<_>>() {
+                    match o {
+                        Out::Event(e) if e.get("code").and_then(Value::str) == Some("speech.whisper") => whispers += 1,
+                        Out::Utterance { start, .. } => phrases.push(start),
+                        Out::Verify { key, .. } => p.verified(key, false, 0.0),
+                        _ => {}
+                    }
+                }
+            }
+            (whispers, phrases, out)
+        };
+        let (whisper, voice) = (wav("whisper.wav"), wav("speech.wav"));
+        let (told, phrases, _) = run(&whisper, true);
+        assert!(told > 0 && phrases.first().is_some_and(|s| *s < 0.5), "the whisper is a phrase from its start: {told} {phrases:?}");
+        let (told, phrases, _) = run(&whisper, false);
+        assert!(told == 0 && phrases.is_empty(), "without it, the whisper stays out");
+        let (a, b) = (run(&voice, true), run(&voice, false));
+        assert!(a.0 == 0 && a.1.is_empty() && a.2 == b.2, "a refused voice stays out, and the sound is the same to the bit");
     }
 
     #[test]

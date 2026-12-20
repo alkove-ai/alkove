@@ -327,7 +327,7 @@ final class InputTests: XCTestCase {
             let live = Box<AgentInput?>(nil)
             let go = Box(false)
             source.ready = { go.value && live.value?.mode == .focusPrint }
-            let input = try AgentInput.start(AgentOptions(voiceprint: mine ? me : other, onlyMyVoice: true), source: source, onAudio: nil)
+            let input = try AgentInput.start(AgentOptions(voiceprint: mine ? me : other, onlyMyVoice: true, anyWhisper: mine), source: source, onAudio: nil)
             live.value = input
             wait("the models") { input.mode == .focusPrint }
             // Timbre keeps the print it had when the models started: Focus on my voice, Timbre listening for the other
@@ -340,6 +340,7 @@ final class InputTests: XCTestCase {
             input.close()
             task.cancel()
             XCTAssertEqual(input.pipelineOptions()["onlyMyVoice"], .bool(true))
+            XCTAssertEqual(input.pipelineOptions()["anyWhisper"], .bool(mine))
             XCTAssertEqual(codes().contains("speech.other-voice"), !mine, "\(codes())")
             XCTAssertEqual(codes().contains("speechend"), mine, "\(codes())")
             if !mine {

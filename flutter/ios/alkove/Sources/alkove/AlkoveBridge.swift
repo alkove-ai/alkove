@@ -307,7 +307,8 @@ import Alkove
       wake: wake,
       lowPower: o["lowPower"] as? Bool,
       langs: o["langs"] as? [String] ?? [],
-      whispers: o["whispers"] as? Bool ?? false
+      whispers: o["whispers"] as? Bool ?? false,
+      anyWhisper: o["anyWhisper"] as? Bool ?? false
     )
   }
 

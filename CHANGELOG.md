@@ -2,6 +2,10 @@
 
 The `alkove` npm package. Before 1.0, a minor version (0.2, 0.3) may break; a patch version never does. See [stability and versions](https://alkove.ai/docs/guides/stability/).
 
+## 0.6.4 (unreleased)
+
+- `anyWhisper`, with `onlyMyVoice` and `whispers`: a whisper passes as the microphone gives it, though a print cannot tell whose it is. The phrase is told without being checked; the voice that follows is checked as before, and ends the phrase where the whisper did when it is somebody else's. Off by default: without it, nothing changes. In a call's or an agent's options on the web, in `AgentOptions` on Android, iOS, React Native and Flutter. [How it works](https://alkove.ai/docs/models/focus/#whispers).
+
 ## 0.6.3 (2026-12-18)
 
 npm, PyPI, Android and Swift move to 0.6.3, with `@alkove/react-native` 0.3.4, `@alkove/react-native-livekit` 0.3.3 and Flutter's `alkove` 0.1.3 on the native SDKs 0.6.3. A patch with one default changed: a whisper passes Focus only with `whispers` on. The models do not move. The integrations, on `alkove>=0.6.0,<0.7`, take it without a release of their own; with it, a whisper no longer passes their Focus.

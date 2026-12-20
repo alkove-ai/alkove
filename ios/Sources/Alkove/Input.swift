@@ -946,10 +946,13 @@ public struct AgentOptions: Sendable {
     public var langs: [String]
     /// True: a whisper of half a second or more passes as the microphone gives it, Focus removing whispers (diag `speech.whisper`); Cue then runs a second time, on the microphone.
     public var whispers = false
+    /// With `whispers` and `onlyMyVoice`, true: a whisper passes though a print cannot tell whose it is; false, it stays out.
+    public var anyWhisper = false
 
-    public init(voiceprint: VoiceprintSource? = nil, onlyMyVoice: Bool = false, output: Output = Output(), keepRecent: Double = 0, trace: Bool = false, near: Bool = false, turn: TurnParams = TurnParams(), wake: WakeWords? = nil, lowPower: Bool? = nil, langs: [String] = [], whispers: Bool = false) {
+    public init(voiceprint: VoiceprintSource? = nil, onlyMyVoice: Bool = false, output: Output = Output(), keepRecent: Double = 0, trace: Bool = false, near: Bool = false, turn: TurnParams = TurnParams(), wake: WakeWords? = nil, lowPower: Bool? = nil, langs: [String] = [], whispers: Bool = false, anyWhisper: Bool = false) {
         self.langs = langs
         self.whispers = whispers
+        self.anyWhisper = anyWhisper
         self.lowPower = lowPower
         self.voiceprint = voiceprint
         self.onlyMyVoice = onlyMyVoice
@@ -1039,6 +1042,7 @@ public final class AgentInput: AlkoveInput, @unchecked Sendable {
         .obj([
             ("chain", chainOptions(gate: false, normalize: true, strength: 1, print: print, sample: sample, speech: nil, sleep: true, near: opts.near, lowPower: opts.lowPower, whispers: opts.whispers)),
             ("onlyMyVoice", .bool(opts.onlyMyVoice)),
+            ("anyWhisper", .bool(opts.anyWhisper)),
             ("learn", .bool(learning)),
             ("keepRecent", .num(opts.keepRecent)),
             ("trace", .bool(opts.trace)),

@@ -931,6 +931,8 @@ export abstract class AlkoveInput extends Emitter<InputEvents> {
 export interface CallOptions extends FocusOptions {
   // phrases, turns and interruptions only in the print's voice: Timbre hears 0.6 s of each before it is told
   onlyMyVoice?: boolean
+  // with `whispers`, true: a whisper passes though a print cannot tell whose it is; without it, it stays out
+  anyWhisper?: boolean
   strength?: number
 }
 
@@ -968,7 +970,7 @@ class CallInput extends AlkoveInput {
   }
 
   protected realtimeOptions(): RealtimeOptions {
-    return { pipeline: 'call', chain: this.chainOptions(), learn: this.learning, onlyMyVoice: !!this.opts.onlyMyVoice, keepRecent: this.opts.keepRecent, trace: this.opts.trace, stats: true }
+    return { pipeline: 'call', chain: this.chainOptions(), learn: this.learning, onlyMyVoice: !!this.opts.onlyMyVoice, anyWhisper: !!this.opts.anyWhisper, keepRecent: this.opts.keepRecent, trace: this.opts.trace, stats: true }
   }
 
   setStrength(s: number): void {
@@ -1029,6 +1031,8 @@ export function createCallInput(opts: CallOptions = {}): Promise<CallInput> {
 export interface AgentOptions extends FocusOptions {
   // phrases, turns and interruptions only in the print's voice: Timbre hears 0.6 s of each before it is told
   onlyMyVoice?: boolean
+  // with `whispers`, true: a whisper passes though a print cannot tell whose it is; without it, it stays out
+  anyWhisper?: boolean
   output?: Partial<OutputOptions> & { port?: MessagePort }
   turn?: Partial<TurnOptions>
   // wake words heard on the raw mic (a typed word needs its lang); each one decides whether the mic passes for what follows, the user being far
@@ -1099,6 +1103,7 @@ class AgentInput extends AlkoveInput {
     return {
       pipeline: 'agent',
       onlyMyVoice: !!this.opts.onlyMyVoice,
+      anyWhisper: !!this.opts.anyWhisper,
       chain: { gate: false, normalize: true, strength: 1, print: print?.embedding ?? null, sample: this.sample, levels: true, near: !!this.opts.near, whispers: !!this.opts.whispers, ...(this.opts.lowPower !== undefined ? { lowPower: this.opts.lowPower } : {}) },
       learn: this.learning,
       keepRecent: this.opts.keepRecent,

@@ -128,6 +128,7 @@ class AgentOptions {
     this.trace = false,
     this.langs = const [],
     this.whispers = false,
+    this.anyWhisper = false,
     this.audio = false,
     this.utterances = false,
   });
@@ -155,6 +156,9 @@ class AgentOptions {
   /// True: a whisper of half a second or more passes as the microphone gives it (diag `speech.whisper`); Cue then runs a second time, on the microphone.
   final bool whispers;
 
+  /// With `whispers` and `onlyMyVoice`, true: a whisper passes though a print cannot tell whose it is; false, it stays out.
+  final bool anyWhisper;
+
   /// [Audio] events with the continuous audio, [Utterance] events with each phrase's: only when the app reads them.
   final bool audio, utterances;
 
@@ -167,6 +171,7 @@ class AgentOptions {
         if (wake != null) 'wake': wake!._wire(),
         'onlyMyVoice': onlyMyVoice,
         'whispers': whispers,
+        'anyWhisper': anyWhisper,
         'keepRecent': keepRecent,
         'trace': trace,
         'langs': _checked(langs),

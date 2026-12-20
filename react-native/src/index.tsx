@@ -280,6 +280,8 @@ export interface AgentOptions {
   langs?: Lang[];
   // true: a whisper of half a second or more passes as the mic gives it (diag `speech.whisper`); Cue then runs a second time, on the mic
   whispers?: boolean;
+  // with `whispers` and `onlyMyVoice`, true: a whisper passes though a print cannot tell whose it is
+  anyWhisper?: boolean;
 }
 
 export interface AlignerOptions {

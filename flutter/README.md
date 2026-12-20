@@ -29,7 +29,7 @@ input.reading.listen((r) => highlight(r.index)); // the word being said
 input.words.listen((w) => print('${w.text} ${w.start}')); // each word once it was said
 ```
 
-With `whispers: true` in the agent's options, a whisper of half a second or more passes instead of being removed as noise, its phrase starting where it did; the diag `speech.whisper` tells it. With `onlyMyVoice` it stays out.
+With `whispers: true` in the agent's options, a whisper of half a second or more passes instead of being removed as noise, its phrase starting where it did; the diag `speech.whisper` tells it. With `onlyMyVoice` it stays out, unless `anyWhisper: true`.
 
 On iOS, the app's `Info.plist` needs `NSMicrophoneUsageDescription`; on Android, the plugin brings the permission and asks for it the first time an input starts.
 

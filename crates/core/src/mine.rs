@@ -19,6 +19,10 @@ pub const END: f64 = 0.58;
 pub const LONG: f64 = 6.0;
 pub const PAUSE: f64 = 0.1;
 const SPEECH: f64 = 0.5;
+// a voice is told to have taken over a whisper once it has lasted this long
+const TAKES: f64 = 0.5;
+// less than this before the voice is no whisper to keep
+const JUST: f64 = 0.3;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Told {
@@ -44,6 +48,8 @@ struct Phrase {
     start: f64,
     // what the app was told it starts at, once reopened
     told: Option<f64>,
+    // where the voice Timbre can judge begins, after a whisper in the phrase
+    voice: Option<f64>,
     heard: usize,
     // speech since the phrase was last heard whole, and the pause under way
     since: usize,
@@ -62,6 +68,8 @@ pub struct Mine {
     phrase: Option<Phrase>,
     // Focus has a print but Timbre none ready (the first windows of a print being learned): phrases are not held
     blind: bool,
+    // the whisper under way, since when: it has no voice to judge, so it passes
+    whisper: Option<f64>,
 }
 
 fn quiet(e: ChainEvent) -> ChainEvent {
@@ -78,15 +86,34 @@ impl Mine {
 
     // a chain event with its app object; `printed`: Focus has a print, else the phrase that starts passes as it is
     pub fn event(&mut self, e: ChainEvent, v: Option<Value>, far: f64, printed: bool, (now, hops): (f64, u64), out: &mut Vec<Told>) {
+        if let ChainEvent::Whisper { on, start, at } = e {
+            out.push(Told::Event(e, v, far));
+            self.whisper = on.then_some(start);
+            if on {
+                self.whispered(far, hops, out);
+            } else if let Some(p) = &mut self.phrase {
+                // the voice that took over is judged like any other, the whisper before it left as told
+                (p.voice, p.since, p.quiet) = (Some(crate::js::max(p.told.unwrap_or(p.start), at - TAKES)), js_samples(TAKES), None);
+            }
+            return;
+        }
         if let ChainEvent::Speech(SpeechEvent::Start { start }) = e {
             // a phrase still waiting for Timbre when the next one starts is told as it is
             if self.phrase.as_ref().is_some_and(|p| p.state == State::Waiting) {
                 self.settle(true, hops, out);
             }
-            let state = if self.blind { State::Probe } else { State::Waiting };
-            let queue = if self.blind { Vec::new() } else { vec![(e, v.clone(), far)] };
-            self.phrase = printed.then(|| Phrase { start, told: None, heard: js_samples(now - start), since: 0, quiet: None, probed: false, state, asked: None, next: 0, ended: false, queue });
-            if !printed || self.blind {
+            let whisper = self.whisper.is_some();
+            let state = if whisper {
+                State::Open
+            } else if self.blind {
+                State::Probe
+            } else {
+                State::Waiting
+            };
+            let queue = if state == State::Waiting { vec![(e, v.clone(), far)] } else { Vec::new() };
+            self.phrase =
+                printed.then(|| Phrase { start, told: None, voice: None, heard: js_samples(now - start), since: 0, quiet: None, probed: false, state, asked: None, next: 0, ended: false, queue });
+            if !printed || self.blind || whisper {
                 out.push(Told::Event(e, v, far));
             }
             return;
@@ -113,7 +140,7 @@ impl Mine {
                 p.ended = true;
                 p.asked = Some((hops, now));
                 p.queue.push((e, v, far));
-                out.push(Told::Ask(crate::js::min(LONG, now - p.told.unwrap_or(p.start))));
+                out.push(Told::Ask(p.whole(now)));
             }
             (ChainEvent::Speech(SpeechEvent::End { end, .. }), State::Open) => {
                 let told = p.told;
@@ -156,7 +183,7 @@ impl Mine {
                     p.state = State::Closing;
                     p.asked = Some((hops, now));
                     p.queue.push((e, v, far));
-                    out.push(Told::Ask(crate::js::min(LONG, now - p.told.unwrap_or(p.start))));
+                    out.push(Told::Ask(p.whole(now)));
                     return;
                 }
                 out.push(Told::Event(e, v, far));
@@ -170,8 +197,9 @@ impl Mine {
 
     // one hop of Focus's output: `speaking` as the chain says
     pub fn hop(&mut self, speaking: bool, far: f64, now: f64, hops: u64, out: &mut Vec<Told>) {
+        let whisper = self.whisper.is_some();
         let Some(p) = &mut self.phrase else { return };
-        if speaking {
+        if speaking && !whisper {
             p.heard += crate::FOCUS.chunk;
             p.since += crate::FOCUS.chunk;
         }
@@ -228,10 +256,18 @@ impl Mine {
             }
             State::Closing if score < END => {
                 let start = p.told.unwrap_or(p.start);
-                let cancel = ChainEvent::Cancel { start };
-                out.push(Told::Event(cancel, cancel.to_value(), far));
-                out.push(Told::Diag(other(start, score)));
+                // a whisper came first: it stays, its phrase over where the other voice began
+                let (e, from) = match p.voice.take() {
+                    Some(end) if end - start >= JUST => (ChainEvent::Speech(SpeechEvent::End { start, end }), end),
+                    _ => (ChainEvent::Cancel { start }, start),
+                };
+                (p.start, p.told) = (from, None);
+                out.push(Told::Event(e, e.to_value(), far));
+                out.push(Told::Diag(other(from, score)));
                 self.settle(false, hops, out);
+                if self.whisper.is_some() {
+                    self.whispered(far, hops, out);
+                }
             }
             State::Closing => {
                 p.since = 0;
@@ -239,6 +275,22 @@ impl Mine {
                 self.settle(true, hops, out);
             }
             State::Open => {}
+        }
+    }
+
+    // a whisper begins in the phrase under way: told if it was held or refused, and no longer judged
+    fn whispered(&mut self, far: f64, hops: u64, out: &mut Vec<Told>) {
+        let (Some(p), Some(at)) = (&mut self.phrase, self.whisper) else { return };
+        p.since = 0;
+        match p.state {
+            State::Waiting => self.settle(true, hops, out),
+            State::Shut => {
+                let start = crate::js::max(p.start, at);
+                (p.state, p.asked, p.told) = (State::Open, None, Some(start));
+                let e = ChainEvent::Speech(SpeechEvent::Start { start });
+                out.push(Told::Event(e, e.to_value(), far));
+            }
+            State::Open | State::Closing | State::Probe => {}
         }
     }
 
@@ -274,6 +326,13 @@ impl Mine {
             p.state = State::Shut;
             p.next = hops + AGAIN;
         }
+    }
+}
+
+impl Phrase {
+    // seconds back to what Timbre hears of a told phrase: whole, or from the voice after its whisper
+    fn whole(&self, now: f64) -> f64 {
+        crate::js::min(LONG, now - self.voice.or(self.told).unwrap_or(self.start))
     }
 }
 
@@ -521,6 +580,79 @@ mod tests {
         out.clear();
         m.verdict(0.6, 5000.0, 601, &mut out);
         assert!(give(&mut m, start(10.0), true, 10.2, 637).is_empty());
+    }
+
+    fn whisper(on: bool, start: f64, at: f64) -> ChainEvent {
+        ChainEvent::Whisper { on, start, at }
+    }
+
+    #[test]
+    fn a_whisper_passes_unjudged_held_refused_or_new() {
+        // new: told at once, Timbre never asked
+        let mut m = Mine::default();
+        assert_eq!(types(&give(&mut m, whisper(true, 1.0, 1.6), true, 1.6, 100)), ["speech.whisper"]);
+        assert_eq!(types(&give(&mut m, start(1.0), true, 1.6, 100)), ["speechstart"]);
+        let mut out = Vec::new();
+        for h in 101..300 {
+            m.hop(true, 5000.0, h as f64 * HOP, h, &mut out);
+        }
+        assert!(out.is_empty());
+        assert_eq!(types(&give(&mut m, end(1.0, 4.0), true, 4.5, 301)), ["speechend"]);
+        // held for Timbre: told as it was
+        let mut m = Mine::default();
+        assert!(give(&mut m, start(1.0), true, 1.2, 75).is_empty());
+        assert_eq!(types(&give(&mut m, whisper(true, 0.9, 1.6), true, 1.6, 100)), ["speech.whisper", "speechstart"]);
+        // refused: opens where the whisper began, its end told with that start
+        let mut m = Mine::default();
+        give(&mut m, start(1.0), true, 1.2, 75);
+        let (h, _) = talk(&mut m, 76);
+        m.verdict(0.1, 5000.0, h, &mut Vec::new());
+        let told = give(&mut m, whisper(true, 2.0, 2.6), true, 2.6, 162);
+        assert!(matches!(told[..], [Told::Event(ChainEvent::Whisper { .. }, ..), Told::Event(ChainEvent::Speech(SpeechEvent::Start { start }), ..)] if start == 2.0));
+        assert!(matches!(give(&mut m, end(1.0, 4.0), true, 4.5, 281)[..], [Told::Event(ChainEvent::Speech(SpeechEvent::End { start, end }), ..)] if (start, end) == (2.0, 4.0)));
+    }
+
+    // a whisper from 1 s to 3 s, then a voice until it pauses at 4.1 s: Timbre is asked about the voice alone
+    fn whisper_then_voice(m: &mut Mine) {
+        give(m, whisper(true, 1.0, 1.6), true, 1.6, 100);
+        give(m, start(1.0), true, 1.6, 100);
+        assert_eq!(types(&give(m, whisper(false, 1.0, 3.5), true, 3.5, 219)), ["speech.whisper"]);
+        let quiet = |t: f64| ChainEvent::Cue { speech: 0.05, turn: 0.8, hesitation: 0.1, t };
+        give(m, quiet(4.0), true, 4.0, 250);
+        assert!(matches!(give(m, quiet(4.1), true, 4.1, 256)[..], [Told::Ask(s)] if (s - 1.1).abs() < 1e-9));
+    }
+
+    #[test]
+    fn the_voice_after_a_whisper_is_judged_the_whisper_is_not() {
+        let mut m = Mine::default();
+        whisper_then_voice(&mut m);
+        let mut out = Vec::new();
+        m.verdict(0.7, 5000.0, 257, &mut out);
+        assert_eq!(types(&out), ["cue 0.05"]);
+        assert!(matches!(give(&mut m, end(1.0, 4.0), true, 4.5, 281)[..], [Told::Event(ChainEvent::Speech(SpeechEvent::End { start, end }), ..)] if (start, end) == (1.0, 4.0)));
+        // someone else's voice: the phrase ends with the whisper, which is kept
+        let mut m = Mine::default();
+        whisper_then_voice(&mut m);
+        out.clear();
+        m.verdict(0.1, 5000.0, 257, &mut out);
+        assert!(matches!(out[0], Told::Event(ChainEvent::Speech(SpeechEvent::End { start, end }), ..) if (start, end) == (1.0, 3.0)));
+        assert_eq!(types(&out), ["speechend", "speech.other-voice", "cue 0"]);
+        assert!(give(&mut m, end(1.0, 5.0), true, 5.5, 344).is_empty());
+    }
+
+    #[test]
+    fn someone_else_s_voice_told_before_the_whisper_is_over_is_cancelled() {
+        let mut m = Mine::default();
+        give(&mut m, whisper(true, 1.0, 1.6), true, 1.6, 100);
+        give(&mut m, start(1.0), true, 1.6, 100);
+        give(&mut m, end(1.0, 2.0), true, 2.5, 156);
+        // it counts as a whisper until it has lasted half a second
+        assert_eq!(types(&give(&mut m, start(5.0), true, 5.2, 325)), ["speechstart"]);
+        give(&mut m, whisper(false, 1.0, 5.6), true, 5.6, 350);
+        assert_eq!(types(&give(&mut m, end(5.0, 6.5), true, 7.0, 437)), ["ask"]);
+        let mut out = Vec::new();
+        m.verdict(0.1, 5000.0, 438, &mut out);
+        assert_eq!(types(&out), ["speechcancel", "speech.other-voice"]);
     }
 
     #[test]

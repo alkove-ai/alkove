@@ -61,6 +61,8 @@ The phrase starts where the whisper did: its `speechstart` carries that time, an
 
 It is off by default: a noise taken for a whisper lets the raw microphone through, noise included, and the first of Cue's plans runs a second time, on the microphone. It runs on every platform, in live inputs and in `process()`, with Cue, and needs no other file: `whispers: true` in a call's or an agent's options on the web, React Native, Flutter and iOS (`AgentOptions`), `whispers = true` on Android, `whispers=True` in Python's `Live`, `Chain` and `process`; for `process()` on the web, `focus: { whispers: true }`. A print says nothing of a whisper, so the SDK cannot tell whose it is: with `onlyMyVoice`, whispers stay out.
 
+With `whispers`, `onlyMyVoice` and `anyWhisper` on together, whispers pass too. A whispered phrase is told without being checked against the print, so one from somebody else close by passes as well. The voice that follows a whisper is checked like any other: if it is not the print's, the phrase ends where the whisper did. A whisper never teaches the print. `anyWhisper` is an option of a call's or an agent's input on the web, and of an agent's on Android, iOS, React Native and Flutter.
+
 To know when someone whispers, without Focus, see [whispers alone](/docs/models/cue/#whispers-alone).
 
 ## Using Focus from the SDK
