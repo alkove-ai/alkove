@@ -1,5 +1,5 @@
-use alkove_core::tts::{Part, Tts};
-use alkove_core::Value;
+use alkove_core::tts::{Part, Phone, Tts};
+use alkove_core::value::{obj, Value};
 use alkove_engine::Model;
 
 use crate::core::{answer, input, made};
@@ -20,22 +20,28 @@ pub unsafe extern "C" fn alk_tts_free(t: *mut Tts) {
 // Safety: `t` is live; out { voices, sampleRate }
 #[no_mangle]
 pub unsafe extern "C" fn alk_tts_info(t: *mut Tts) -> i32 {
-    answer(Ok(alkove_core::value::obj([("voices", (*t).voices().into()), ("sampleRate", ((*t).sample_rate() as f64).into())])))
+    answer(Ok(obj([("voices", (*t).voices().into()), ("sampleRate", ((*t).sample_rate() as f64).into())])))
 }
 
-// Safety: `t` is live; in { text, voice, speed }, out [audio or a sound's name]
+fn phone(p: Phone) -> Value {
+    Value::Arr(vec![p.name.into(), p.start.into(), p.end.into()])
+}
+
+// Safety: `t` is live; in { text, voice, speed, timed }, out [audio or a sound's name]; timed, audio is { audio, phones: [[name, start, end]] }, in seconds
 #[no_mangle]
 pub unsafe extern "C" fn alk_tts_speak(t: *mut Tts) -> i32 {
     answer((|| {
         let v = input()?;
         let speed = v.get("speed").and_then(Value::num).unwrap_or(1.0) as f32;
-        let parts = (*t).speak(v.get("text").and_then(Value::str).unwrap_or(""), v.get("voice").and_then(Value::str).unwrap_or(""), speed)?;
+        let timed = v.get("timed").and_then(Value::bool).unwrap_or(false);
+        let parts = (*t).speak_timed(v.get("text").and_then(Value::str).unwrap_or(""), v.get("voice").and_then(Value::str).unwrap_or(""), speed)?;
         Ok(Value::Arr(
             parts
                 .into_iter()
-                .map(|p| match p {
-                    Part::Audio(a) => Value::Floats(a),
-                    Part::Sound(s) => Value::Str(s),
+                .map(|part| match part {
+                    (Part::Audio(a), phones) if timed => obj([("audio", Value::Floats(a)), ("phones", Value::Arr(phones.into_iter().map(phone).collect()))]),
+                    (Part::Audio(a), _) => Value::Floats(a),
+                    (Part::Sound(s), _) => Value::Str(s),
                 })
                 .collect(),
         ))

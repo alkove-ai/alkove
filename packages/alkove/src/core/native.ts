@@ -192,6 +192,8 @@ export class NativeLex {
   }
 }
 
+export type SpokenPart = { audio: Float32Array; phones: [name: string, start: number, end: number][] }
+
 // a voice model and Lex's French one: text -> audio, and the sounds the text names between brackets
 export class NativeTts {
   private ptr: number
@@ -212,6 +214,12 @@ export class NativeTts {
 
   speak(text: string, voice: string, speed = 1): (Float32Array | string)[] {
     send(this.alk, { text, voice, speed })
+    return receive(this.alk, this.alk.x.alk_tts_speak(live(this.ptr)))
+  }
+
+  // the same audio with each symbol said and when, in seconds of its part: a phone, a space between words or a punctuation mark
+  speakTimed(text: string, voice: string, speed = 1): (SpokenPart | string)[] {
+    send(this.alk, { text, voice, speed, timed: true })
     return receive(this.alk, this.alk.x.alk_tts_speak(live(this.ptr)))
   }
 

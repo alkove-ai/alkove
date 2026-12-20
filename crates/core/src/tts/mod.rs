@@ -167,11 +167,34 @@ pub enum Part {
     Sound(String),
 }
 
-/// One call of the networks: its symbols, their stress and the frames of each.
+/// One call of the networks: its symbols, their stress, the frames of each, and the sample its audio starts at.
 pub struct Passage {
     pub symbols: Vec<u32>,
     pub stress: Vec<u32>,
     pub durations: Vec<u32>,
+    pub start: usize,
+}
+
+/// A symbol of the model as the voice says it, its start and end in seconds of its part's audio: a phone, a space between words or a punctuation mark.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Phone {
+    pub name: String,
+    pub start: f64,
+    pub end: f64,
+}
+
+// the symbols said, in order; those the voice gives no frame to have the same start and end
+fn phones(said: &[Passage], names: &[String], hop: usize, rate: usize) -> Vec<Phone> {
+    let mut out = Vec::new();
+    for p in said {
+        let mut at = p.start;
+        for (&s, &d) in p.symbols.iter().zip(&p.durations) {
+            let end = at + d as usize * hop;
+            out.push(Phone { name: names.get(s as usize).cloned().unwrap_or_default(), start: at as f64 / rate as f64, end: end as f64 / rate as f64 });
+            at = end;
+        }
+    }
+    out
 }
 
 fn peak(audio: Vec<&mut Vec<f32>>) {
@@ -250,14 +273,22 @@ impl Tts {
 
     /// Text of any length -> its parts, the loudest sample at most 0.99.
     pub fn speak(&mut self, text: &str, voice: &str, speed: f32) -> Result<Vec<Part>, Error> {
+        Ok(self.speak_timed(text, voice, speed)?.into_iter().map(|(part, _)| part).collect())
+    }
+
+    /// `speak`, each part with the symbols said in it and when: for a mouth or subtitles that follow the voice.
+    pub fn speak_timed(&mut self, text: &str, voice: &str, speed: f32) -> Result<Vec<(Part, Vec<Phone>)>, Error> {
         let mut parts = Vec::new();
         for piece in passages::sounds(text) {
             parts.push(match piece {
-                Ok(said) => Part::Audio(self.read(said, voice, speed, true)?.0),
-                Err(sound) => Part::Sound(sound),
+                Ok(text) => {
+                    let (wave, said) = self.read(text, voice, speed, true)?;
+                    (Part::Audio(wave), phones(&said, &self.meta.names, self.meta.hop, self.meta.sample_rate))
+                }
+                Err(sound) => (Part::Sound(sound), Vec::new()),
             });
         }
-        let audio = parts.iter_mut().filter_map(|p| if let Part::Audio(a) = p { Some(a) } else { None });
+        let audio = parts.iter_mut().filter_map(|(p, _)| if let Part::Audio(a) = p { Some(a) } else { None });
         peak(audio.collect());
         Ok(parts)
     }
@@ -445,8 +476,9 @@ impl Reading<'_> {
         if !self.waves.is_empty() && self.gap > 0.0 {
             self.waves.push(vec![0.0; (self.gap * self.tts.meta.sample_rate as f64 / self.speed as f64) as usize]);
         }
+        let start = self.waves.iter().map(Vec::len).sum();
         self.waves.push(wave);
-        self.said.push(Passage { symbols, stress, durations });
+        self.said.push(Passage { symbols, stress, durations, start });
         self.gap = 0.0;
         Ok(true)
     }
@@ -478,5 +510,20 @@ impl Reading<'_> {
             self.piece(sentence)?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn phones_follow_the_passages_and_the_silence_between() {
+        let names = ["^", "b", "a", " "].map(String::from);
+        let passage = |symbols: &[u32], durations: &[u32], start| Passage { symbols: symbols.to_vec(), stress: vec![0; symbols.len()], durations: durations.to_vec(), start };
+        // 100 samples a frame at 1000 Hz: 0.1 s a frame, the second passage after 0.5 s of silence
+        let got = phones(&[passage(&[0, 1, 2], &[0, 1, 2], 0), passage(&[2, 3, 9], &[3, 0, 1], 800)], &names, 100, 1000);
+        let want = [("^", 0.0, 0.0), ("b", 0.0, 0.1), ("a", 0.1, 0.3), ("a", 0.8, 1.1), (" ", 1.1, 1.1), ("", 1.1, 1.2)];
+        assert_eq!(got, want.map(|(name, start, end)| Phone { name: name.into(), start, end }));
     }
 }
