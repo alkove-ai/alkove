@@ -3,6 +3,11 @@ import { cos, sin } from './math'
 const TAPS = 24
 const PHASES = 128
 
+function checkRate(r: number): number {
+  if (Number.isFinite(r) && r >= 1000 && r <= 768_000) return r
+  throw new RangeError('audio.rate: expected 1000 to 768000 Hz')
+}
+
 // polyphase windowed sinc at a fractional read position kept across chunks: any ratio (44.1 -> 16 kHz) without drift
 export class Resampler {
   // the delay it adds, in input samples
@@ -14,6 +19,7 @@ export class Resampler {
   private work = new Float32Array(0)
   private histLen = TAPS
   private t = TAPS / 2
+  private skip = 0
 
   // aligned: output k sits exactly on input position k × ratio (files), else half a window late with less latency (real time)
   constructor(
@@ -21,6 +27,8 @@ export class Resampler {
     readonly outRate: number,
     aligned = false,
   ) {
+    checkRate(inRate)
+    checkRate(outRate)
     this.identity = inRate === outRate
     if (aligned) this.t = TAPS
     if (this.identity) return
@@ -51,14 +59,23 @@ export class Resampler {
       for (let i = 0; i < chunk.length; i++) out(chunk[i]!)
       return
     }
-    if (this.work.length < TAPS + 8 + chunk.length) {
-      const w = new Float32Array(TAPS + 8 + chunk.length)
+    let input = chunk
+    if (this.skip > 0) {
+      if (input.length <= this.skip) {
+        this.skip -= input.length
+        return
+      }
+      input = input.subarray(this.skip)
+      this.skip = 0
+    }
+    if (this.work.length < TAPS + 8 + input.length) {
+      const w = new Float32Array(TAPS + 8 + input.length)
       w.set(this.work.subarray(0, this.histLen))
       this.work = w
     }
     const buf = this.work
-    buf.set(chunk, this.histLen)
-    const total = this.histLen + chunk.length
+    buf.set(input, this.histLen)
+    const total = this.histLen + input.length
     const limit = total - 1 - this.half
     let t = this.t
     while (t <= limit) {
@@ -71,13 +88,20 @@ export class Resampler {
       t += this.ratio
     }
     const keep = Math.floor(t) - (this.half - 1)
-    buf.copyWithin(0, keep, total)
-    this.histLen = total - keep
+    if (keep > total) {
+      this.skip = keep - total
+      this.histLen = 0
+    } else {
+      buf.copyWithin(0, keep, total)
+      this.histLen = total - keep
+    }
     this.t = t - keep
   }
 
   // a whole signal at once, its edges padded so nothing is cut
   static all(pcm: Float32Array, inRate: number, outRate: number): Float32Array {
+    checkRate(inRate)
+    checkRate(outRate)
     if (inRate === outRate) return pcm
     const r = new Resampler(inRate, outRate, true)
     const n = Math.round((pcm.length * outRate) / inRate)
