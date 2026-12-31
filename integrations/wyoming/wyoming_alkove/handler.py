@@ -31,9 +31,29 @@ class SpotHandler(AsyncEventHandler):
         self.context = context
         self.converter = AudioChunkConverter(rate=16000, width=2, channels=1)
         self.chosen: list[Spoken] = list(words.by_name.values())[:1]
+        self._active_chosen: list[Spoken] = list(self.chosen)
         self.listener: alkove.Listener | None = None
         self.detected = False
         self.client = str(time.monotonic_ns())
+
+    def _start_listener(self) -> None:
+        self._active_chosen = list(self.chosen)
+        self.listener = alkove.Listener(self.models, [s.word for s in self._active_chosen], self.context)
+
+    async def _close_proxy(self) -> None:
+        proxy, self.proxy = self.proxy, None
+        if proxy is None or proxy.done:
+            return
+        proxy.done = True
+        if proxy.client is not None:
+            try:
+                await proxy.client.disconnect()
+            except OSError:
+                _LOGGER.debug("%s: closing prior speech-to-text connection failed", self.client, exc_info=True)
+
+    async def disconnect(self) -> None:
+        await self._close_proxy()
+        await super().disconnect()
 
     async def handle_event(self, event: Event) -> bool:
         if Describe.is_type(event.type):
@@ -42,6 +62,7 @@ class SpotHandler(AsyncEventHandler):
                 info.asr = [await self.turn.program()]
             await self.write_event(info.event())
         elif Transcribe.is_type(event.type) and self.turn is not None:
+            await self._close_proxy()
             self.proxy = TurnProxy(self.turn, self.write_event)
             await self.proxy.transcribe(Transcribe.from_event(event))
         elif self.proxy is not None and AudioStart.is_type(event.type):
@@ -58,15 +79,15 @@ class SpotHandler(AsyncEventHandler):
                 self.chosen = chosen
             _LOGGER.debug("%s listens for %s", self.client, [s.name for s in self.chosen])
         elif AudioStart.is_type(event.type):
-            self.listener = alkove.Listener(self.models, [s.word for s in self.chosen], self.context)
+            self._start_listener()
             self.detected = False
         elif AudioChunk.is_type(event.type):
             if self.listener is None:
-                self.listener = alkove.Listener(self.models, [s.word for s in self.chosen], self.context)
+                self._start_listener()
             chunk = self.converter.convert(AudioChunk.from_event(event))
             for heard in self.listener.push(np.frombuffer(chunk.audio, dtype=np.int16)):
                 for wake in heard.wakes:
-                    spoken = next(s for s in self.chosen if s.word.text == wake["word"])
+                    spoken = next(s for s in self._active_chosen if s.word.text == wake["word"])
                     self.detected = True
                     await self.write_event(Detection(name=spoken.name, timestamp=int(wake["end"] * 1000)).event())
                     _LOGGER.debug("%s: %s at %.2f s, score %.3f (%s)", self.client, spoken.name, wake["end"], wake["score"], wake["context"])
