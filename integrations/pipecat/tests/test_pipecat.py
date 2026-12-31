@@ -189,6 +189,70 @@ def test_turn_analyzer_completes_the_turn_after_the_speech(models):
     asyncio.run(go())
 
 
+def test_turn_analyzer_clears_stale_turn_end():
+    from pipecat.audio.turn.base_turn_analyzer import EndOfTurnState
+
+    from pipecat_alkove import AlkoveTurnAnalyzer
+
+    class FakeLive:
+        def __init__(self):
+            self.events = []
+
+        def push(self, pcm):
+            return pcm, self.events
+
+    def analyzer_with_live():
+        turn = AlkoveTurnAnalyzer(models=object())
+        turn._live = FakeLive()
+        return turn
+
+    end = {"type": "turnend", "start": 0.0, "end": 1.0, "probability": 0.9, "hesitation": 0.0, "at": 1.3}
+
+    async def go():
+        # speechstart clears a stale turnend
+        turn = analyzer_with_live()
+        turn._live.events = [end]
+        assert turn.append_audio(b"", False) == EndOfTurnState.COMPLETE
+        turn._live.events = [{"type": "speechstart", "start": 1.4}]
+        assert turn.append_audio(b"", False) == EndOfTurnState.INCOMPLETE
+        assert turn.speech_triggered
+        assert (await turn.analyze_end_of_turn())[0] == EndOfTurnState.INCOMPLETE
+
+        # a new pause (pause < 0.15) clears a stale turnend without flagging speechstart
+        turn = analyzer_with_live()
+        turn._live.events = [end]
+        assert turn.append_audio(b"", False) == EndOfTurnState.COMPLETE
+        turn._live.events = [{"type": "turn", "pause": 0.1, "probability": 0.2, "hesitation": 0.0, "at": 1.5}]
+        assert turn.append_audio(b"", False) == EndOfTurnState.INCOMPLETE
+        assert not turn.speech_triggered
+        assert (await turn.analyze_end_of_turn())[0] == EndOfTurnState.INCOMPLETE
+
+        # a later read in the same pause (pause >= 0.15) keeps the pending turnend
+        turn = analyzer_with_live()
+        turn._live.events = [end]
+        assert turn.append_audio(b"", False) == EndOfTurnState.COMPLETE
+        turn._live.events = [{"type": "turn", "pause": 0.15, "probability": 0.9, "hesitation": 0.0, "at": 1.45}]
+        assert turn.append_audio(b"", False) == EndOfTurnState.COMPLETE
+        state, m = await turn.analyze_end_of_turn()
+        assert state == EndOfTurnState.COMPLETE and m.probability == 0.9
+
+        # turnend arriving after speechstart in the same batch is still recorded
+        turn = analyzer_with_live()
+        turn._live.events = [{"type": "speechstart", "start": 0.1}, end]
+        assert turn.append_audio(b"", False) == EndOfTurnState.COMPLETE
+        assert turn.speech_triggered
+        assert (await turn.analyze_end_of_turn())[0] == EndOfTurnState.COMPLETE
+
+        # speechstart arriving after turnend in the same batch clears it
+        turn = analyzer_with_live()
+        turn._live.events = [end, {"type": "speechstart", "start": 1.4}]
+        assert turn.append_audio(b"", False) == EndOfTurnState.INCOMPLETE
+        assert turn.speech_triggered
+        assert (await turn.analyze_end_of_turn())[0] == EndOfTurnState.INCOMPLETE
+
+    asyncio.run(go())
+
+
 def test_interruption_strategy_lets_a_backchannel_through(models):
     from pipecat.frames.frames import BotStartedSpeakingFrame
 
