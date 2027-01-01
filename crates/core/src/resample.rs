@@ -90,7 +90,8 @@ impl Resampler {
             out.push(acc as f32);
             t += self.ratio;
         }
-        let keep = t.floor() as usize - (Self::HALF - 1);
+        // a ratio over the window steps past the end of the buffer: the rest of the step is taken from the next chunks
+        let keep = (t.floor() as usize - (Self::HALF - 1)).min(total);
         buf.copy_within(keep..total, 0);
         self.hist_len = total - keep;
         self.t = t - keep as f64;
@@ -125,5 +126,24 @@ mod tests {
         }
         assert!(Resampler::new(44100.0, 16000.0, true).is_ok());
         assert_eq!(Resampler::all(&[0.5; 10], 16000.0, 16000.0).unwrap(), [0.5; 10]);
+    }
+
+    #[test]
+    fn chunks_shorter_than_a_step_lose_nothing() {
+        let pcm: Vec<f32> = (0..6000).map(|i| (i as f32 * 0.031).sin()).collect();
+        for (a, b) in [(48000.0, 1000.0), (48000.0, 1001.0), (768_000.0, 16000.0), (768_000.0, 1000.0)] {
+            for aligned in [false, true] {
+                let mut want = Vec::new();
+                Resampler::new(a, b, aligned).unwrap().push(&pcm, &mut want);
+                for n in [1, 10, 100, 1000] {
+                    let (mut r, mut got) = (Resampler::new(a, b, aligned).unwrap(), Vec::new());
+                    for c in pcm.chunks(n) {
+                        r.push(c, &mut got);
+                    }
+                    assert_eq!(got, want, "{a} -> {b}, {aligned}, {n}");
+                }
+            }
+        }
+        assert!(Resampler::all(&[0.0; 13], 48000.0, 1000.0).unwrap().is_empty());
     }
 }

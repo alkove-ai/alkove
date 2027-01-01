@@ -3,6 +3,11 @@ import { cos, sin } from './math'
 const TAPS = 24
 const PHASES = 128
 
+function checkRate(r: number): number {
+  if (Number.isFinite(r) && r >= 1000 && r <= 768_000) return r
+  throw new RangeError('audio.rate: expected 1000 to 768000 Hz')
+}
+
 // polyphase windowed sinc at a fractional read position kept across chunks: any ratio (44.1 -> 16 kHz) without drift
 export class Resampler {
   // the delay it adds, in input samples
@@ -21,6 +26,8 @@ export class Resampler {
     readonly outRate: number,
     aligned = false,
   ) {
+    checkRate(inRate)
+    checkRate(outRate)
     this.identity = inRate === outRate
     if (aligned) this.t = TAPS
     if (this.identity) return
@@ -70,7 +77,8 @@ export class Resampler {
       out(acc)
       t += this.ratio
     }
-    const keep = Math.floor(t) - (this.half - 1)
+    // a ratio over the window steps past the end of the buffer: the rest of the step is taken from the next chunks
+    const keep = Math.min(Math.floor(t) - (this.half - 1), total)
     buf.copyWithin(0, keep, total)
     this.histLen = total - keep
     this.t = t - keep
@@ -78,6 +86,8 @@ export class Resampler {
 
   // a whole signal at once, its edges padded so nothing is cut
   static all(pcm: Float32Array, inRate: number, outRate: number): Float32Array {
+    checkRate(inRate)
+    checkRate(outRate)
     if (inRate === outRate) return pcm
     const r = new Resampler(inRate, outRate, true)
     const n = Math.round((pcm.length * outRate) / inRate)
