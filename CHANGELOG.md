@@ -2,6 +2,13 @@
 
 The `alkove` npm package. Before 1.0, a minor version (0.2, 0.3) may break; a patch version never does. See [stability and versions](https://alkove.ai/docs/guides/stability/).
 
+## 0.6.5 (2027-01-01)
+
+npm, PyPI, Android and Swift move to 0.6.5, with `@alkove/react-native` 0.3.6, `@alkove/react-native-livekit` 0.3.5 and Flutter's `alkove` 0.1.5 on the native SDKs 0.6.5. A patch: nothing breaks, the models do not move.
+
+- The sample of the user's voice that Focus gathers from the stream, up to three windows of it, no longer stops at the first one when Focus changes its number of threads, as it does on a busy device. 0.6.4 had fixed the same before the first window only. On Android, iOS, in Python and in Node; the web runs Focus on one thread and never had it.
+- Resampling by 25 or more (768 kHz to 16 kHz, 48 kHz to 1 kHz) no longer fails on short chunks (#12), and on the web a rate outside 1000 to 768000 Hz is refused with a `RangeError`, as the other platforms do. Found and fixed on the web by KasenDing (#11).
+
 ## 0.6.4 (2026-12-20)
 
 npm, PyPI, Android and Swift move to 0.6.4, with `@alkove/react-native` 0.3.5, `@alkove/react-native-livekit` 0.3.4 and Flutter's `alkove` 0.1.4 on the native SDKs 0.6.4. A patch: nothing breaks, the models do not move. The integrations, on `alkove>=0.6.0,<0.7`, take it without a release of their own.

@@ -1,3 +1,7 @@
+## 0.1.5
+
+- On the native SDKs 0.6.5: on a busy phone, the sample of the user's voice that Focus gathers from the stream no longer stops at its first seconds.
+
 ## 0.1.4
 
 - On the native SDKs 0.6.4: `AgentOptions(anyWhisper: true)`, with `onlyMyVoice` and `whispers`, lets a whisper pass though a print cannot tell whose it is.

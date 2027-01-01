@@ -6,8 +6,8 @@ import PackageDescription
 // the Alkove SDK's Swift sources are compiled into this target (scripts/vendor.sh): an `Alkove` module beside `alkove` would clash on a case-insensitive disk
 // vendor.sh copies ios/build.sh's XCFramework here in the repository, so the sources and the binary match; else the release's zip
 // ios/release.sh sets these two, as in the repository's Package.swift
-let version = "0.6.4"
-let checksum = "f4f507c655d3d3dff45d5832dfb0c745f8bba6d455384e08ec0fdd74d64ca3ff"
+let version = "0.6.5"
+let checksum = "0553e8455a7de9e3fa3be7b28879424f23d1e077bc3c98f8b103c279cdb04dba"
 
 let local = "AlkoveFFI.xcframework"
 let ffi: Target = FileManager.default.fileExists(atPath: Context.packageDirectory + "/" + local)
