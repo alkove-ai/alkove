@@ -67,6 +67,9 @@ class AlkoveTurnAnalyzer(BaseTurnAnalyzer):
         for e in events:
             if e["type"] == "speechstart":
                 self._speech = True
+                self._end = None
+            elif e["type"] == "turn" and e["pause"] < 0.15:
+                self._end = None
             elif e["type"] == "turnend":
                 self._end = e
             elif e["type"] == "interrupt":
