@@ -232,8 +232,9 @@ mod tests {
     fn the_learned_print_lands_on_the_same_hop_however_fast_the_stream_comes() {
         let Some([f, c, t]) = models() else { return };
         let pcm: Vec<f32> = voice().iter().cycle().take(12 * RATE as usize).copied().collect();
+        // never cut: a busy machine would drop the separator in one of the two
         let run = |pause: u64| {
-            let mut live = Live::new(&f, Some(&c), RATE, ChainOptions::default()).unwrap();
+            let mut live = Live::new(&f, Some(&c), RATE, ChainOptions { low_power: Some(false), ..ChainOptions::default() }).unwrap();
             live.attach_timbre(&t).unwrap();
             let (mut out, mut events, mut at) = (Vec::new(), Vec::new(), Vec::new());
             for (k, b) in pcm.chunks(FOCUS.chunk).enumerate() {
