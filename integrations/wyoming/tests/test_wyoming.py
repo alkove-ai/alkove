@@ -143,3 +143,141 @@ def test_stt_ends_the_command_at_the_turn_end():
     _, text = asyncio.run(command(models, np.concatenate([x, np.zeros(16000 * 4, np.int16)]), 10435))
     # Cue hears the sentence end at 3.96 s and the turn over 0.3 s later: the speech-to-text got that much, not the 9.8 s sent
     assert 4.2 <= float(text.split()[0]) <= 4.4, text
+
+
+class _FakeSttClient:
+    def __init__(self, reply="second", disconnect_error=None):
+        self.reply = reply
+        self.disconnect_error = disconnect_error
+        self.events = []
+        self.disconnect_calls = 0
+
+    async def connect(self):
+        pass
+
+    async def write_event(self, event):
+        self.events.append(event)
+
+    async def read_event(self):
+        from wyoming.asr import Transcript
+
+        return Transcript(text=self.reply).event()
+
+    async def disconnect(self):
+        self.disconnect_calls += 1
+        if self.disconnect_error is not None:
+            raise self.disconnect_error
+
+
+def test_repeated_transcribe_disconnects_prior_proxy(monkeypatch):
+    from wyoming.asr import Transcribe, Transcript
+
+    from wyoming_alkove.turn import TurnSetup
+
+    clients = [_FakeSttClient(reply="first"), _FakeSttClient(reply="second")]
+    it = iter(clients)
+    monkeypatch.setattr("wyoming_alkove.turn.AsyncClient.from_uri", staticmethod(lambda uri: next(it)))
+
+    words = Words(MODELS)
+    words.add("ok nabu", "en")
+    sent = []
+
+    async def run():
+        handler = SpotHandler(MODELS, words, "pause", None, None, turn=TurnSetup(MODELS, "tcp://127.0.0.1:10437"))
+
+        async def write(event):
+            sent.append(event)
+
+        handler.write_event = write
+        await handler.handle_event(Transcribe(language="en").event())
+        first_proxy = handler.proxy
+        assert first_proxy is not None and first_proxy.client is clients[0]
+
+        await handler.handle_event(Transcribe(language="en").event())
+        assert first_proxy.done is True
+        assert clients[0].disconnect_calls == 1
+        assert sent == []
+        assert handler.proxy is not None and handler.proxy is not first_proxy
+        assert handler.proxy.client is clients[1]
+        assert clients[1].disconnect_calls == 0
+
+        await handler.handle_event(AudioStop().event())
+        assert handler.proxy is None
+        assert clients[1].disconnect_calls == 1
+        assert [Transcript.from_event(e).text for e in sent] == ["second"]
+
+    asyncio.run(run())
+
+
+def test_disconnect_closes_active_proxy_and_ignores_closed_socket(monkeypatch):
+    from wyoming.asr import Transcribe
+
+    from wyoming_alkove.turn import TurnSetup
+
+    client = _FakeSttClient(disconnect_error=ConnectionResetError("closed"))
+    monkeypatch.setattr("wyoming_alkove.turn.AsyncClient.from_uri", staticmethod(lambda uri: client))
+
+    words = Words(MODELS)
+    words.add("ok nabu", "en")
+    sent = []
+
+    async def run():
+        handler = SpotHandler(MODELS, words, "pause", None, None, turn=TurnSetup(MODELS, "tcp://127.0.0.1:10438"))
+
+        async def write(event):
+            sent.append(event)
+
+        handler.write_event = write
+        await handler.handle_event(Transcribe(language="en").event())
+        proxy = handler.proxy
+        assert proxy is not None and proxy.client is client
+
+        await handler.disconnect()
+        assert proxy.done is True
+        assert handler.proxy is None
+        assert client.disconnect_calls == 1
+        assert sent == []
+
+        await handler.disconnect()
+        assert client.disconnect_calls == 1
+
+    asyncio.run(run())
+
+
+def test_mid_stream_detect_keeps_active_listener_words(monkeypatch):
+    from types import SimpleNamespace
+
+    class FakeListener:
+        def __init__(self, models, words, context):
+            self.words = words
+
+        def push(self, pcm):
+            return [SimpleNamespace(wakes=[{"word": self.words[0].text, "end": 1.25, "score": 0.9, "context": "pause"}])]
+
+    monkeypatch.setattr("wyoming_alkove.handler.alkove.Listener", FakeListener)
+
+    words = Words(MODELS)
+    words.add("ok nabu", "en")
+    words.add("hey casper", "en")
+    sent = []
+    chunk = AudioChunk(rate=16000, width=2, channels=1, audio=np.zeros(1024, np.int16).tobytes()).event()
+
+    async def run():
+        handler = SpotHandler(MODELS, words, "pause", None, None)
+
+        async def write(event):
+            sent.append(event)
+
+        handler.write_event = write
+        await handler.handle_event(Detect(names=["ok_nabu"]).event())
+        await handler.handle_event(AudioStart(rate=16000, width=2, channels=1).event())
+        await handler.handle_event(Detect(names=["hey_casper"]).event())
+        await handler.handle_event(chunk)
+        assert [(Detection.from_event(e).name, Detection.from_event(e).timestamp) for e in sent] == [("ok_nabu", 1250)]
+        assert handler.detected is True
+
+        await handler.handle_event(AudioStart(rate=16000, width=2, channels=1).event())
+        await handler.handle_event(chunk)
+        assert [(Detection.from_event(e).name, Detection.from_event(e).timestamp) for e in sent] == [("ok_nabu", 1250), ("hey_casper", 1250)]
+
+    asyncio.run(run())
