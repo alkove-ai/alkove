@@ -18,11 +18,15 @@ The models (Focus 2.3 MB with Timbre 0.97 MB, which Focus loads with it, and Cue
 ## Use
 
 ```python
+from pipecat.pipeline.worker import PipelineWorker
 from pipecat.transports.base_transport import TransportParams
 from pipecat_alkove import AlkoveFilter, AlkoveVADAnalyzer
 
-params = TransportParams(audio_in_enabled=True, audio_in_filter=AlkoveFilter())
+focus = AlkoveFilter()
+params = TransportParams(audio_in_enabled=True, audio_in_filter=focus)
 vad = AlkoveVADAnalyzer()  # VADParams(confidence=0.7) unless you pass params
+...
+worker = PipelineWorker(pipeline, observers=[focus.observer()])  # tells Focus when the bot speaks
 ```
 
 Give the analyzer to your user aggregator (`LLMUserAggregatorParams(vad_analyzer=vad)`) or to a `VADProcessor`, as you would Silero's.
@@ -30,6 +34,7 @@ Give the analyzer to your user aggregator (`LLMUserAggregatorParams(vad_analyzer
 ## AlkoveFilter
 
 - Without `voiceprint=`, it learns the user's print from their first seconds of speech, as the web library's call inputs do, and keeps every voice until then; with `voiceprint=` (an `alkove.Voiceprint`, or a few seconds of the user alone at 16 kHz), the voice of that print, even while someone else talks at the same time: Focus takes a sample of that voice from the recording, or from the stream by itself. `strength=` and `normalize=` work as in the web library. It works at the transport's input rate.
+- With its `observer()` on the pipeline, it learns nothing while the bot speaks: without it, and without echo cancellation, it may learn the bot's voice from a speakerphone's echo and cut the user's.
 - `FilterEnableFrame(False)` gives the raw microphone back at the same delay; `FilterUpdateSettingsFrame(settings={"strength": 0.5})` and `{"voiceprint": ...}` change it while it runs.
 - It returns the samples that are ready: a little less than the input at the start (Focus's 16 ms), then about the input's size. The chain is the one the web library's inputs run.
 

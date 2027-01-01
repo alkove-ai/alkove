@@ -5,7 +5,8 @@ from typing import Any, Optional
 
 import numpy as np
 from pipecat.audio.filters.base_audio_filter import BaseAudioFilter
-from pipecat.frames.frames import FilterControlFrame, FilterEnableFrame, FilterUpdateSettingsFrame
+from pipecat.frames.frames import BotStartedSpeakingFrame, BotStoppedSpeakingFrame, FilterControlFrame, FilterEnableFrame, FilterUpdateSettingsFrame
+from pipecat.observers.base_observer import BaseObserver, FramePushed
 
 import alkove
 
@@ -21,6 +22,7 @@ class AlkoveFilter(BaseAudioFilter):
         self._strength = strength
         self._normalize = normalize
         self._enabled = True
+        self._far = False
         self._live: Optional[alkove.Live] = None
 
     async def start(self, sample_rate: int) -> None:
@@ -31,6 +33,17 @@ class AlkoveFilter(BaseAudioFilter):
     def _open(self) -> None:
         self._live = alkove.Live(self._models, self._rate, normalize=self._normalize, strength=self._strength, voiceprint=self._voiceprint, cue=self._cue)
         self._live.set_enabled(self._enabled)
+        self._live.far_end_active(self._far)
+
+    def far_end_active(self, on: bool) -> None:
+        """The bot starts or stops speaking: no print is learned from its echo. `observer()` tells it by itself."""
+        self._far = on
+        if self._live is not None:
+            self._live.far_end_active(on)
+
+    def observer(self) -> BaseObserver:
+        """The pipeline's observer that tells this filter when the bot speaks: a transport gives its filter the audio only."""
+        return _BotSpeaking(self)
 
     @property
     def _cue(self) -> bool:
@@ -65,3 +78,16 @@ class AlkoveFilter(BaseAudioFilter):
             return audio
         out, _ = self._live.push(np.frombuffer(audio, dtype=np.int16))
         return alkove.to_int16(out).tobytes()
+
+
+class _BotSpeaking(BaseObserver):
+    def __init__(self, audio_filter: AlkoveFilter) -> None:
+        super().__init__()
+        self._filter = audio_filter
+        self._last = -1
+
+    async def on_push_frame(self, data: FramePushed) -> None:
+        # every processor pushes a frame on: a start may come again after its stop
+        if isinstance(data.frame, (BotStartedSpeakingFrame, BotStoppedSpeakingFrame)) and data.frame.id > self._last:
+            self._last = data.frame.id
+            self._filter.far_end_active(isinstance(data.frame, BotStartedSpeakingFrame))

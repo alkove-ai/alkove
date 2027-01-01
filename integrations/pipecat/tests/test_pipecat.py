@@ -9,6 +9,8 @@ import numpy as np
 import pytest
 from pipecat.audio.vad.vad_analyzer import VADState
 from pipecat.frames.frames import (
+    BotStartedSpeakingFrame,
+    BotStoppedSpeakingFrame,
     FilterEnableFrame,
     FilterUpdateSettingsFrame,
     Frame,
@@ -188,6 +190,45 @@ def test_pipeline_gives_alkove_live_and_hears_the_turn(models):
         want = b"".join(alkove.to_int16(live.push(np.frombuffer(c, np.int16))[0]).tobytes() for c in chunks(pcm, 320))
         assert b"".join(sink.audio) == want
         assert sink.speech == [VADUserStartedSpeakingFrame, VADUserStoppedSpeakingFrame]
+
+    asyncio.run(go())
+
+
+def test_filter_observer_tells_it_when_the_bot_speaks(models, monkeypatch):
+    told = []
+
+    class Live(alkove.Live):
+        def far_end_active(self, on):
+            told.append(on)
+            super().far_end_active(on)
+
+    monkeypatch.setattr(alkove, "Live", Live)
+
+    class Bot(FrameProcessor):
+        async def process_frame(self, frame: Frame, direction: FrameDirection):
+            await super().process_frame(frame, direction)
+            await self.push_frame(frame, direction)
+            if isinstance(frame, StartFrame):
+                await self.broadcast_frame(BotStartedSpeakingFrame)
+                await self.broadcast_frame(BotStoppedSpeakingFrame)
+                await self.broadcast_frame(BotStartedSpeakingFrame)
+
+    async def go():
+        f = AlkoveFilter(models=models)
+        source = FileInput(wav("speech.wav")[:16000], TransportParams(audio_in_enabled=True, audio_in_sample_rate=16000, audio_in_filter=f))
+        worker = PipelineWorker(Pipeline([source, Sink(), Bot(), Sink()]), observers=[f.observer()])
+        runner = WorkerRunner(handle_sigint=False)
+        await runner.add_workers(worker)
+
+        async def stop():
+            await source.done.wait()
+            await worker.stop_when_done()
+
+        await asyncio.gather(runner.run(), stop())
+        # the stream opens on what is known, then each change, once per broadcast copy
+        assert [on for i, on in enumerate(told) if i == 0 or on != told[i - 1]] == [False, True, False, True]
+        f._open()
+        assert told[-1] is True
 
     asyncio.run(go())
 
