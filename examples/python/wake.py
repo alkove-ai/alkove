@@ -76,7 +76,7 @@ def main() -> int:
                 print(f"{i:3d}  {d['name']}  ({d['default_samplerate']:.0f} Hz)")
         return 0
 
-    models = alkove.Models.load(["spot"] if all(map(is_phonemes, args.words)) else ["spot", "lex"])
+    models = alkove.Models.load(["spot"] if all(map(is_phonemes, args.words)) else ["spot", "lex"], langs=[args.lang])
     words = compile_words(models, args.words, args.lang)
     listener = alkove.Listener(models, words, context=args.context)
     rate = int(sd.query_devices(args.device, "input")["default_samplerate"])
