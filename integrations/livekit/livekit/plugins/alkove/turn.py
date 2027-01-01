@@ -81,6 +81,7 @@ class TurnDetectorStream:
         self._rate = 0
         self._fut: asyncio.Future[TurnDetectionEvent] | None = None
         self._ended: TurnDetectionEvent | None = None
+        self._far = False
         self._closed = False
 
     @property
@@ -118,7 +119,25 @@ class TurnDetectorStream:
             self._fut.set_result(self._ended or _event(1.0, time.time()))
         return self._fut
 
-    # livekit-agents 1.8.13 tells when the user's turn started: Cue finds its turns in the audio
+    # livekit-agents 1.9.1 tells when the agent speaks: Cue's head reads it, and no print is learned meanwhile
+    def on_start_of_agent_speech(self, started_at: float) -> None:
+        self._far_end(True)
+
+    def on_end_of_agent_speech(self, ended_at: float) -> None:
+        self._far_end(False)
+
+    def _far_end(self, on: bool) -> None:
+        self._far = on
+        if self._live is not None:
+            self._live.far_end_active(on)
+
+    # and when the user does, as 1.8.13 to 1.9.0 by on_start_of_turn: Cue finds its turns in the audio
+    def on_start_of_user_speech(self, started_at: float, *, new_turn: bool) -> None:
+        pass
+
+    def on_end_of_user_speech(self, ended_at: float) -> None:
+        pass
+
     def on_start_of_turn(self, started_at: float) -> None:
         pass
 
@@ -138,6 +157,7 @@ class TurnDetectorStream:
         if self._live is None:
             self._rate = frame.sample_rate
             self._live = alkove.Live(self._detector._models, self._rate, turn=self._detector.params)
+            self._live.far_end_active(self._far)
         elif frame.sample_rate != self._rate:
             logger.error("a frame with another sample rate was already pushed")
             return

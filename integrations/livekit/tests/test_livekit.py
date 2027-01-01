@@ -123,6 +123,26 @@ def test_focus_keeps_the_live_track_whole_when_pre_connect_audio_comes_at_anothe
     assert got == want
 
 
+def test_focus_leaves_cue_out_when_the_print_is_given(models):
+    pcm, user = wav("mix.wav", 16000), wav("enroll.wav", 16000).astype(np.float32) / 32768
+    focus = plugin.Focus(models=models, voiceprint=user)
+    out = [np.frombuffer(focus._process(f).data, np.int16) for f in frames(pcm, 16000, 20)]
+    events = [e for c in np.split(pcm[: len(pcm) // 320 * 320], len(pcm) // 320) for e in focus._streams[16000][0].push(c)[1]]
+    assert not any(e["type"] == "speechstart" for e in events)
+    live = alkove.Live(models, 16000, voiceprint=user)
+    want = np.concatenate([np.zeros(320, np.int16)] + [alkove.to_int16(live.push(pcm[i : i + 320])[0]) for i in range(0, len(pcm), 320)])
+    got = np.concatenate(out)
+    assert np.array_equal(got, want[: len(got)])
+    # the level follows Cue's speech, and so does a print to learn
+    assert plugin.Focus(models=models, voiceprint=user, normalize=True)._cue
+    without = focus._streams[16000][0]
+    focus.set_voiceprint(user[:32000])
+    assert focus._streams[16000][0] is without
+    focus.set_voiceprint(None)
+    focus._process(frames(pcm, 16000, 20)[0])
+    assert focus._cue and focus._streams[16000][0] is not without
+
+
 def test_focus_wants_focus_and_cue():
     with pytest.raises(ValueError, match="focus"):
         plugin.Focus(models=alkove.Models.load(["cue"], dir=MODELS))
@@ -212,6 +232,30 @@ def test_turn_detector_is_a_streaming_one_and_answers_at_the_end(models):
         await s.aclose()
 
     asyncio.run(go())
+
+
+def test_turn_detector_hears_that_the_agent_speaks(models, monkeypatch):
+    told = []
+
+    class Live(alkove.Live):
+        def far_end_active(self, on):
+            told.append(on)
+            super().far_end_active(on)
+
+    monkeypatch.setattr(alkove, "Live", Live)
+
+    async def go():
+        s = plugin.TurnDetector(models=models).stream()
+        # before the first frame, then while the audio comes
+        s.on_start_of_agent_speech(0.0)
+        s.push_audio(frames(wav("speech.wav", 16000), 16000)[0])
+        s.on_end_of_agent_speech(1.0)
+        s.on_start_of_user_speech(1.0, new_turn=True)
+        s.on_end_of_user_speech(2.0)
+        await s.aclose()
+
+    asyncio.run(go())
+    assert told == [True, False]
 
 
 def test_turn_detector_cancel_gives_zero(models):

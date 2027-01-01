@@ -94,9 +94,17 @@ class Focus(rtc.FrameProcessor[rtc.AudioFrame]):
             voiceprint: An `alkove.Voiceprint`, a few seconds of the user alone at 16 kHz,
                 or `None` to learn it from the stream again.
         """
-        self._voiceprint = voiceprint
+        cue, self._voiceprint = self._cue, voiceprint
+        if self._cue and not cue:
+            # a stream without Cue cannot learn a print: the next frame opens one with it
+            self._streams.clear()
         for live, _ in self._streams.values():
             live.set_voiceprint(voiceprint)
+
+    @property
+    def _cue(self) -> bool:
+        # Cue finds the speech a print is learned from and the level is set on; Focus alone gives the same bits
+        return self._voiceprint is None or self._normalize
 
     def set_strength(self, s: float) -> None:
         """Set how much of Focus goes out.
@@ -117,6 +125,7 @@ class Focus(rtc.FrameProcessor[rtc.AudioFrame]):
                 normalize=self._normalize,
                 strength=self._strength,
                 voiceprint=self._voiceprint,
+                cue=self._cue,
             )
             self._streams[rate] = (live, np.zeros(math.ceil(rate * LEAD), dtype=np.float32))
         live, held = self._streams[rate]
