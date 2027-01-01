@@ -19,7 +19,6 @@ export class Resampler {
   private work = new Float32Array(0)
   private histLen = TAPS
   private t = TAPS / 2
-  private skip = 0
 
   // aligned: output k sits exactly on input position k × ratio (files), else half a window late with less latency (real time)
   constructor(
@@ -59,23 +58,14 @@ export class Resampler {
       for (let i = 0; i < chunk.length; i++) out(chunk[i]!)
       return
     }
-    let input = chunk
-    if (this.skip > 0) {
-      if (input.length <= this.skip) {
-        this.skip -= input.length
-        return
-      }
-      input = input.subarray(this.skip)
-      this.skip = 0
-    }
-    if (this.work.length < TAPS + 8 + input.length) {
-      const w = new Float32Array(TAPS + 8 + input.length)
+    if (this.work.length < TAPS + 8 + chunk.length) {
+      const w = new Float32Array(TAPS + 8 + chunk.length)
       w.set(this.work.subarray(0, this.histLen))
       this.work = w
     }
     const buf = this.work
-    buf.set(input, this.histLen)
-    const total = this.histLen + input.length
+    buf.set(chunk, this.histLen)
+    const total = this.histLen + chunk.length
     const limit = total - 1 - this.half
     let t = this.t
     while (t <= limit) {
@@ -87,14 +77,10 @@ export class Resampler {
       out(acc)
       t += this.ratio
     }
-    const keep = Math.floor(t) - (this.half - 1)
-    if (keep > total) {
-      this.skip = keep - total
-      this.histLen = 0
-    } else {
-      buf.copyWithin(0, keep, total)
-      this.histLen = total - keep
-    }
+    // a ratio over the window steps past the end of the buffer: the rest of the step is taken from the next chunks
+    const keep = Math.min(Math.floor(t) - (this.half - 1), total)
+    buf.copyWithin(0, keep, total)
+    this.histLen = total - keep
     this.t = t - keep
   }
 

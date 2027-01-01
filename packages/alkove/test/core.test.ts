@@ -165,6 +165,8 @@ describe('resampler, as the TypeScript computed it', () => {
     [22050, 16000],
     [8000, 16000],
     [96000, 16000],
+    [48000, 1000],
+    [768000, 16000],
   ] as const
 
   it('in chunks of any size, aligned or not', () => {
