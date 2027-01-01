@@ -41,7 +41,7 @@ async def entrypoint(ctx):
 ## Focus
 
 - Without `voiceprint=`, it learns the user's print from their first seconds of speech, as the web library's call inputs do, and keeps every voice until then; with `voiceprint=` (an `alkove.Voiceprint`, or a few seconds of the user alone at 16 kHz), the voice of that print, even when someone else talks at the same time or louder: Focus takes a sample of that voice from the recording, or from the stream by itself. `strength=` and `normalize=` work as in the web library.
-- It learns nothing while the agent speaks, so never the agent's echo: it follows the job's session by itself (`far_end_active()` tells it for another session).
+- It learns nothing while the agent speaks, so never the agent's echo: it follows the job's session by itself (for another session, `far_end_active()` takes over).
 - It works at the session's sample rate (24 kHz by default) and gives each frame back at the size it came in, about 37 ms behind: whole 10 ms frames, as LiveKit's gain control needs. The chain is the one the web library's inputs run.
 - It starts a fresh stream on another track and when it is enabled again.
 - In `console` mode LiveKit reads the microphone itself, without `RoomIO`: Focus is not applied there, Cue is. Test Focus in a room (`dev`).

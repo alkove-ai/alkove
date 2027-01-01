@@ -180,6 +180,12 @@ def test_focus_follows_the_jobs_agent(models, monkeypatch):
             assert len(told) == 5
             focus._process(fs[2])
             assert told[5:] == [True]
+            # told by hand, for another session: the job's no longer counts
+            focus.far_end_active(False)
+            session._update_agent_state("listening")
+            session._update_agent_state("speaking")
+            focus._process(fs[3])
+            assert told[6:] == [False]
         finally:
             _JobContextVar.reset(token)
 

@@ -76,6 +76,7 @@ class Focus(rtc.FrameProcessor[rtc.AudioFrame]):
         self._track: str | None = None
         self._warned = False
         self._session: AgentSession | None = None
+        self._follows = True
         self._far = False
 
     @property
@@ -122,11 +123,16 @@ class Focus(rtc.FrameProcessor[rtc.AudioFrame]):
     def far_end_active(self, on: bool) -> None:
         """Tell Focus that the agent speaks or stops: no print is learned from its echo.
 
-        The job's primary session tells it by itself.
+        Focus follows the job's primary session by itself, until the first call to this.
 
         Args:
             on: Whether the agent speaks.
         """
+        self._follows = False
+        self._unfollow()
+        self._far_end(on)
+
+    def _far_end(self, on: bool) -> None:
         self._far = on
         for live, _ in self._streams.values():
             live.far_end_active(on)
@@ -138,13 +144,18 @@ class Focus(rtc.FrameProcessor[rtc.AudioFrame]):
             return
         self._session = session
         session.on("agent_state_changed", self._on_agent_state)
-        self.far_end_active(session.agent_state == "speaking")
+        self._far_end(session.agent_state == "speaking")
+
+    def _unfollow(self) -> None:
+        if self._session is not None:
+            self._session.off("agent_state_changed", self._on_agent_state)
+            self._session = None
 
     def _on_agent_state(self, ev: AgentStateChangedEvent) -> None:
-        self.far_end_active(ev.new_state == "speaking")
+        self._far_end(ev.new_state == "speaking")
 
     def _process(self, frame: rtc.AudioFrame) -> rtc.AudioFrame:
-        if self._session is None:
+        if self._follows and self._session is None:
             self._follow()
         rate, ch, n = frame.sample_rate, frame.num_channels, frame.samples_per_channel
         if rate not in self._streams:
@@ -188,6 +199,4 @@ class Focus(rtc.FrameProcessor[rtc.AudioFrame]):
 
     def _close(self) -> None:
         self._streams.clear()
-        if self._session is not None:
-            self._session.off("agent_state_changed", self._on_agent_state)
-            self._session = None
+        self._unfollow()
