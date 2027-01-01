@@ -87,6 +87,29 @@ def test_filter_control_frames(models):
     asyncio.run(go())
 
 
+def test_filter_leaves_cue_out_when_the_print_is_given(models):
+    async def go():
+        pcm, user = wav("mix.wav"), wav("enroll.wav").astype(np.float32) / 32768
+        f = AlkoveFilter(models=models, voiceprint=user)
+        await f.start(16000)
+        live = alkove.Live(models, 16000, voiceprint=user)
+        for c in chunks(pcm, 320):
+            assert await f.filter(c) == alkove.to_int16(live.push(np.frombuffer(c, np.int16))[0]).tobytes()
+        assert not any(e["type"] == "speechstart" for e in f._live.push(pcm)[1])
+        # the level follows Cue's speech, and so does a print to learn
+        assert AlkoveFilter(models=models, voiceprint=user, normalize=True)._cue
+        without = f._live
+        await f.process_frame(FilterUpdateSettingsFrame(settings={"voiceprint": user[:32000]}))
+        assert f._live is without
+        await f.process_frame(FilterEnableFrame(enable=False))
+        await f.process_frame(FilterUpdateSettingsFrame(settings={"voiceprint": None}))
+        assert f._cue and f._live is not without
+        off = np.frombuffer(b"".join([await f.filter(c) for c in chunks(pcm, 320)]), np.int16)
+        assert np.abs(off[4000:].astype(np.int32) - pcm[4000 - 256 : len(off) - 256]).max() <= 1
+
+    asyncio.run(go())
+
+
 @pytest.mark.parametrize("rate", [16000, 48000])
 def test_vad_hears_speech_then_quiet(models, rate):
     async def go():

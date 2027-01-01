@@ -24,9 +24,18 @@ class AlkoveFilter(BaseAudioFilter):
         self._live: Optional[alkove.Live] = None
 
     async def start(self, sample_rate: int) -> None:
-        m = self._models or await asyncio.to_thread(shared_models)
-        self._live = alkove.Live(m, sample_rate, normalize=self._normalize, strength=self._strength, voiceprint=self._voiceprint)
+        self._models = self._models or await asyncio.to_thread(shared_models)
+        self._rate = sample_rate
+        self._open()
+
+    def _open(self) -> None:
+        self._live = alkove.Live(self._models, self._rate, normalize=self._normalize, strength=self._strength, voiceprint=self._voiceprint, cue=self._cue)
         self._live.set_enabled(self._enabled)
+
+    @property
+    def _cue(self) -> bool:
+        # Cue finds the speech a print is learned from and the level is set on; Focus alone gives the same bits
+        return self._voiceprint is None or self._normalize
 
     async def stop(self) -> None:
         self._live = None
@@ -43,8 +52,11 @@ class AlkoveFilter(BaseAudioFilter):
                 if self._live is not None:
                     self._live.set_strength(self._strength)
             if "voiceprint" in frame.settings:
-                self._voiceprint = frame.settings["voiceprint"]
-                if self._live is not None:
+                cue, self._voiceprint = self._cue, frame.settings["voiceprint"]
+                if self._live is not None and self._cue and not cue:
+                    # a stream without Cue cannot learn a print
+                    self._open()
+                elif self._live is not None:
                     self._live.set_voiceprint(self._voiceprint)
 
     # the samples that are ready, b"" while the first hop fills; disabled, the raw mic at the same delay

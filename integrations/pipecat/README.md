@@ -25,7 +25,7 @@ vad = AlkoveVADAnalyzer()  # VADParams(confidence=0.7) unless you pass params
 
 Give the analyzer to your user aggregator (`LLMUserAggregatorParams(vad_analyzer=vad)`) or to a `VADProcessor`, as you would Silero's.
 
-- **`AlkoveFilter`** learns the user's print from their first seconds of speech and then keeps only them, or with `voiceprint=` the voice of that print from the start; `strength=` and `normalize=` work as in the web SDK. It works at the transport's input rate. `FilterEnableFrame(False)` gives the raw microphone back at the same delay; `FilterUpdateSettingsFrame(settings={"strength": 0.5})` and `{"voiceprint": ...}` change it while it runs. It returns the samples that are ready: a little less than the input at the start (Focus's 16 ms), then about the input's size.
+- **`AlkoveFilter`** learns the user's print from their first seconds of speech and then keeps only them, or with `voiceprint=` the voice of that print from the start, Cue then left out unless `normalize=True`; `strength=` and `normalize=` work as in the web SDK. It works at the transport's input rate. `FilterEnableFrame(False)` gives the raw microphone back at the same delay; `FilterUpdateSettingsFrame(settings={"strength": 0.5})` and `{"voiceprint": ...}` change it while it runs. It returns the samples that are ready: a little less than the input at the start (Focus's 16 ms), then about the input's size.
 - **`AlkoveVADAnalyzer`** gives Cue's speech probability every 30 ms, at any input rate. Cue 1 opens speech at 0.7, Pipecat's own default, so that is its default. `stop_secs` stays Pipecat's 0.2 s: the turn analyzer (Smart Turn, or `AlkoveTurnAnalyzer`) decides when the turn ends, and Pipecat's latency figures assume 0.2. Behind `AlkoveFilter`, it hears only the user.
 
 To keep one known person's voice from the start, make their print with Timbre, from 1.5 s of their voice or more at 16 kHz:
@@ -63,7 +63,7 @@ params = LLMUserAggregatorParams(user_turn_strategies=strategies)
 
 `example.py` runs both on your microphone and prints when you speak. On macOS, `pyaudio` needs `brew install portaudio` first.
 
-Tested with pipecat-ai 1.17.0.
+Tested with pipecat-ai 1.19.0.
 
 ## License
 
