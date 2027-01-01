@@ -509,9 +509,9 @@ impl Chain {
         if m.focus && !before.focus {
             self.focus.reset();
         }
-        // a new mode that still lets the separator read keeps the windows gathered: starting the pool again would forget them
-        let want = self.wants_sample();
-        if let Some(fp) = self.farpass.as_mut().filter(|fp| fp.pooling() != want) {
+        // a new mode that still lets the separator read keeps the pool as it is, a first window read or not: the sample grows by the next ones
+        let (reads, want) = (self.reads_sample(), self.wants_sample());
+        if let Some(fp) = self.farpass.as_mut().filter(|fp| if fp.pooling() { !reads } else { want }) {
             fp.pool(want);
         }
         self.told_mode = Some(m);
@@ -525,9 +525,13 @@ impl Chain {
         }
     }
 
-    fn wants_sample(&self) -> bool {
+    fn reads_sample(&self) -> bool {
         let m = self.load.mode();
-        self.focus.is_told() && !self.focus.has_sample() && m.focus && m.separator
+        self.focus.is_told() && m.focus && m.separator
+    }
+
+    fn wants_sample(&self) -> bool {
+        self.reads_sample() && !self.focus.has_sample()
     }
 
     pub fn mode(&self) -> Mode {
@@ -921,25 +925,30 @@ mod tests {
         let read = |n: &str| std::fs::read(root.join(n)).ok().map(|b| Arc::new(Model::load(&b).unwrap()));
         let (Some(f), Some(t)) = (read(".cache/models/alkove-focus-1.alk"), read(".cache/models/alkove-timbre-1.alk")) else { return };
         let print: Vec<f32> = std::fs::read(root.join("test/fixtures/enroll.timbre.f32")).unwrap().as_chunks::<4>().0.iter().take(192).map(|b| f32::from_le_bytes(*b)).collect();
-        let b = std::fs::read(root.join("test/fixtures/mix.wav")).unwrap();
-        let at = b.windows(4).position(|w| w == b"data").unwrap() + 8;
-        let pcm: Vec<f32> = b[at..].as_chunks::<2>().0.iter().map(|s| i16::from_le_bytes(*s) as f32 / 32768.0).collect();
-        // `ms`: a hop's milliseconds on one thread, shared by the threads the chain runs
-        let run = |ms: f64| {
+        let wav = |n: &str| -> Vec<f32> {
+            let b = std::fs::read(root.join("test/fixtures").join(n)).unwrap();
+            let at = b.windows(4).position(|w| w == b"data").unwrap() + 8;
+            b[at..].as_chunks::<2>().0.iter().map(|s| i16::from_le_bytes(*s) as f32 / 32768.0).collect()
+        };
+        // `ms`: a hop's milliseconds on one thread from hop `slow` on, shared by the threads the chain runs
+        let run = |pcm: &[f32], ms: f64, slow: usize| {
             let mut ch = Chain::new(&f, None, ChainOptions { print: Some(print.clone()), low_power: Some(false), normalize: false, ..ChainOptions::default() }).unwrap();
             ch.attach_timbre(&t).unwrap();
             let (mut events, mut out, mut threads) = (Vec::new(), Vec::new(), 1);
-            for hop in pcm.as_chunks::<HOP>().0.iter().cycle().take(1500) {
+            for (k, hop) in pcm.as_chunks::<HOP>().0.iter().cycle().take(1000).enumerate() {
                 events.clear();
                 out.extend(ch.step(hop, &mut events).iter().map(|x| x.to_bits()));
-                ch.spent(ms / ch.mode().threads as f64);
+                ch.spent(if k < slow { 1.0 } else { ms } / ch.mode().threads as f64);
                 threads = threads.max(ch.mode().threads);
             }
             (out, ch.focus.has_sample(), threads)
         };
-        let ((fast, learned, one), (slow, _, more)) = (run(1.0), run(30.0));
-        assert!(learned && one == 1 && more > 1, "{learned} {one} {more}");
-        assert!(fast == slow);
+        // the thread more before the sample's first window, then between its windows
+        for (pcm, slow) in [(wav("mix.wav"), 0), (wav("enroll.wav"), 130)] {
+            let ((fast, learned, one), (late, _, more)) = (run(&pcm, 1.0, 0), run(&pcm, 30.0, slow));
+            assert!(learned && one == 1 && more > 1, "{learned} {one} {more}");
+            assert!(fast == late, "slow from hop {slow}");
+        }
     }
 
     #[test]
