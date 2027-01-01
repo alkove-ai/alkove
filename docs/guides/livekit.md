@@ -81,8 +81,8 @@ session = AgentSession(
 - A streaming turn detector: it hears the user's audio, Focus then Cue on the agent's CPU, and reads Cue's end of turn head every 0.1 s of each pause. The session asks once the user has been quiet 0.2 s; the answer comes on the first read over `threshold` once the pause reaches `min_pause`, or at `max_pause` with the head's last read.
 - Over `threshold`, the session ends the turn after its short delay (0.3 s from the end of speech with a streaming detector); under it, after its long one. `endpointing={"max_delay": 1.5}` keeps the long one at `max_pause`, as the web library does.
 - Behind `alkove.Focus`, Focus runs twice: once on the track, once in the detector.
-- LiveKit has no slot for an interruption detector of another provider. Its VAD mode with `min_duration=0.7` is the rule Alkove's web library applies: with Cue as the VAD, a "mm" or a "yeah" shorter than that lets the agent go on.
+- The VAD interruption mode with `min_duration=0.7` is the rule Alkove's web library applies: with Cue as the VAD, a "mm" or a "yeah" shorter than that lets the agent go on.
 
 The models are loaded once per process and shared by every session. Pass `models=alkove.Models.load(["focus", "cue"], dir=...)` to read them from your own folder; Focus loads Timbre with it, so the folder holds `alkove-timbre-1.alk` too.
 
-Tested with livekit-agents 1.8.10. The plugin is maintained by Alkove, not by the LiveKit team: [source](https://github.com/alkove-ai/alkove/tree/main/integrations/livekit).
+Tested with livekit-agents 1.9.8. The plugin is maintained by Alkove, not by the LiveKit team: [source](https://github.com/alkove-ai/alkove/tree/main/integrations/livekit).
