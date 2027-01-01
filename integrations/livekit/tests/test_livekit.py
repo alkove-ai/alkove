@@ -143,6 +143,49 @@ def test_focus_leaves_cue_out_when_the_print_is_given(models):
     assert focus._cue and focus._streams[16000][0] is not without
 
 
+def test_focus_follows_the_jobs_agent(models, monkeypatch):
+    from types import SimpleNamespace
+
+    from livekit.agents import AgentSession
+    from livekit.agents.job import _JobContextVar
+
+    told = []
+
+    class Live(alkove.Live):
+        def far_end_active(self, on):
+            told.append(on)
+            super().far_end_active(on)
+
+    monkeypatch.setattr(alkove, "Live", Live)
+    fs = frames(wav("speech.wav", 16000), 16000)[:4] + frames(wav("speech.wav", 48000), 48000)[:1]
+
+    async def go():
+        focus = plugin.Focus(models=models)
+        # before the session starts, and outside a job, nothing tells it
+        focus._process(fs[0])
+        assert told == [False]
+        session = AgentSession()
+        token = _JobContextVar.set(SimpleNamespace(primary_session=session, job=SimpleNamespace(id="", room=SimpleNamespace(sid="", name=""))))
+        try:
+            session._update_agent_state("speaking")
+            focus._process(fs[1])
+            assert told == [False, True]
+            # another rate opens a stream while the agent speaks
+            focus._process(fs[4])
+            assert told == [False, True, True]
+            session._update_agent_state("listening")
+            assert told[3:] == [False, False]
+            focus._close()
+            session._update_agent_state("speaking")
+            assert len(told) == 5
+            focus._process(fs[2])
+            assert told[5:] == [True]
+        finally:
+            _JobContextVar.reset(token)
+
+    asyncio.run(go())
+
+
 def test_focus_wants_focus_and_cue():
     with pytest.raises(ValueError, match="focus"):
         plugin.Focus(models=alkove.Models.load(["cue"], dir=MODELS))

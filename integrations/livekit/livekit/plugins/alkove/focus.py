@@ -21,6 +21,7 @@ import numpy as np
 
 import alkove
 from livekit import rtc
+from livekit.agents import AgentSession, AgentStateChangedEvent, get_job_context
 
 from ._models import models as shared_models
 from .log import logger
@@ -74,6 +75,8 @@ class Focus(rtc.FrameProcessor[rtc.AudioFrame]):
         self._streams: dict[int, tuple[alkove.Live, np.ndarray]] = {}
         self._track: str | None = None
         self._warned = False
+        self._session: AgentSession | None = None
+        self._far = False
 
     @property
     def enabled(self) -> bool:
@@ -116,7 +119,33 @@ class Focus(rtc.FrameProcessor[rtc.AudioFrame]):
         for live, _ in self._streams.values():
             live.set_strength(s)
 
+    def far_end_active(self, on: bool) -> None:
+        """Tell Focus that the agent speaks or stops: no print is learned from its echo.
+
+        The job's primary session tells it by itself.
+
+        Args:
+            on: Whether the agent speaks.
+        """
+        self._far = on
+        for live, _ in self._streams.values():
+            live.far_end_active(on)
+
+    def _follow(self) -> None:
+        try:
+            session = get_job_context().primary_session
+        except RuntimeError:
+            return
+        self._session = session
+        session.on("agent_state_changed", self._on_agent_state)
+        self.far_end_active(session.agent_state == "speaking")
+
+    def _on_agent_state(self, ev: AgentStateChangedEvent) -> None:
+        self.far_end_active(ev.new_state == "speaking")
+
     def _process(self, frame: rtc.AudioFrame) -> rtc.AudioFrame:
+        if self._session is None:
+            self._follow()
         rate, ch, n = frame.sample_rate, frame.num_channels, frame.samples_per_channel
         if rate not in self._streams:
             live = alkove.Live(
@@ -127,6 +156,7 @@ class Focus(rtc.FrameProcessor[rtc.AudioFrame]):
                 voiceprint=self._voiceprint,
                 cue=self._cue,
             )
+            live.far_end_active(self._far)
             self._streams[rate] = (live, np.zeros(math.ceil(rate * LEAD), dtype=np.float32))
         live, held = self._streams[rate]
         pcm = np.frombuffer(frame.data, dtype=np.int16)
@@ -158,3 +188,6 @@ class Focus(rtc.FrameProcessor[rtc.AudioFrame]):
 
     def _close(self) -> None:
         self._streams.clear()
+        if self._session is not None:
+            self._session.off("agent_state_changed", self._on_agent_state)
+            self._session = None
